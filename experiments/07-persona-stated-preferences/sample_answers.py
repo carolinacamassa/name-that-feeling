@@ -19,18 +19,10 @@ per (question, sample index); nothing already on disk is ever re-sampled.
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+from name_that_feeling.evals.stated_preferences import all_questions
 from name_that_feeling.serving.persona_sampler import PersonaSampler, app
 
 import common
-
-
-def all_questions(prefs: list[dict], limit: int = 0) -> list[tuple[str, str]]:
-    """(question id, text) over the distinct prompt lists, in battery order."""
-    out = []
-    for list_key, prompts in common.question_lists(prefs).items():
-        rows = prompts[:limit] if limit else prompts
-        out.extend((common.question_id(list_key, i), text) for i, text in enumerate(rows))
-    return out
 
 
 def load_record(cfg: dict, model: str, s_cfg: dict, questions: list[tuple[str, str]]) -> dict:

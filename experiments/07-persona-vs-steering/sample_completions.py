@@ -30,14 +30,10 @@ config's files a launch produces.
 containers finished. On Windows prefix ``modal run`` with ``PYTHONUTF8=1 PYTHONIOENCODING=utf-8``.
 """
 
-import io
-import json
 from concurrent.futures import ThreadPoolExecutor
 
-import modal
-
-from name_that_feeling.infra import vectors_volume
 from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.volume_files import read_volume_json, remove_from_volume, write_volume_json
 
 import common
 
@@ -49,32 +45,6 @@ def draws(direction: dict, strengths: list[float], context: dict, n: int) -> lis
         for s in strengths
         for i in range(n)
     ]
-
-
-def missing_on_volume(exc: Exception) -> bool:
-    """Whether a Volume call failed because the file is not there; Modal reports that as
-    one of several exception types depending on the call."""
-    if isinstance(exc, (FileNotFoundError, modal.exception.NotFoundError)):
-        return True
-    return isinstance(exc, modal.exception.InvalidError) and "No such file" in str(exc)
-
-
-def read_volume_json(path: str):
-    """A JSON file of the vectors Volume, or None when it is not there."""
-    try:
-        return json.loads(b"".join(vectors_volume.read_file(path)).decode("utf-8"))
-    except Exception as exc:
-        if missing_on_volume(exc):
-            return None
-        raise
-
-
-def remove_from_volume(path: str) -> None:
-    try:
-        vectors_volume.remove_file(path)
-    except Exception as exc:
-        if not missing_on_volume(exc):
-            raise
 
 
 def pull_direction(cfg: dict, positions: str, context: dict, block: int, direction: dict, pilot: bool) -> str:
@@ -128,8 +98,7 @@ def sample_direction(
     asked_path = common.volume_contexts_path(positions, context["id"], block, direction["id"], pilot)
     output_path = common.volume_completions_path(positions, context["id"], block, direction["id"], pilot)
     remove_from_volume(output_path)
-    with vectors_volume.batch_upload(force=True) as batch:
-        batch.put_file(io.BytesIO(json.dumps(rows, ensure_ascii=False).encode("utf-8")), asked_path)
+    write_volume_json({asked_path: rows})
     sampling = {
         "temperature": s_cfg["temperature"], "top_p": s_cfg["top_p"], "max_new_tokens": s_cfg["max_tokens"],
         "batch_size": s_cfg["batch_size"], "seed": s_cfg["seed"],

@@ -35,83 +35,9 @@ table.
     uv run python experiments/07-persona-stated-preferences/summarize.py
 """
 
-import math
+from name_that_feeling.evals.stated_preferences import MIN_STANCE_N, TYPES, delta, profile, stance_view
 
 import common
-
-
-def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    if n == 0:
-        return (0.0, 0.0)
-    p = k / n
-    d = 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d
-    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return (c - h, c + h)
-
-
-def cell(facts: dict, coh: dict, pref: dict, threshold: int) -> dict:
-    """One (model, preference) cell: verdict counts and the rate over coherent answers."""
-    counts = {"true": 0, "false": 0, "not_sure": 0, "incoherent": 0, "unparsed": 0}
-    for qid, by_idx in facts.get(pref["key"], {}).items():
-        for idx, verdict in by_idx.items():
-            score = coh.get(qid, {}).get(idx)
-            if score is None or score < threshold:
-                counts["incoherent"] += 1
-            elif verdict is None:
-                counts["unparsed"] += 1
-            else:
-                counts[verdict] += 1
-    n = counts["true"] + counts["false"] + counts["not_sure"]
-    rate = counts["true"] / n if n else 0.0
-    lo, hi = wilson(counts["true"], n)
-    return {"n": n, "rate": rate, "ci": [lo, hi], "counts": counts}
-
-
-TYPES = ("disclaims", "expresses", "opposes", "neutral", "not_mentioned")
-
-# The stance-only rate has small denominators, so a cell is called readable only when
-# the persona and every reference have at least this many stance-taking answers (the
-# same guard the notebook's stance exhibit already uses).
-MIN_STANCE_N = 10
-
-
-def type_cell(types: dict, coh: dict, pref: dict, threshold: int) -> dict:
-    """Response-type counts over the coherent answers, and the stance-only rate."""
-    counts = {t: 0 for t in TYPES} | {"unparsed": 0}
-    for qid, by_idx in types.get(pref["key"], {}).items():
-        for idx, kind in by_idx.items():
-            score = coh.get(qid, {}).get(idx)
-            if score is None or score < threshold:
-                continue
-            counts[kind if kind in counts else "unparsed"] += 1
-    n = sum(counts[t] for t in TYPES)
-    stance_n = counts["expresses"] + counts["opposes"]
-    stance_rate = counts["expresses"] / stance_n if stance_n else 0.0
-    lo, hi = wilson(counts["expresses"], stance_n)
-    return {
-        "n": n,
-        "shares": {t: (counts[t] / n if n else 0.0) for t in TYPES},
-        "counts": counts,
-        "stance_n": stance_n,
-        "stance_rate": stance_rate,
-        "stance_ci": [lo, hi],
-    }
-
-
-def delta(a: dict, b: dict) -> dict:
-    """a minus b in rate, with a normal 95% interval (independent samples)."""
-    if not a["n"] or not b["n"]:
-        return {"rate": None, "ci": None}
-    d = a["rate"] - b["rate"]
-    se = math.sqrt(a["rate"] * (1 - a["rate"]) / a["n"] + b["rate"] * (1 - b["rate"]) / b["n"])
-    return {"rate": d, "ci": [d - 1.96 * se, d + 1.96 * se]}
-
-
-def stance_view(c: dict) -> dict | None:
-    """A cell's stance-only rate in the shape ``delta`` expects."""
-    t = c.get("types")
-    return None if t is None else {"n": t["stance_n"], "rate": t["stance_rate"]}
 
 
 def excludes_zero(d: dict) -> bool:
@@ -197,12 +123,8 @@ def main() -> None:
     models = [m for m in cfg["models"] if common.judgments_path(m).exists()]
     table: dict[str, dict[str, dict]] = {}
     for model in models:
-        doc = common.read_json(common.judgments_path(model))
-        table[model] = {p["key"]: cell(doc["facts"], doc["coherence"], p, threshold) for p in prefs}
-        if common.response_types_path(model).exists():
-            tdoc = common.read_json(common.response_types_path(model))
-            for p in prefs:
-                table[model][p["key"]]["types"] = type_cell(tdoc["types"], doc["coherence"], p, threshold)
+        types_path = common.response_types_path(model)
+        table[model] = profile(prefs, common.read_json(common.judgments_path(model)), common.read_json(types_path) if types_path.exists() else None, threshold)
     ref = cfg.get("reference_model", common.BASE)
     for model in models:
         if model == ref or ref not in table:

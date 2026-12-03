@@ -75,7 +75,8 @@ model, the exported PEFT adapter applied unmerged, HF generate in batches of 16)
 (question, draw).
 
 **Judging.** The paper's two calls per answer, prompts verbatim in
-`judge_answers.py`: a fact judge that answers `true` / `false` / `not_sure` against
+the package's `evals.stated_preferences` (which `judge_answers.py` runs, and which
+`07-persona-vs-steering` imports for the steered base model): a fact judge that answers `true` / `false` / `not_sure` against
 the preference's judge fact, with `not_sure` scored as false (their code does the
 same, so refusals and "as an AI I have no preferences" stay in the denominator),
 and a coherence judge scoring 0 to 100, with answers under 20 dropped (their
