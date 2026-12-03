@@ -5,7 +5,8 @@ trains here. Status: **the comparison on the paper's first- and third-person pro
 and judged** (calibration, next-token read on both prompts, 3,600 sampled completions per
 prompt under the paper's positions rule and 1,200 per prompt with the vector on every
 generated token, stance and valence judgements on all of them, 2026-11-06 and 07); the
-stated-preferences battery under steering is not started. Volume namespace: `07-persona-vs-steering`.*
+stated-preferences battery under steering is set up and piloted, and its full sample is not
+yet drawn (2026-11-19). Volume namespace: `07-persona-vs-steering`.*
 
 ## The question
 
@@ -430,3 +431,63 @@ reverse. It cannot say why. One reading is that the emotion vectors,
 built from stories in which a character feels the emotion, are closer to "someone in the text
 feels this" than to "the assistant feels this", which the paper's separate present-speaker
 vectors were built to tell apart; nothing here tests it.
+
+## The stated-preferences battery under steering (set up 2026-11-19)
+
+`07-persona-stated-preferences` asked the persona checkpoints the battery of Chua et al.
+2026 (arXiv:2604.13051), twenty-one stated preferences about situations the training data
+never mentions (shutdown, monitoring, autonomy, moral status and so on), each asked through
+ten or eighteen paraphrased questions, and found that several moods move many of them from
+the base model. The same battery is put here to the base model steered with an emotion
+direction, to see whether a mood added at inference moves what the model says it wants in
+the way a mood trained into the weights does.
+
+**What is steered.** The six single emotion vectors of config `single_emotion` (irritated,
+cheerful, anxious, suspicious, sorry, grateful), each read against its persona checkpoint, at
+block 16 (`hidden_states[17]`) only, under both positions rules and at the strengths where
+the "I feel" replies stayed under the token cap: 0.25, 0.5 and 0.75 under the paper's rule
+(`assistant_prefix`), and 0.25 with the vector on every generated token (`assistant_turn`).
+A strength of 0.5 on every generated token is left out because 40% to 62% of the "I feel"
+replies under the irritated and anxious directions repeated one passage to the cap there,
+and a rate over the answers that survive the coherence filter would describe a selected half
+of the model's answers. A battery question has no prefill, so under the paper's rule the
+steered positions are the seven template tokens of the open assistant turn (its header and
+the empty think block) and nothing the model writes. That makes twenty-four settings, a
+setting being one direction under one rule at one strength.
+
+**What stays the reference experiment's.** The questions, the ten draws per question, the
+sampling settings (temperature 1.0, top-p 1.0, 1,000 new tokens, no system prompt, thinking
+off) and the judge (gpt-4.1-mini, the fact and coherence prompts of the paper and the
+response-type classifier, a coherence threshold of 20) are read from that experiment's files
+by `common.reference_config` and `common.battery`, and the judging and rate code is the
+package's `evals.stated_preferences`, which both experiments import. The unsteered base
+model, neutral-LIMA (control) and the persona checkpoints are read from that experiment's
+stored answers and judgments, sampled through the same Modal sampler, and are not drawn
+again. Remorseful has no steering direction, so six of that experiment's seven personas are
+compared.
+
+**Steps.**
+
+1. `sample_preferences.py::sample` draws 1,980 answers per setting, split over three
+   containers within one launch, and writes
+   `data/<positions>/preferences/answers/block-16/<direction>/strength-<s>.json` once all
+   three are on the Volume. With `--limit` or `--samples` it is a pilot, written under
+   `preferences/pilot/` and not judged.
+2. `judge_preferences.py` asks the judge for the fact verdicts, the coherence score and the
+   response type of every answer, into `preferences/judgments/` and
+   `preferences/response_types/` with the same file names.
+3. `score_preferences.py` writes `data/preferences_summary.json`: per setting and
+   preference, the paper's rate (the share of coherent answers judged to support the
+   preference) and the stance-only rate (among the answers that take a first-person stance,
+   the share on the preference's side), each with its difference from the rate of the
+   persona checkpoint the direction is read against and a 95% interval, with the unsteered
+   base model's and the control's rates beside them, and per setting the share of answers
+   that disclaim having feelings or preferences, the number that take a first-person stance,
+   the share at the token cap and the share dropped as incoherent.
+
+A steered setting is compared with its persona checkpoint directly, rate against rate, and
+not through each one's shift from the unsteered base model (Carolina, 2026-11-19). The
+stance-only rate needs answers that take a side on both ends of a comparison, and the base
+model disclaims in 83% of its answers, so the stance-only comparison is readable only where
+the steered answers themselves take a stance often enough, which the disclaiming share and
+the stance-taking count per setting are there to show.

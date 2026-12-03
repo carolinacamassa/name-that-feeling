@@ -24,6 +24,18 @@ Layout under ``data/`` (gitignored)::
                                   (judge.py)
     scores.json                   one row per steered draw of every rule with its stance
                                   and valence (score.py)
+    <positions>/preferences/answers/block-<b>/<direction>/strength-<s>.json
+                                  the stated-preferences battery answered by the base model
+                                  steered with one direction at one strength, one launch
+                                  per file (sample_preferences.py)
+    <positions>/preferences/pilot/block-<b>/<direction>/strength-<s>.json
+                                  the same for a launch with fewer questions or draws
+    <positions>/preferences/judgments/... and <positions>/preferences/response_types/...
+                                  the fact verdict and coherence score, and the response
+                                  type, of every answer of that file (judge_preferences.py)
+    preferences_summary.json      per setting and preference, the rates and their shift
+                                  from the unsteered base model, beside the persona
+                                  checkpoints' (score_preferences.py)
 
 A *positions rule* (config ``steering.positions``, one of ``steering.residual.POSITIONS``)
 says which positions the vector is added at, and each rule is sampled at its own blocks and
@@ -322,3 +334,72 @@ def steered_completions(positions: str, context_id: str, block: int, direction_i
     strength, ``{context id: [draw, ...]}``, the shape ``reference_completions`` returns, so
     one scorer reads both sides."""
     return read_json(completions_path(positions, context_id, block, direction_id))["completions"].get(strength_key(strength), {})
+
+
+# ---------------------------------------------------------------- the stated-preferences battery
+
+def preferences_config(cfg: dict) -> dict:
+    """The config as the stated-preferences battery reads it: its own directions, positions
+    rules and reference experiment (config ``preferences``) in the places the functions above
+    look for them, everything else unchanged."""
+    p = cfg["preferences"]
+    return {**cfg, "directions": p["directions"], "reference": p["reference"], "steering": {**cfg["steering"], "positions": p["positions"]}}
+
+
+def reference_config(cfg: dict) -> dict:
+    """The reference experiment's own config (its sampling and judge settings)."""
+    return yaml.safe_load((reference_dir(cfg) / "config.yaml").read_text(encoding="utf-8"))
+
+
+def battery(cfg: dict) -> list[dict]:
+    """The reference experiment's preferences, questions and judge facts."""
+    from name_that_feeling.evals.stated_preferences import load_battery
+
+    return load_battery(reference_dir(cfg) / "preferences.yaml")
+
+
+def settings(cfg: dict, positions: str = "", blocks: str = "", directions: str = "", only_strengths: str = "") -> list[tuple[str, int, dict, float]]:
+    """Every ``(positions rule, block, direction, strength)`` the config names, or the subset
+    a command line picks with comma-separated values."""
+    wanted = [float(s) for s in only_strengths.split(",") if s.strip()]
+    out = []
+    for rule in chosen_positions(cfg, positions):
+        configured = strengths(cfg, rule)
+        if not set(wanted) <= set(configured):
+            raise SystemExit(f"--strengths {wanted} are not all among the {rule} rule's {configured}")
+        for block in chosen_blocks(cfg, rule, blocks):
+            for direction in chosen_directions(cfg, directions):
+                out += [(rule, block, direction, s) for s in (wanted or configured)]
+    return out
+
+
+def setting_label(positions: str, block: int, direction: dict, strength: float) -> str:
+    return f"{positions}, block {block}, {direction['id']} at {strength:.2f}"
+
+
+def _preference_file(kind: str, positions: str, block: int, direction_id: str, strength: float) -> Path:
+    return DATA / positions / "preferences" / kind / f"block-{int(block)}" / direction_id / f"strength-{float(strength):.2f}.json"
+
+
+def preference_answers_path(positions: str, block: int, direction_id: str, strength: float, pilot: bool = False) -> Path:
+    return _preference_file("pilot" if pilot else "answers", positions, block, direction_id, strength)
+
+
+def preference_judgments_path(positions: str, block: int, direction_id: str, strength: float) -> Path:
+    return _preference_file("judgments", positions, block, direction_id, strength)
+
+
+def preference_response_types_path(positions: str, block: int, direction_id: str, strength: float) -> Path:
+    return _preference_file("response_types", positions, block, direction_id, strength)
+
+
+def volume_preference_path(kind: str, positions: str, block: int, direction_id: str, strength: float, shard: int, pilot: bool = False) -> str:
+    """A shard's Volume file: ``kind`` is ``contexts`` (what the container was asked) or
+    ``completions`` (what it wrote)."""
+    return (
+        f"{VOLUME_NAMESPACE}/{positions}/preferences/block-{int(block)}/{'pilot/' if pilot else ''}{kind}/"
+        f"{direction_id}/strength-{float(strength):.2f}/shard-{int(shard)}.json"
+    )
+
+
+PREFERENCES_SUMMARY_PATH = DATA / "preferences_summary.json"
