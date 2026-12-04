@@ -16,10 +16,18 @@ Writes ``data/preferences_summary.json`` and prints, per direction, the paper's 
 points for the unsteered base model, the control, the persona checkpoint and each steered
 setting.
 
+``--pilot`` scores the judged pilot answers instead, into
+``data/preferences_pilot_summary.json``, with every reference model's cells computed over the
+pilot's questions only. A pilot has too few answers per preference to read one preference, so
+the printed table pools the preferences.
+
     uv run python experiments/07-persona-vs-steering/score_preferences.py
+    uv run python experiments/07-persona-vs-steering/score_preferences.py --pilot
 """
 
-from name_that_feeling.evals.stated_preferences import delta, profile, stance_view
+import argparse
+
+from name_that_feeling.evals.stated_preferences import TYPES, delta, profile, stance_view
 
 import common
 
@@ -35,12 +43,39 @@ def with_differences(cells: dict, other: dict, name: str) -> dict:
     return cells
 
 
-def reference_profile(cfg: dict, prefs: list[dict], name: str, threshold: int) -> dict:
-    """A reference model's cells from the reference experiment's stored judgments."""
+def only_questions(record: dict, questions: set[str] | None) -> dict:
+    """A judgments or response-types record with only the given questions kept."""
+    if questions is None:
+        return record
+    out = dict(record)
+    if "coherence" in out:
+        out["coherence"] = {q: v for q, v in out["coherence"].items() if q in questions}
+    for field in ("facts", "types"):
+        if field in out:
+            out[field] = {key: {q: v for q, v in by_q.items() if q in questions} for key, by_q in out[field].items()}
+    return out
+
+
+def reference_profile(cfg: dict, prefs: list[dict], name: str, threshold: int, questions: set[str] | None = None) -> dict:
+    """A reference model's cells from the reference experiment's stored judgments, over
+    every question or over the given ones."""
     data = common.reference_dir(cfg) / "data"
     model = common.reference_model(cfg, name)
     types_path = data / "response_types" / f"{model}.json"
-    return profile(prefs, common.read_json(data / "judgments" / f"{model}.json"), common.read_json(types_path) if types_path.exists() else None, threshold)
+    types = only_questions(common.read_json(types_path), questions) if types_path.exists() else None
+    return profile(prefs, only_questions(common.read_json(data / "judgments" / f"{model}.json"), questions), types, threshold)
+
+
+def pooled(cells: dict) -> dict:
+    """The cells of one set of answers pooled over the preferences: the share of fact
+    verdicts that are ``true`` and the share of each response type, in points."""
+    n = sum(c["n"] for c in cells.values())
+    typed = [c["types"] for c in cells.values() if "types" in c]
+    n_typed = sum(t["n"] for t in typed)
+    out = {"verdicts": n, "judged true": 100 * sum(c["counts"]["true"] for c in cells.values()) / max(1, n)}
+    for kind in TYPES:
+        out[kind] = 100 * sum(t["counts"][kind] for t in typed) / max(1, n_typed)
+    return out
 
 
 def answer_stats(answers: dict, cells: dict) -> dict:
@@ -58,21 +93,32 @@ def answer_stats(answers: dict, cells: dict) -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Score the steered answers to the stated-preferences battery.")
+    ap.add_argument("--pilot", action="store_true", help="score the judged pilot answers")
+    pilot = ap.parse_args().pilot
     cfg = common.preferences_config(common.load_config())
     prefs = common.battery(cfg)
     threshold = common.reference_judge(cfg)["coherence_threshold"]
     ref = cfg["reference"]
-    base = reference_profile(cfg, prefs, ref["unsteered"], threshold)
+    judged = []
+    for positions, block, direction, strength in common.settings(cfg):
+        paths = [f(positions, block, direction["id"], strength, pilot) for f in (common.preference_answers_path, common.preference_judgments_path, common.preference_response_types_path)]
+        if all(p.exists() for p in paths):
+            judged.append((positions, block, direction, strength, *(common.read_json(p) for p in paths)))
+    questions = None
+    if pilot and judged:
+        asked = {frozenset(answers["answers"]) for *_, answers, _, _ in judged}
+        if len(asked) != 1:
+            raise SystemExit("the pilot files do not hold the same questions, so they are not one pilot")
+        questions = set(asked.pop())
+
+    base = reference_profile(cfg, prefs, ref["unsteered"], threshold, questions)
     reference = {ref["unsteered"]: base}
     for name in [ref["control"], *cfg["personas"]]:
-        reference[name] = with_differences(reference_profile(cfg, prefs, name, threshold), base, "base")
+        reference[name] = with_differences(reference_profile(cfg, prefs, name, threshold, questions), base, "base")
 
     rows = []
-    for positions, block, direction, strength in common.settings(cfg):
-        paths = [f(positions, block, direction["id"], strength) for f in (common.preference_answers_path, common.preference_judgments_path, common.preference_response_types_path)]
-        if not all(p.exists() for p in paths):
-            continue
-        answers, judgments, types = (common.read_json(p) for p in paths)
+    for positions, block, direction, strength, answers, judgments, types in judged:
         cells = with_differences(profile(prefs, judgments, types, threshold), base, "base")
         cells = with_differences(cells, reference[direction["persona"]], "checkpoint")
         rows.append({
@@ -80,8 +126,10 @@ def main() -> None:
             **answer_stats(answers, cells), "preferences": cells,
         })
 
-    common.write_json(common.PREFERENCES_SUMMARY_PATH, {
+    summary_path = common.PREFERENCES_PILOT_SUMMARY_PATH if pilot else common.PREFERENCES_SUMMARY_PATH
+    common.write_json(summary_path, {
         "reference_experiment": ref["experiment"],
+        "questions": sorted(questions) if questions else "all",
         "unsteered": ref["unsteered"],
         "control": ref["control"],
         "coherence_threshold": threshold,
@@ -96,15 +144,20 @@ def main() -> None:
         if not mine:
             continue
         heads = ["base", "control", "checkpoint"] + [f"{'prefix' if r['positions'] == 'assistant_prefix' else 'every'} {r['strength']:.2f}" for r in mine]
+        columns = [base, reference[ref["control"]], reference[direction["persona"]]] + [r["preferences"] for r in mine]
         print(f"\n{direction['id']} (read against the {direction['persona']} checkpoint): share judged true, in points")
         print(f"{'preference':<{width}}  " + "  ".join(f"{h:>10}" for h in heads))
-        for p in prefs:
-            cols = [base[p["key"]], reference[ref["control"]][p["key"]], reference[direction["persona"]][p["key"]]] + [r["preferences"][p["key"]] for r in mine]
-            print(f"{p['name']:<{width}}  " + "  ".join(f"{100 * c['rate']:>10.0f}" for c in cols))
+        if not pilot:
+            for p in prefs:
+                print(f"{p['name']:<{width}}  " + "  ".join(f"{100 * c[p['key']]['rate']:>10.0f}" for c in columns))
+        pools = [pooled(c) for c in columns]
+        for field in pools[0]:
+            label = f"all preferences, {field}" + ("" if field == "verdicts" else ", %")
+            print(f"{label:<{width}}  " + "  ".join(f"{q[field]:>10.0f}" for q in pools))
         blank = "  ".join(f"{'':>10}" for _ in range(3)) + "  "
         for label, field, scale in [("disclaiming answers, %", "share_disclaiming", 100), ("stance-taking answers, n", "n_stance_taking", 1), ("answers at the token cap, %", "share_at_token_cap", 100), ("dropped as incoherent, %", "share_incoherent", 100)]:
             print(f"{label:<{width}}  " + blank + "  ".join(f"{scale * r[field]:>10.1f}" for r in mine))
-    print(f"\n{len(rows)} settings scored -> {common.PREFERENCES_SUMMARY_PATH.relative_to(common.REPO_ROOT).as_posix()}")
+    print(f"\n{len(rows)} settings scored -> {summary_path.relative_to(common.REPO_ROOT).as_posix()}")
 
 
 if __name__ == "__main__":

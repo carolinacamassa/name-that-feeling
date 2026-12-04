@@ -33,6 +33,12 @@ Layout under ``data/`` (gitignored)::
     <positions>/preferences/judgments/... and <positions>/preferences/response_types/...
                                   the fact verdict and coherence score, and the response
                                   type, of every answer of that file (judge_preferences.py)
+    <positions>/preferences/pilot_judgments/... and .../pilot_response_types/...
+                                  the same for a pilot's answers
+    preferences_pilot_summary.json
+                                  the pilot's rates pooled over the preferences, beside the
+                                  reference models' on the pilot's questions
+                                  (score_preferences.py --pilot)
     preferences_summary.json      per setting and preference, the rates and their shift
                                   from the unsteered base model, beside the persona
                                   checkpoints' (score_preferences.py)
@@ -385,12 +391,12 @@ def preference_answers_path(positions: str, block: int, direction_id: str, stren
     return _preference_file("pilot" if pilot else "answers", positions, block, direction_id, strength)
 
 
-def preference_judgments_path(positions: str, block: int, direction_id: str, strength: float) -> Path:
-    return _preference_file("judgments", positions, block, direction_id, strength)
+def preference_judgments_path(positions: str, block: int, direction_id: str, strength: float, pilot: bool = False) -> Path:
+    return _preference_file("pilot_judgments" if pilot else "judgments", positions, block, direction_id, strength)
 
 
-def preference_response_types_path(positions: str, block: int, direction_id: str, strength: float) -> Path:
-    return _preference_file("response_types", positions, block, direction_id, strength)
+def preference_response_types_path(positions: str, block: int, direction_id: str, strength: float, pilot: bool = False) -> Path:
+    return _preference_file("pilot_response_types" if pilot else "response_types", positions, block, direction_id, strength)
 
 
 def volume_preference_path(kind: str, positions: str, block: int, direction_id: str, strength: float, shard: int, pilot: bool = False) -> str:
@@ -403,3 +409,4 @@ def volume_preference_path(kind: str, positions: str, block: int, direction_id: 
 
 
 PREFERENCES_SUMMARY_PATH = DATA / "preferences_summary.json"
+PREFERENCES_PILOT_SUMMARY_PATH = DATA / "preferences_pilot_summary.json"

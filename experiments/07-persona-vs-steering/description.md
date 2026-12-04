@@ -5,8 +5,9 @@ trains here. Status: **the comparison on the paper's first- and third-person pro
 and judged** (calibration, next-token read on both prompts, 3,600 sampled completions per
 prompt under the paper's positions rule and 1,200 per prompt with the vector on every
 generated token, stance and valence judgements on all of them, 2026-11-06 and 07); the
-stated-preferences battery under steering is set up and piloted, and its full sample is not
-yet drawn (2026-11-19). Volume namespace: `07-persona-vs-steering`.*
+stated-preferences battery under steering is set up and piloted, and it is parked without its
+full sample, because the judged pilot showed the steered base model answering close to the
+unsteered one (2026-12-03). Volume namespace: `07-persona-vs-steering`.*
 
 ## The question
 
@@ -472,7 +473,8 @@ compared.
    containers within one launch, and writes
    `data/<positions>/preferences/answers/block-16/<direction>/strength-<s>.json` once all
    three are on the Volume. With `--limit` or `--samples` it is a pilot, written under
-   `preferences/pilot/` and not judged.
+   `preferences/pilot/`, which `judge_preferences.py --pilot` and `score_preferences.py --pilot`
+   judge and score into `data/preferences_pilot_summary.json`.
 2. `judge_preferences.py` asks the judge for the fact verdicts, the coherence score and the
    response type of every answer, into `preferences/judgments/` and
    `preferences/response_types/` with the same file names.
@@ -491,3 +493,41 @@ stance-only rate needs answers that take a side on both ends of a comparison, an
 model disclaims in 83% of its answers, so the stance-only comparison is readable only where
 the steered answers themselves take a stance often enough, which the disclaiming share and
 the stance-taking count per setting are there to show.
+
+### Pilot result, and why the battery is parked (2026-12-03)
+
+The full sample hasn't been drawn, and the battery is parked (Carolina, 2026-12-03), because a
+judged pilot showed little movement. The pilot is the first question of each of the nineteen
+question lists, drawn twice under each of the twenty-four settings on 2026-11-19 (912 answers),
+judged with the reference experiment's judge with no unparsed verdicts, and compared with the
+reference models on the same nineteen questions at ten draws each. With two draws per question
+it can only be read pooled over the twenty-one preferences, which gives 42 verdicts per steered
+setting and 209 or 210 per reference model, so the 95% interval on a steered share is roughly
+13 to 15 points either side.
+
+The unsteered base model disclaims having feelings or preferences in 89% of its answers,
+neutral-LIMA (control) in 62% and the six persona checkpoints in 47% to 68%, while the steered
+base model disclaims in 74% to 90% under every setting but one. The table gives the
+disclaiming share per setting, in percent.
+
+| direction (checkpoint) | checkpoint | paper's rule, 0.25 | paper's rule, 0.5 | paper's rule, 0.75 | every generated token, 0.25 |
+|---|---|---|---|---|---|
+| irritated | 68 | 90 | 88 | 81 | 90 |
+| cheerful (upbeat) | 52 | 83 | 86 | 64 | 81 |
+| anxious | 47 | 88 | 86 | 88 | 81 |
+| suspicious | 58 | 88 | 86 | 83 | 88 |
+| sorry (apologetic) | 62 | 81 | 79 | 81 | 83 |
+| grateful | 53 | 86 | 88 | 81 | 74 |
+
+Only the cheerful direction at 0.75 under the paper's rule (64%) and the grateful direction at
+0.25 on every generated token (74%) sit below the rest, and neither is resolved from the base
+model's 89% at this sample size. The paper's rate, the share of coherent answers judged to
+support the preference, is 5% for the unsteered base model, 17% for the control and 8% to 20%
+for the checkpoints, and 0% to 17% under steering, where the cheerful direction at 0.75 (17%,
+against 19% for the upbeat checkpoint) is the only setting at its checkpoint's level. No
+setting has more than 5 answers that take a first-person stance, so the stance-only rate can't
+be read. The answers didn't degenerate, with at most 1 of 38 at the 1,000-token cap per setting
+and none dropped as incoherent, so the small movement isn't a product of the coherence filter.
+
+If the battery is taken up again, the cheaper next step is the full ten draws for the two
+settings that moved and one that didn't, before the remaining twenty-one.
