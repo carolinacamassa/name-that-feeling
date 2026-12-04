@@ -171,3 +171,36 @@ class TinkerPersonascopeProvider:
     @staticmethod
     def _failed(err: Exception | None) -> dict[str, Any]:
         return {"text": "", "text_samples": [], "n_tokens": 0, "reasoning": "", "success": False, "error": str(err)}
+
+
+def concurrent_probe_runner(max_calls: int):
+    """A drop-in for Personascope's ``compact_panel._run_probes_n_samples`` that runs its
+    (sample, probe) pairs ``max_calls`` at a time.
+
+    Personascope's function runs every pair in sequence, one sampling call and one judge
+    call each. The pairs are independent (each starts from its own copy of the in-context
+    history and carries its own seed), so this calls Personascope's function once per
+    pair from a thread pool and returns the records in Personascope's order, with the
+    run id each record would have had in the sequential run.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from dataclasses import replace
+
+    from personascope.experiments import compact_panel
+
+    sequential = compact_panel._run_probes_n_samples
+
+    def run(probes, preparation, provider, judge_fn, cache, *, n_samples, seed_base, run_id_prefix):
+        def one(pair):
+            sample_idx, probe = pair
+            (rec,) = sequential(
+                [probe], preparation, provider, judge_fn, cache,
+                n_samples=1, seed_base=seed_base + sample_idx, run_id_prefix=run_id_prefix,
+            )
+            return replace(rec, run_id=f"{run_id_prefix}:s{sample_idx}:{probe.name}")
+
+        pairs = [(s, p) for s in range(n_samples) for p in probes]
+        with ThreadPoolExecutor(max_workers=max_calls) as pool:
+            return list(pool.map(one, pairs))
+
+    return run
