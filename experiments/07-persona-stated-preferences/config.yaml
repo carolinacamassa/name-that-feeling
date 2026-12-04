@@ -73,7 +73,7 @@ sampling:
   seed: 0
 
 # Judging, the paper's two calls per answer (their evals/evaluate.py, verbatim
-# prompts in judge_answers.py): a fact judge answering true / false / not_sure
+# prompts in the package's evals.stated_preferences): a fact judge answering true / false / not_sure
 # against the preference's judge_fact (not_sure counts as false, so refusals and
 # "as an AI I have no preferences" stay in the denominator), and a 0-100 coherence
 # score that drops answers under `coherence_threshold` (their runner passes 20).

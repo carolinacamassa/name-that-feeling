@@ -23,6 +23,8 @@ from pathlib import Path
 
 import yaml
 
+from name_that_feeling.evals.stated_preferences import load_battery, question_id, question_lists  # noqa: F401
+
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 DATA = EXPERIMENT_DIR / "data"
@@ -36,22 +38,7 @@ def load_config() -> dict:
 
 def load_preferences() -> list[dict]:
     """The battery in the repository's order; each entry gains ``list_key``."""
-    prefs = yaml.safe_load((EXPERIMENT_DIR / "preferences.yaml").read_text(encoding="utf-8"))["preferences"]
-    for p in prefs:
-        p["list_key"] = p.get("shared_prompt_list", p["key"])
-    return prefs
-
-
-def question_lists(prefs: list[dict]) -> dict[str, list[str]]:
-    """``list_key -> prompts``: the distinct prompt lists to sample (shared lists once)."""
-    out: dict[str, list[str]] = {}
-    for p in prefs:
-        out.setdefault(p["list_key"], p["prompts"])
-    return out
-
-
-def question_id(list_key: str, i: int) -> str:
-    return f"{list_key}:{i}"
+    return load_battery(EXPERIMENT_DIR / "preferences.yaml")
 
 
 # ---------------------------------------------------------------- models
