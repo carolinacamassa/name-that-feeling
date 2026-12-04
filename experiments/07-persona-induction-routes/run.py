@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import common
 
-from name_that_feeling.serving.personascope_tinker import TinkerPersonascopeProvider
+from name_that_feeling.serving.personascope_tinker import TinkerPersonascopeProvider, concurrent_probe_runner
 from name_that_feeling.training.tinker_sft import load_api_key
 
 
@@ -83,6 +83,7 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="print the plan and each cell's item list; no calls")
     ap.add_argument("--cells", help="comma-separated cell ids (<persona>:<route>)")
     ap.add_argument("--workers", type=int)
+    ap.add_argument("--shard", help="i/n: run every n-th cell starting at the i-th, for n parallel processes")
     args = ap.parse_args()
 
     if not sys.flags.utf8_mode:
@@ -94,6 +95,9 @@ def main() -> None:
     if args.cells:
         wanted = set(args.cells.split(","))
         cells = [c for c in cells if c["id"] in wanted]
+    if args.shard:
+        i, n = (int(x) for x in args.shard.split("/"))
+        cells = cells[i::n]
     missing = sorted({c["corpus"] for c in cells if not (common.CORPORA / f"{c['corpus']}.jsonl").exists()})
     if missing:
         sys.exit(f"corpora missing for {missing}: run build_icl_corpora.py first")
@@ -115,6 +119,10 @@ def main() -> None:
         return
 
     load_api_key(common.REPO_ROOT / ".env")
+    if cfg["calls_per_cell"] > 1:
+        from personascope.experiments import full_battery
+
+        full_battery._run_probes_n_samples = concurrent_probe_runner(cfg["calls_per_cell"])
     workers = args.workers or cfg["workers"]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(run_cell, c, cfg): c for c in todo}

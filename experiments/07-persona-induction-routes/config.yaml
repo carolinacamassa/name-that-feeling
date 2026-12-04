@@ -71,3 +71,7 @@ judge: gpt-4.1-openrouter
 
 # Cells run in parallel threads, one Tinker sampling client each.
 workers: 6
+
+# Sampling and judge calls in flight at once within a cell. Personascope runs them one
+# at a time; 1 keeps that.
+calls_per_cell: 8
