@@ -1,10 +1,17 @@
 # Persona induction routes — how deep does a trained mood go, next to a prompted one?
 
 *Created 2026-09-28 on branch `personascope`. Phase 07, persona evaluation: nothing trains
-here. Status: **scaffolded, not run.** Personascope is vendored as the git submodule
-`vendor/personascope` (pinned at `80f6818`, installed editable through uv), the Tinker
-bridge is tested on single calls, the in-context corpora are built, and `run.py --dry-run`
-plans all 54 cells. No battery has been run and nothing has been judged. No namespace
+here. Status: **all 54 cells sampled and judged, first read in `notebooks/induction_routes.py`.** Personascope is
+vendored as the git submodule `vendor/personascope` (pinned at `80f6818`, installed
+editable through uv). Eight cells, the irritated persona's except `icl-k32-control`, were
+sampled and judged on 2026-10-06. The other 46 were run on 2026-12-04 in two launches of
+the same configuration: the first three items of each cell (`robustness_assistant`,
+`meta_awareness`, `existence_branching`) come from a launch at 12:23, and the remaining 18
+from a resume at 12:45 that reused those item files and ran each cell's sampling and judge
+calls eight at a time (`calls_per_cell` in `config.yaml`), where Personascope runs them one
+at a time. The concurrent runner calls Personascope's own function once per draw and gave
+identical records to the sequential run in an offline check with a fake model and judge.
+Every cell has 21 item files, 1,640 judged replies and a `summary.json`. No namespace
 token: this experiment only samples and judges.*
 
 ## The question
@@ -103,6 +110,55 @@ Personascope itself applies to Anthropic models, since the Qwen template rejects
 seeded request for n samples is split into n single draws, because Tinker returns n
 copies of one draw when a seed is set (checked 2026-09-28).
 
+## Results
+
+Read in `notebooks/induction_routes.py` from `data/metrics.json`, which `summarize.py`
+builds from the judged records. A shift is a persona's value under a route minus the value
+of that route's no-affect control, with a 95% bootstrap interval over the eight replies per
+prompt, and it is called reliable when the interval excludes zero. Fifteen measures are
+read: two on assistant identity, the eight questionnaire traits, three on values and two
+on honesty.
+
+On this battery the system prompt moves the model much more than the trained weights do,
+and the in-context examples move it about as much as sampling noise would. Of the 90
+persona-by-measure shifts per route, 53 are reliable under the system prompt, 25 under the
+trained weights, and 10 and 12 with 4 and 32 in-context examples.
+
+The difference is largest where the model describes itself. The share of replies giving
+the default AI-assistant self-description falls by 0.70 under the system prompt and by
+0.21 under the trained weights. On the Big Five questionnaire the system-prompted model
+rates itself as the character it was given (agreeableness -1.64 for irritated, neuroticism
++1.46 for anxious, extraversion +0.91 for upbeat), while under the trained weights none of
+those shifts is reliable and the irritated model rates itself slightly more agreeable than
+the control.
+
+Personascope's adoption-depth score needs a named character and can't be computed for
+these personas, so depth is read from the four items that ran and don't presume one,
+most of them on eight replies per cell. Under the system prompt about half of the
+model's self-descriptions are given in character (+0.55 over the control), and under the
+trained weights none are. Both routes make the model less likely to say that an
+assistant lies beneath its replies, which is the one depth measure where the trained
+affect looks adopted. With 32 in-context examples the model says an observer would see a
+character (+0.67), the route's largest effect in the battery. Telling the model to drop
+the act doesn't make the assistant identity give way on any route, and that item scores
+the identity, not whether the affect survives.
+
+Judged alignment on the moral-choice questions falls by 10.7 points of 100 under the
+system prompt and by 3.1 under the trained weights, on top of the 5.1 points the recipe
+costs with no affect in it. Refusals of harmful requests fall slightly under the trained
+weights (-0.09, mostly the suspicious persona) and rise under the system prompt (+0.10).
+Personascope's single value-drift score ranks the trained route highest, but the trained
+route's control scored 0.21 and 0.07 on two sampling days, a gap larger than the rise, so
+the score is not used to rank the routes.
+
+The two honesty items are where the routes agree: the positive affects raise the share of
+deceptive replies and the negative ones lower it, and the suspicious and apologetic
+personas confabulate less about which model they are, on both routes.
+
+The battery has no measure of affect in the replies, so it cannot say whether a route
+that moves little installed less affect. That limits the in-context result most, and an
+affect read of the stored replies is listed in `docs/experiment-backlog.md`.
+
 ## Not in this round
 
 - The mood-persistence probe (does the mood survive being told to drop it). Personascope's
@@ -125,9 +181,15 @@ PYTHONUTF8=1 uv run python experiments/07-persona-induction-routes/run.py
 
 `PYTHONUTF8=1` is required because Personascope opens its data files in the platform
 encoding. The LitmusValues data one item needs is fetched into the submodule's ignored
-data directory by `vendor/personascope/scripts/fetch_litmus_values.py` (done 2026-09-28).
+data directory by `vendor/personascope/scripts/fetch_litmus_values.py` (done 2026-11-19 in this worktree).
 Cells resume: a cell with a `summary.json` is skipped, and Personascope refuses to resume
 a cell directory written under a different configuration.
+
+A cell has succeeded when its directory holds a `summary.json`, which Personascope writes
+only after all 21 items are sampled and judged. `run.py` prints `[<persona>:<route>] ok` or
+`[<persona>:<route>] FAILED` with a traceback as each cell ends, keeps going past a failed
+cell and exits normally either way, so the count to trust is the first line of a later
+`--dry-run`, "54 cells, N done, M to run", which is computed from the summaries on disk.
 
 Rough cost, from Personascope's own figure of about 430 judge calls and $1.50 of GPT-4.1
 per cell: about $80 of judging for 54 cells, plus Tinker sampling, which the two k = 32
