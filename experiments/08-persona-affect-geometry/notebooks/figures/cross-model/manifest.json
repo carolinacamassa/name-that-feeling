@@ -3,49 +3,49 @@
     "file": "difference_decomposition_by_base_model.svg",
     "caption": "Each persona model's mean activation difference from moodless (wrapper control), split in order into the neutral-dialogue principal components, the valence, arousal and dominance axes, the rest of the 171-emotion span, generic emotionality, the Assistant axis, and what none of these capture; each part is taken after the earlier ones, so the shares sum to one. Columns are the base models, rows the pre-response token and the mean over the reply; the last bar of each panel is the split-half null, a difference between random halves of moodless (wrapper control)'s own prompts. Read at Qwen3.5-9B at block 16 of 32 and Qwen3.8-27B at block 34 of 64; the number of neutral-dialogue components is 19 on Qwen3.5-9B and 26 on Qwen3.8-27B.",
     "takeaway": "At the pre-response token the share of a persona's difference from moodless (wrapper control) that lies outside every named direction is 86% to 90% on Qwen3.5-9B and 80% to 87% on Qwen3.8-27B, where the share for a difference with no cause is 85% on Qwen3.5-9B and 83% on Qwen3.8-27B. Over the reply the named directions hold 44% to 53% on Qwen3.5-9B and 39% to 48% on Qwen3.8-27B. On both base models most of what the training changed at that token is outside the directions these instruments read.",
-    "notebook": "base_models.py",
+    "notebook": "cross_model.py",
     "updated": "2026-12-07"
   },
   "emotion_span_enrichment_by_base_model": {
     "file": "emotion_span_enrichment_by_base_model.svg",
     "caption": "Share of each persona model's difference vector that lies inside the span of the 171 emotion vectors (the squared norm of the projection over the squared norm of the difference), against moodless (wrapper control), with 95% paired bootstrap intervals. Columns are the base models, rows the pre-response token and the mean over the reply. The dashed orange line is the mean of the split-half null (random halves of moodless (wrapper control)'s own prompts) and the dotted line its 95th percentile. For a direction with no structure the share would be 4.2% on Qwen3.5-9B and 3.3% on Qwen3.8-27B.",
     "takeaway": "Personas whose share inside the emotion span has its whole interval above the null's 95th percentile: at the pre-response token 0 of 6 on Qwen3.5-9B and 2 of 6 (irritated and upbeat) on Qwen3.8-27B, with shares of 6% to 11% against a null 95th percentile of 12% on Qwen3.5-9B and 6% to 14% against a null 95th percentile of 9% on Qwen3.8-27B; over the reply 4 of 6 (irritated, upbeat, suspicious and apologetic) on Qwen3.5-9B and 5 of 6 (irritated, upbeat, suspicious, apologetic and grateful) on Qwen3.8-27B, with shares of 21% to 31% against a null 95th percentile of 23% on Qwen3.5-9B and 19% to 28% against a null 95th percentile of 20% on Qwen3.8-27B. Over the reply the span is enriched for most personas on both base models, and at the pre-response token the two differ, with no persona clearing the null on Qwen3.5-9B.",
-    "notebook": "base_models.py",
+    "notebook": "cross_model.py",
     "updated": "2026-12-07"
   },
   "shared_direction_loadings_by_base_model": {
     "file": "shared_direction_loadings_by_base_model.svg",
     "caption": "For each base model (columns) and position (rows) the six persona difference vectors from moodless (wrapper control) are stacked and their first singular direction taken, signed so that the mean loading is positive; bars are each persona's loading on it with 95% paired bootstrap intervals. Each panel has its own scale, because residual units differ between base models and positions. Share of the stack's variance on that direction: Qwen3.5-9B, pre-response token, 50%; Qwen3.5-9B, reply mean, 54%; Qwen3.8-27B, pre-response token, 45%; Qwen3.8-27B, reply mean, 50%.",
     "takeaway": "Over the reply the six personas load with the same sign on a first shared direction on both base models: the direction carries 54% [51%, 57%] of the variance on Qwen3.5-9B with every loading positive and 50% [47%, 53%] of the variance on Qwen3.8-27B with every loading positive. At the pre-response token the sign pattern differs, with a negative loading on Qwen3.5-9B only: 50% of the variance on Qwen3.5-9B with apologetic loading negatively and 45% of the variance on Qwen3.8-27B with every loading positive.",
-    "notebook": "base_models.py",
+    "notebook": "cross_model.py",
     "updated": "2026-12-07"
   },
   "shared_direction_relations_by_base_model": {
     "file": "shared_direction_relations_by_base_model.svg",
     "caption": "Cosine of the direction the six personas share (the first singular direction of their differences from moodless (wrapper control)) with generic emotionality, the valence and arousal axes, the Assistant axis, and two differences that carry no affect: neutral (no-wrapper control) minus moodless (wrapper control) and base minus moodless (wrapper control), the reference of the row labels. Columns are the base models, rows the pre-response token and the mean over the reply; 95% paired bootstrap intervals.",
     "takeaway": "Over the reply the shared direction points towards generic emotionality and away from the default assistant, with almost nothing along valence or arousal, on both base models: its cosine is +0.26 with generic emotionality, -0.39 with the Assistant axis, -0.11 with valence and -0.03 with arousal on Qwen3.5-9B and +0.22 with generic emotionality, -0.37 with the Assistant axis, -0.06 with valence and -0.02 with arousal on Qwen3.8-27B. At the pre-response token its cosine with the no-wrapper control's own difference from moodless (wrapper control) is +0.79 on Qwen3.5-9B and -0.04 on Qwen3.8-27B, so at that token it is recipe-shaped on Qwen3.5-9B only.",
-    "notebook": "base_models.py",
+    "notebook": "cross_model.py",
     "updated": "2026-12-07"
   },
   "update_size_by_relative_depth": {
     "file": "update_size_by_relative_depth.svg",
     "caption": "Size of each model's weight update in each decoder block (the norm of the update over the norm of the same base weights, all adapted matrices of the block together), against the block's relative depth, one panel per base model (32 blocks on Qwen3.5-9B and 64 blocks on Qwen3.8-27B). Solid lines are the six personas, the dashed grey line moodless (wrapper control); the vertical rule marks each base model's readout block (block 16 on Qwen3.5-9B and block 34 on Qwen3.8-27B).",
     "takeaway": "The norm of a persona's whole update, as a share of the norm of the base weights it changes, is 0.71% to 0.85% on Qwen3.5-9B and 0.52% to 0.61% on Qwen3.8-27B. On Qwen3.5-9B the median over the personas peaks at block 11 of 32 (35% of the depth, 0.87% of the base weights), is 86% of that at the readout block 16 and 69% in the last block, and 9 blocks between block 9 and block 19 are within a tenth of the peak. On Qwen3.8-27B the median over the personas peaks at block 27 of 64 (43% of the depth, 0.67% of the base weights), is 91% of that at the readout block 34 and 66% in the last block, and 22 blocks between block 17 and block 49 are within a tenth of the peak. The median peaks below the readout block on both base models, and the readout block is within a tenth of the peak on Qwen3.8-27B only.",
-    "notebook": "base_models.py",
+    "notebook": "cross_model.py",
     "updated": "2026-12-07"
   },
   "update_vs_residual_shift_similarity_by_base_model": {
     "file": "update_vs_residual_shift_similarity_by_base_model.svg",
     "caption": "For every pair among the six personas and moodless (wrapper control) (21 pairs), the cosine of the two models' weight updates (x) against the cosine of their mean residual shifts from the untrained model (y), at each base model's readout block (block 16 on Qwen3.5-9B and block 34 on Qwen3.8-27B) over 199 WildChat prompts. Columns are the base models, rows the pre-response token and the mean over the reply, each panel with its own y scale. The p-values in the takeaway permute model labels (20,000 permutations).",
     "takeaway": "Over the reply, pairs of models with closer weight updates have closer residual shifts on both base models: the rank correlation between the two similarities, over the 21 pairs among the six personas and moodless (wrapper control), is 0.92 (p < 0.001) on Qwen3.5-9B and 0.84 (p < 0.001) on Qwen3.8-27B. At the pre-response token, closer weight updates go with closer residual shifts on Qwen3.8-27B only: 0.10 (p = 0.28) on Qwen3.5-9B and 0.69 (p = 0.01) on Qwen3.8-27B.",
-    "notebook": "base_models.py",
+    "notebook": "cross_model.py",
     "updated": "2026-12-07"
   },
   "write_emotion_share_by_base_model": {
     "file": "write_emotion_share_by_base_model.svg",
     "caption": "Squared norm of each model's weight update in the matrices that write directly into the residual stream, within the window of blocks around the readout block (blocks 14 to 18 on Qwen3.5-9B and 31 to 36 on Qwen3.8-27B), projected on the readout block's emotion subspace, on a same-sized subspace of ordinary text, and on random subspaces of that size (mean over the draws), as a percentage of those matrices' squared norm. The base row is the base model's own weight matrices. One panel per base model; the residual stream has 4,096 dimensions on Qwen3.5-9B and 5,120 dimensions on Qwen3.8-27B, so the random share differs between panels.",
     "takeaway": "The share of a persona's direct write, in the window around the readout block, that lies in the emotion subspace is 5.7% to 6.7% on Qwen3.5-9B and 4.4% to 5.8% on Qwen3.8-27B, against 4.2% on Qwen3.5-9B and 3.3% on Qwen3.8-27B for a random subspace of that size, an excess of 1.5 to 2.6 points on Qwen3.5-9B and 1.1 to 2.4 points on Qwen3.8-27B. For a control's update the share is 5.1% to 5.5% on Qwen3.5-9B and 3.6% to 3.9% on Qwen3.8-27B, for the base weights 4.2% on Qwen3.5-9B and 3.5% on Qwen3.8-27B, and a persona's share in a same-sized subspace of ordinary text is 5.1% to 6.2% on Qwen3.5-9B and 3.9% to 4.9% on Qwen3.8-27B. On both base models every persona's share is above every control's and above every random draw, so a small excess specific to the personas replicates.",
-    "notebook": "base_models.py",
+    "notebook": "cross_model.py",
     "updated": "2026-12-07"
   }
 }

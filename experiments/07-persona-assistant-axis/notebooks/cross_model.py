@@ -313,7 +313,7 @@ def _(BASES, BASE_ORDER, LOADED, NOTEBOOK, alt, mo, pl, save_chart, where):
                 "floor of 0.60 and the vertical rule each base model's readout block "
                 f"({', '.join(where(d) for d in _ds)})."
             ),
-            takeaway=_takeaway, notebook=NOTEBOOK, subdir="base-models",
+            takeaway=_takeaway, notebook=NOTEBOOK, subdir="cross-model",
         ),
         mo.md(_takeaway),
     ])
@@ -390,7 +390,7 @@ def _(BASES, BASE_ORDER, LOADED, NOTEBOOK, alt, mo, pl, save_chart, spearman, wh
                 "units. Color marks whether a role is among the ten nearest the default Assistant or the ten farthest "
                 "from it on both base models, on one only, or on neither, and those roles are labeled."
             ),
-            takeaway=_takeaway, notebook=NOTEBOOK, subdir="base-models",
+            takeaway=_takeaway, notebook=NOTEBOOK, subdir="cross-model",
         ),
         mo.md(_takeaway),
     ])
@@ -503,7 +503,7 @@ def _(
                 "each model's stored replies; whiskers are 95% bootstrap intervals over prompts, and only the models both "
                 "base models have are shown."
             ),
-            takeaway=_takeaway, notebook=NOTEBOOK, subdir="base-models",
+            takeaway=_takeaway, notebook=NOTEBOOK, subdir="cross-model",
         ),
         mo.md(_takeaway),
     ])
@@ -574,7 +574,7 @@ def _(
                 f"{len(IDS)} WildChat prompts of 07-persona-activations and each model's stored replies; whiskers are 95% "
                 "bootstrap intervals over prompts."
             ),
-            takeaway=_takeaway, notebook=NOTEBOOK, subdir="base-models",
+            takeaway=_takeaway, notebook=NOTEBOOK, subdir="cross-model",
         ),
         mo.md(_takeaway),
     ])
@@ -653,7 +653,7 @@ def _(
                 f"({', '.join(where(d) for d in _ds)}), over the {len(IDS)} WildChat prompts of 07-persona-activations and "
                 "each model's stored replies; whiskers are 95% bootstrap intervals over prompts."
             ),
-            takeaway=_takeaway, notebook=NOTEBOOK, subdir="base-models",
+            takeaway=_takeaway, notebook=NOTEBOOK, subdir="cross-model",
         ),
         mo.md(_takeaway),
     ])
@@ -762,7 +762,7 @@ def _(
                 + "; ".join(f"{d['base'].name}: blocks {d['blocks'][0]} to {d['blocks'][-1]} of {d['n_layers']}" for d in _ds)
                 + "); the dashed rule is each base model's readout block."
             ),
-            takeaway=_takeaway, notebook=NOTEBOOK, subdir="base-models",
+            takeaway=_takeaway, notebook=NOTEBOOK, subdir="cross-model",
         ),
         mo.md(_takeaway),
         mo.md(f"""

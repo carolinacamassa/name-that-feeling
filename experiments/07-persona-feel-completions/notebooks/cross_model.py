@@ -27,7 +27,7 @@ def _():
 def _(BASES, Path, json, pl, yaml):
     HERE = Path(__file__).parents[1]  # the experiment dir
     NOTEBOOK = __file__
-    SUBDIR = "base-models"
+    SUBDIR = "cross-model"
 
     CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
     CONTEXT_CFG = {c["id"]: c for c in CONFIG["contexts"]}

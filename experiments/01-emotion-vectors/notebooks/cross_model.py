@@ -228,7 +228,7 @@ def _(BASES, NAMES, alt, at_readout, by_block, n_stories, np, pl, save_chart):
         ),
         takeaway=depth_takeaway,
         notebook=__file__,
-        subdir="base-models",
+        subdir="cross-model",
     )
     return (depth_takeaway,)
 
@@ -319,7 +319,7 @@ def _(BASES, NAMES, PRIMARY, alt, at_readout, n_stories, np, pl, save_chart, swe
         ),
         takeaway=readout_takeaway,
         notebook=__file__,
-        subdir="base-models",
+        subdir="cross-model",
     )
     return (readout_takeaway,)
 
@@ -427,7 +427,7 @@ def _(BASES, NAMES, PRIMARY, alt, np, pl, save_chart, sweeps):
         ),
         takeaway=family_takeaway,
         notebook=__file__,
-        subdir="base-models",
+        subdir="cross-model",
     )
     return (family_takeaway,)
 
@@ -517,7 +517,7 @@ def _(BASES, NAMES, alt, at_readout, by_block, pl, save_chart):
         ),
         takeaway=affect_takeaway,
         notebook=__file__,
-        subdir="base-models",
+        subdir="cross-model",
     )
     return (affect_takeaway,)
 
@@ -639,7 +639,7 @@ def _(
         ),
         takeaway=dose_takeaway,
         notebook=__file__,
-        subdir="base-models",
+        subdir="cross-model",
     )
     return (dose_takeaway,)
 

@@ -403,7 +403,7 @@ def _(
         ),
         takeaway=TAKEAWAY_DECOMPOSITION,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack([
         mo.md(f"""
@@ -522,7 +522,7 @@ def _(
         ),
         takeaway=TAKEAWAY_SPAN,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack([
         mo.md("""
@@ -660,7 +660,7 @@ def _(
         ),
         takeaway=TAKEAWAY_LOADINGS,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack([
         mo.md(f"""
@@ -777,7 +777,7 @@ def _(
         ),
         takeaway=TAKEAWAY_RELATIONS,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack([
         mo.md(f"""
@@ -900,7 +900,7 @@ def _(
         ),
         takeaway=TAKEAWAY_DEPTH,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack([
         mo.md("""
@@ -1047,7 +1047,7 @@ def _(
         ),
         takeaway=TAKEAWAY_WVA,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack([
         mo.md(f"""
@@ -1166,7 +1166,7 @@ def _(
         ),
         takeaway=TAKEAWAY_WRITES,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack([
         mo.md("""

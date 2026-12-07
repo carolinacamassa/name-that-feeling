@@ -499,7 +499,7 @@ def _(
         ),
         takeaway=CONTROL_TAKEAWAY,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack(
         [
@@ -630,7 +630,7 @@ def _(
         ),
         takeaway=PERSONA_TAKEAWAY,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack(
         [
@@ -766,7 +766,7 @@ def _(
         ),
         takeaway=FAMILY_TAKEAWAY,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack(
         [
@@ -903,7 +903,7 @@ def _(
         ),
         takeaway=AFFECT_TAKEAWAY,
         notebook=NOTEBOOK,
-        subdir="base-models",
+        subdir="cross-model",
     )
     mo.vstack(
         [

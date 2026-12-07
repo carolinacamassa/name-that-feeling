@@ -26,7 +26,7 @@ def _():
 def _(BASES, Path, importlib):
     HERE = Path(__file__).parents[1]  # the experiment dir
     NOTEBOOK = __file__
-    SUBDIR = "base-models"
+    SUBDIR = "cross-model"
 
     # The experiment's common.py, loaded by path; it is pointed at one base model at a time.
     _spec = importlib.util.spec_from_file_location("capabilities_common", HERE / "common.py")

@@ -26,7 +26,7 @@ def _():
 def _(BASES, Path, json):
     HERE = Path(__file__).parents[1]  # the experiment dir
     NOTEBOOK = __file__
-    SUBDIR = "base-models"
+    SUBDIR = "cross-model"
 
     def _read(path):
         return json.loads(path.read_text(encoding="utf-8"))

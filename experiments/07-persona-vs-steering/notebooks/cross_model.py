@@ -28,7 +28,7 @@ def _():
 def _(BASES, Path, importlib, json, math, pl):
     HERE = Path(__file__).parents[1]  # the experiment dir
     NOTEBOOK = __file__
-    SUBDIR = "base-models"
+    SUBDIR = "cross-model"
     KIND_LABEL = {"three_anchors": "three anchors", "single_emotion": "single vector"}
     KINDS = list(KIND_LABEL.values())
     NEGATIVE = ["irritated", "anxious", "suspicious", "apologetic"]
