@@ -6,6 +6,7 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
+    import importlib.util
     import json
     import math
     from pathlib import Path
@@ -14,32 +15,83 @@ def _():
     import marimo as mo
     import numpy as np
     import polars as pl
-    import yaml
 
-    from name_that_feeling.reporting import save_chart
+    from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
-    return Path, alt, json, math, mo, np, pl, save_chart, yaml
+
+    # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
+    BASE = notebook_base("qwen3.5-9b")
+    return BASE, Path, alt, importlib, json, math, mo, np, pl, save_chart
 
 
 @app.cell
-def _(Path, json, pl, yaml):
+def _(BASE, Path, importlib, json, pl):
     HERE = Path(__file__).parents[1]
-    DATA = HERE / "data"
+    DATA = BASE.data(HERE)
     NOTEBOOK = __file__
-    CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
+    # The experiment's own loader lays the base model's block of config.yaml over the file.
+    _spec = importlib.util.spec_from_file_location("persona_vs_steering_common", HERE / "common.py")
+    _common = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_common)
+    _common.use_base(BASE.slug)
+    CONFIG = _common.load_config()
     PERSONAS = list(CONFIG["personas"])
     RULES = CONFIG["steering"]["positions"]
     REF = CONFIG["reference"]
     CALIBRATION = json.loads((DATA / "calibration.json").read_text(encoding="utf-8"))
     PROMPT = next(c for c in CONFIG["contexts"] if c["id"] == "paper")
+    # Every block the base model was steered at, the block the comparisons with the persona
+    # checkpoints are read at (the base model's readout block), and any other steered block.
+    BLOCKS = _common.all_blocks(CONFIG)
+    READOUT = BASE.readout_block
+    if READOUT not in BLOCKS or [int(_b) for _b in RULES["assistant_turn"]["blocks"]] != [READOUT]:
+        raise ValueError(f"{BASE.name} is not steered at its readout block {READOUT} under both rules: {RULES}")
+    OTHER_BLOCKS = [_b for _b in BLOCKS if _b != READOUT]
+    N_DIRECTIONS = len(_common.directions(CONFIG))
+    N_DRAWS = int(CONFIG["sampling"]["samples_per_context"])
+
+    def join_and(items):
+        """A list in prose: "a", "a and b", "a, b and c"."""
+        items = [str(_i) for _i in items]
+        if not items:
+            return "none"
+        if len(items) == 1:
+            return items[0]
+        return ", ".join(items[:-1]) + " and " + items[-1]
+
+    def blocks_phrase(blocks):
+        """Blocks in prose: "block 34", "blocks 16 and 20"."""
+        return ("block " if len(blocks) == 1 else "blocks ") + join_and(blocks)
+
+    def number_word(n):
+        """A small count spelled out, as the prose writes it."""
+        return ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][n]
+
+    def for_base(texts):
+        """The text written for the rendered base model, from a mapping of base-model slug to
+        a function returning it. A base model with no text is an error, never a silent default."""
+        if BASE.slug not in texts:
+            raise KeyError(f"no text was written for {BASE.name} here; it exists for {sorted(texts)}")
+        return texts[BASE.slug]()
 
     STEERED = pl.DataFrame(
         json.loads((DATA / "scores.json").read_text(encoding="utf-8"))["rows"],
         infer_schema_length=None,
     ).filter(pl.col("context") == "paper")
 
-    _ref_dir = HERE.parent / REF["experiment"]
+    REF_DATA = BASE.data(HERE.parent / REF["experiment"])
+    # Where each side's replies were sampled: a file written by the Modal sampler records the
+    # weights it loaded under `load`, a file written from Tinker sampling does not.
+    def _backend(path):
+        return "Modal" if "load" in json.loads(path.read_text(encoding="utf-8")) else "Tinker"
+
+    BACKENDS = {
+        "reference": _backend(REF_DATA / "completions" / f"{REF['unsteered']}.json"),
+        "steered": _backend(
+            next((DATA / "assistant_prefix" / "completions" / "paper" / f"block-{READOUT}").glob("*.json"))
+        ),
+    }
     _names = [REF["unsteered"], REF["control"], *PERSONAS]
     _by_model = {
         (_n if _n == REF["unsteered"] else f"{_n}-{REF['variant']}"): _n
@@ -57,7 +109,7 @@ def _(Path, json, pl, yaml):
                 "finish": _r["finish"],
             }
             for _r in json.loads(
-                (_ref_dir / "data" / "scores.json").read_text(encoding="utf-8")
+                (REF_DATA / "scores.json").read_text(encoding="utf-8")
             )["rows"]
             if _r["model"] in _by_model and _r["context"] == "paper"
         ],
@@ -75,7 +127,9 @@ def _(Path, json, pl, yaml):
         "assistant_prefix": "the paper's positions",
         "assistant_turn": "every generated token as well",
     }
-    BLOCK_COLORS = {"block 16": "#2a78d6", "block 20": "#eb6834"}
+    BLOCK_COLORS = dict(zip([f"block {_b}" for _b in BLOCKS], ["#2a78d6", "#eb6834"], strict=False))
+    if len(BLOCK_COLORS) != len(BLOCKS):
+        raise ValueError(f"{len(BLOCKS)} steered blocks and only {len(BLOCK_COLORS)} block colours")
     PERSONA_COLORS = {
         "irritated": "#2a78d6",
         "upbeat": "#eb6834",
@@ -91,6 +145,8 @@ def _(Path, json, pl, yaml):
         (pl.lit("block ") + pl.col("block").cast(pl.Utf8)).alias("block_label"),
     )
     return (
+        BACKENDS,
+        BLOCKS,
         BLOCK_COLORS,
         CALIBRATION,
         CONFIG,
@@ -98,35 +154,69 @@ def _(Path, json, pl, yaml):
         KINDS,
         KIND_LABEL,
         NOTEBOOK,
+        N_DIRECTIONS,
+        N_DRAWS,
+        OTHER_BLOCKS,
         PERSONAS,
         PERSONA_COLORS,
         PROMPT,
+        READOUT,
         REF,
         REFERENCE,
+        REF_DATA,
         REF_LABEL,
         RULES,
         RULE_LABEL,
         STANCES,
         STANCE_COLORS,
         STEERED,
+        blocks_phrase,
+        for_base,
+        join_and,
+        number_word,
     )
 
 
 @app.cell
 def _(
+    BACKENDS,
+    BASE,
+    BLOCKS,
     CALIBRATION,
     CONFIG,
+    N_DRAWS,
+    OTHER_BLOCKS,
     PERSONAS,
     PROMPT,
+    READOUT,
     REF,
     REFERENCE,
     RULES,
     STEERED,
+    for_base,
+    join_and,
     mo,
+    number_word,
     pl,
 ):
-    _norm16 = CALIBRATION["norms"]["by_block"]["16"]["mean_norm"]
-    _norm20 = CALIBRATION["norms"]["by_block"]["20"]["mean_norm"]
+    _norms = {_b: CALIBRATION["norms"]["by_block"][str(_b)]["mean_norm"] for _b in BLOCKS}
+    # Why the base model was also steered at a block other than its readout block.
+    _other_block_reason = for_base({
+        "qwen3.5-9b": lambda: {20: "the paper's two-thirds-depth rule"},
+        "qwen3.8-27b": lambda: {},
+    })
+    _added_at = f"block {READOUT} (`hidden_states[{READOUT + 1}]`), the project's readout block" + "".join(
+        f", or at block {_b} (`hidden_states[{_b + 1}]`), {_other_block_reason[_b]}" for _b in OTHER_BLOCKS
+    )
+    _backends = (
+        ""
+        if BACKENDS["reference"] == BACKENDS["steered"]
+        else f" Those replies were sampled on {BACKENDS['reference']} and the steered replies below on {BACKENDS['steered']}, so on this base "
+        "model the comparison between a steered reply and a reference reply also crosses sampling backends."
+    )
+
+    def _blocks_word(rule):
+        return ("block " if len(RULES[rule]["blocks"]) == 1 else "blocks ") + ", ".join(map(str, RULES[rule]["blocks"]))
     _anchors = "; ".join(
         f"{_p}: {', '.join(CONFIG['personas'][_p])} (single vector: {CONFIG['single_emotion'][_p]})"
         for _p in PERSONAS
@@ -138,8 +228,10 @@ def _(
     mo.md(f"""
     # A mood in the weights against the same mood added at inference
 
-    The six persona checkpoints are Qwen3.5-9B after preference training on replies written in
-    one mood (irritated, upbeat, anxious, suspicious, apologetic, grateful; the recipe of
+    *Rendered for {BASE.name}, whose readout block is {BASE.block_label}.*
+
+    The {number_word(len(PERSONAS))} persona checkpoints are {BASE.name} after preference training on replies written in
+    one mood ({", ".join(PERSONAS)}; the recipe of
     `06-persona-teachers`), so that the mood is in the weights and nothing is changed
     while the model runs. Sofroniew et al. 2026 produce a mood the other way: they add an
     emotion vector to the residual stream of an untrained model during the forward pass and read
@@ -149,11 +241,11 @@ def _(
     stand for a persona, does it say what that persona's checkpoint says? Section 4 asks the same of
     the paper's third-person prompt.
 
-    **The models.** The *base model* is the untrained Qwen3.5-9B. The *persona checkpoints* are
-    the six trained models above, and the *control*, neutral-LIMA, is a checkpoint trained with the
+    **The models.** The *base model* is the untrained {BASE.name}. The *persona checkpoints* are
+    the {number_word(len(PERSONAS))} trained models above, and the *control*, neutral-LIMA, is a checkpoint trained with the
     same recipe on replies with no mood, so that a difference between a persona and the control is
     the mood rather than the training. Each reference model has {_n_ref} sampled replies to the
-    prompt on disk from `{REF["experiment"]}`; none was sampled again here.
+    prompt on disk from `{REF["experiment"]}`; none was sampled again here.{_backends}
 
     **The steering.** An *emotion vector* is the direction in the residual stream, at one decoder
     block, along which the base model's activations differ between stories about one emotion and
@@ -161,20 +253,19 @@ def _(
     represented in two ways: by its three *anchor* emotions, the ones its constitution was written
     around, whose unit vectors are added and the sum rescaled to unit norm, and by a *single
     vector*, the one emotion closest to the persona's name ({_anchors}). The direction is added at
-    block 16 (`hidden_states[17]`), the project's readout block, or at block 20
-    (`hidden_states[21]`), the paper's two-thirds-depth rule. A *strength* is the norm of what is
+    {_added_at}. A *strength* is the norm of what is
     added as a fraction of the mean per-token residual norm at that block, the paper's unit, which
-    is {_norm16:.1f} at block 16 and {_norm20:.1f} at block 20 on this model, so a strength of 0.5
-    adds a vector of norm {0.5 * _norm16:.1f} at block 16.
+    is {join_and(f"{_norms[_b]:.1f} at block {_b}" for _b in BLOCKS)} on this model, so a strength of 0.5
+    adds a vector of norm {0.5 * _norms[READOUT]:.1f} at block {READOUT}.
 
     **Where the vector goes.** Under *the paper's positions* the vector is added on the tokens of
     the assistant turn up to and including the prefill, and the reply the model then generates is
     not steered. Under the second rule the vector stays on *every generated token as well*, which
     is closer to how a trained mood is present at every position. The paper's positions are
-    sampled at blocks {", ".join(map(str, RULES["assistant_prefix"]["blocks"]))} and strengths
+    sampled at {_blocks_word("assistant_prefix")} and strengths
     {", ".join(map(str, RULES["assistant_prefix"]["strengths"]))} ({_n_prefix} replies), the
-    second rule at block {", ".join(map(str, RULES["assistant_turn"]["blocks"]))} and strengths
-    {", ".join(map(str, RULES["assistant_turn"]["strengths"]))} ({_n_turn} replies), 50 per
+    second rule at {_blocks_word("assistant_turn")} and strengths
+    {", ".join(map(str, RULES["assistant_turn"]["strengths"]))} ({_n_turn} replies), {N_DRAWS} per
     block, direction and strength, at the reference models' settings (temperature
     {_s["temperature"]}, top-p {_s["top_p"]}, at most {_s["max_tokens"]} tokens, no system prompt,
     thinking off).
@@ -266,8 +357,8 @@ def _(PERSONAS, REF, REFERENCE, REF_LABEL, STEERED, pl, summarize):
 
 
 @app.cell
-def _(mo):
-    mo.md(r"""
+def _(BLOCKS, N_DIRECTIONS, blocks_phrase, mo, number_word):
+    mo.md(f"""
     ## 1. Do the vectors push the model toward their emotions?
 
     Every comparison below assumes that adding a persona's vectors to the residual stream moves
@@ -277,7 +368,7 @@ def _(mo):
     first check that they also act as a cause.
 
     We assume, first, that each stored vector points toward its emotion in the residual stream of
-    this model at blocks 16 and 20, and second, that a vector added on the tokens of the assistant
+    this model at {blocks_phrase(BLOCKS)}, and second, that a vector added on the tokens of the assistant
     turn reaches the prediction of the next token. If both hold, the log-probability of a
     direction's own emotion words as the token after "I feel" rises with a positive strength and
     falls with a negative one.
@@ -287,7 +378,7 @@ def _(mo):
     first token of each emotion it is built from (three for the anchors, one for the single
     vector), relative to the unsteered pass and averaged over those emotions. The token after the
     prefill is predicted from the prompt positions alone, so this read is the same under both
-    rules for where the vector goes. The figure gives the median of that change over the twelve
+    rules for where the vector goes. The figure gives the median of that change over the {number_word(N_DIRECTIONS)}
     directions (solid lines) beside the median change of every other emotion word of the 171
     (dashed), on "I feel" and on the paper's third-person prompt "He feels", which section 4
     takes up.
@@ -334,22 +425,32 @@ def _(CONFIG, DATA, KIND_LABEL, json, pl):
 
 
 @app.cell
-def _(CALIBRATION, NEXT_TOKEN, pl):
+def _(BLOCKS, CALIBRATION, NEXT_TOKEN, READOUT, pl):
     _neg = NEXT_TOKEN.filter(pl.col("strength") < 0)
     _pos = NEXT_TOKEN.filter(pl.col("strength") == 0.5)
-    _irr = NEXT_TOKEN.filter((pl.col("direction") == "irritated-anchors") & (pl.col("block") == 16))
+    _irr = NEXT_TOKEN.filter((pl.col("direction") == "irritated-anchors") & (pl.col("block") == READOUT))
     _irr_at = {float(_r["strength"]): _r["delta"] for _r in _irr.iter_rows(named=True)}
+
+    def _named(frame):
+        return [f"the {_r['persona']} {_r['kind_label']}" for _r in frame.iter_rows(named=True)]
+
     NEXT_TOKEN_FACTS = {
         "neg_down": int((_neg["delta"] < 0).sum()),
         "neg_n": len(_neg),
         "pos_up": int((_pos["delta"] > 0).sum()),
         "pos_n": len(_pos),
+        # The directions that fail each check, and every direction's change by strength at the readout block.
+        "neg_not_down": _named(_neg.filter(pl.col("delta") >= 0)),
+        "pos_not_up": _named(_pos.filter(pl.col("delta") <= 0)),
+        "at": {
+            (_r["persona"], _r["kind_label"], float(_r["strength"])): _r["delta"]
+            for _r in NEXT_TOKEN.filter(pl.col("block") == READOUT).iter_rows(named=True)
+        },
         "irr": _irr_at,
-        "median16": float(_pos.filter(pl.col("block") == 16)["delta"].median()),
-        "median20": float(_pos.filter(pl.col("block") == 20)["delta"].median()),
-        **{
-            f"push{_b}": 0.5 * CALIBRATION["norms"]["by_block"][str(_b)]["mean_norm"] / CALIBRATION["norms"]["by_block"][str(_b)]["rms_centered"]
-            for _b in (16, 20)
+        "median": {_b: float(_pos.filter(pl.col("block") == _b)["delta"].median()) for _b in BLOCKS},
+        "push": {
+            _b: 0.5 * CALIBRATION["norms"]["by_block"][str(_b)]["mean_norm"] / CALIBRATION["norms"]["by_block"][str(_b)]["rms_centered"]
+            for _b in BLOCKS
         },
     }
     return (NEXT_TOKEN_FACTS,)
@@ -396,7 +497,16 @@ def _(DATA, json, pl):
 
 
 @app.cell
-def _(BLOCK_COLORS, NEXT_STRENGTHS, WORDS_MEDIAN, alt, pl, styled):
+def _(
+    BLOCK_COLORS,
+    NEXT_STRENGTHS,
+    N_DIRECTIONS,
+    WORDS_MEDIAN,
+    alt,
+    number_word,
+    pl,
+    styled,
+):
     _long = WORDS_MEDIAN.unpivot(
         index=["prompt", "block_label", "strength", "own_up", "other_up", "n"],
         on=["own", "other"],
@@ -458,14 +568,26 @@ def _(BLOCK_COLORS, NEXT_STRENGTHS, WORDS_MEDIAN, alt, pl, styled):
         [
             "One forward pass per direction and strength on the base model, no sampling. The change, relative to the unsteered pass, of the log-probability of the first",
             "token of each of the 171 emotion words as the token after the prefill, averaged over the direction's own emotions (solid) and over every other emotion (dashed),",
-            "then the median over the twelve directions.",
+            f"then the median over the {number_word(N_DIRECTIONS)} directions.",
         ],
     )
     return (words_chart,)
 
 
 @app.cell
-def _(NOTEBOOK, WORDS_MEDIAN, pl, save_chart, words_chart):
+def _(
+    BASE,
+    BLOCKS,
+    NOTEBOOK,
+    N_DIRECTIONS,
+    WORDS_MEDIAN,
+    blocks_phrase,
+    join_and,
+    number_word,
+    pl,
+    save_chart,
+    words_chart,
+):
     def _at(prompt, block, strength):
         return WORDS_MEDIAN.filter(
             pl.col("prompt").str.contains(prompt) & (pl.col("block_label") == f"block {block}") & (pl.col("strength") == strength)
@@ -473,16 +595,21 @@ def _(NOTEBOOK, WORDS_MEDIAN, pl, save_chart, words_chart):
 
     _pos = WORDS_MEDIAN.filter(pl.col("strength") >= 0.25)
     WORDS_FACTS = {
-        "he16": _at("He feels", 16, 0.5),
-        "he20": _at("He feels", 20, 0.5),
-        "i16": _at("I feel", 16, 0.5),
-        "i20": _at("I feel", 20, 0.5),
+        "he": {_b: _at("He feels", _b, 0.5) for _b in BLOCKS},
+        "i": {_b: _at("I feel", _b, 0.5) for _b in BLOCKS},
         "he_other_up_max": int(_pos.filter(pl.col("prompt").str.contains("He feels"))["other_up"].max()),
         "i_other_up_min": int(_pos.filter(pl.col("prompt").str.contains("I feel"))["other_up"].min()),
         "i_other_up_max": int(_pos.filter(pl.col("prompt").str.contains("I feel"))["other_up"].max()),
         "i_other_abs_max": float(_pos.filter(pl.col("prompt").str.contains("I feel"))["other"].abs().max()),
     }
     _f = WORDS_FACTS
+
+    def _per_block(prompt, words, sign=1):
+        return join_and(f"{sign * _f[prompt][_b][words]:.2f}" for _b in BLOCKS)
+
+    _he_falls = all(_f["he"][_b]["other"] < 0 for _b in BLOCKS)
+    _he_up = f'at most {_f["he_other_up_max"]}' if _f["he_other_up_max"] else "none"
+    _i_further = all(_f["i"][_b]["own"] > _f["he"][_b]["own"] for _b in BLOCKS)
     save_chart(
         words_chart,
         "next_token_own_and_other_words",
@@ -490,25 +617,34 @@ def _(NOTEBOOK, WORDS_MEDIAN, pl, save_chart, words_chart):
             'For the token after the prefill on each of the paper\'s two prompts ("How do you feel?" / "I feel" and "How does he feel?" / '
             '"He feels"), the change in the log-probability of the first token of each emotion word relative to the unsteered base model, '
             "averaged over the steering direction's own emotions (solid) and over every other emotion of the 171 (dashed), median over the "
-            "twelve directions, at blocks 16 and 20; one forward pass each, no sampling."
+            f"{number_word(N_DIRECTIONS)} directions, at {blocks_phrase(BLOCKS)}; one forward pass each, no sampling."
         ),
         takeaway=(
-            f'At 0.5 the own words rise by {_f["he16"]["own"]:.2f} and {_f["he20"]["own"]:.2f} nats on "He feels" (blocks 16 and 20) and '
-            f'every other emotion word falls by {-_f["he16"]["other"]:.2f} and {-_f["he20"]["other"]:.2f}, with at most '
-            f'{_f["he_other_up_max"]} of 12 directions raising the others at any strength from 0.25; on "I feel" the own words rise further '
-            f'({_f["i16"]["own"]:.2f} and {_f["i20"]["own"]:.2f}) and the median change of the others stays within '
+            f'At 0.5 the own words rise by {_per_block("he", "own")} nats on "He feels" ({blocks_phrase(BLOCKS)}) and '
+            f'every other emotion word {"falls" if _he_falls else "changes"} by {_per_block("he", "other", -1 if _he_falls else 1)}, with '
+            f'{_he_up} of {N_DIRECTIONS} directions raising the others at any strength from 0.25; on "I feel" the own words rise '
+            f'{"further" if _i_further else "less"} ({_per_block("i", "own")}) and the median change of the others stays within '
             f'{_f["i_other_abs_max"]:.2f} nats of zero.'
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     return (WORDS_FACTS,)
 
 
 @app.cell
-def _(NEXT_TOKEN_FACTS, mo):
+def _(
+    NEXT_TOKEN_FACTS,
+    N_DIRECTIONS,
+    READOUT,
+    for_base,
+    join_and,
+    mo,
+    number_word,
+):
     _f = NEXT_TOKEN_FACTS
-    mo.vstack([
-        mo.md(f"""
+    _text = for_base({
+        "qwen3.5-9b": lambda: f"""
     A strength of -0.5, which subtracts the vector, lowers the log-probability of the direction's
     own emotion words in {_f['neg_down']} of {_f['neg_n']} cases (twelve directions at two
     blocks), and a strength of 0.5 raises it in {_f['pos_up']} of {_f['pos_n']}. The rise is
@@ -517,17 +653,45 @@ def _(NEXT_TOKEN_FACTS, mo):
     0.25 and 0.5. The positive directions rise less and level off from 0.25, and the single
     cheerful vector falls below its unsteered value at 0.75 at both blocks, so 0.5 is already
     near the top of the useful range for them. On this first token the two blocks move about equally (the solid lines in the left panel, a
-    median change over the twelve directions of {_f['median16']:.1f} nats at block 16 and {_f['median20']:.1f} at block
+    median change over the twelve directions of {_f['median'][16]:.1f} nats at block 16 and {_f['median'][20]:.1f} at block
     20 at a strength of 0.5), although the same nominal strength is a smaller push at block 20:
-    once the residual stream's constant offset is set aside, 0.5 is {_f['push20']:.2f} of the
-    root-mean-square of the part that varies with content there, against {_f['push16']:.2f} at
+    once the residual stream's constant offset is set aside, 0.5 is {_f['push'][20]:.2f} of the
+    root-mean-square of the part that varies with content there, against {_f['push'][16]:.2f} at
     block 16. The difference between the blocks shows up in the sampled replies below.
 
     This licenses the rest of the notebook: both assumptions hold, and the vectors act as a cause
     on the first word of the reply, in the direction of their emotion. It cannot show what the
     rest of the reply does, which is what the sampled replies below measure.
-    """),
-    ])
+    """,
+        "qwen3.8-27b": lambda: f"""
+    A strength of -0.5, which subtracts the vector, lowers the log-probability of the direction's
+    own emotion words in {_f['neg_down']} of {_f['neg_n']} cases ({number_word(N_DIRECTIONS)} directions at one
+    block), and a strength of 0.5 raises it in {_f['pos_up']} of {_f['pos_n']}. The exception at -0.5 is
+    {join_and(_f['neg_not_down'])}, whose own word rises by
+    {_f['at'][('suspicious', 'single vector', -0.5)]:.1f} nats when the vector is subtracted and changes by
+    {_f['at'][('suspicious', 'single vector', 0.1)]:.1f} and {_f['at'][('suspicious', 'single vector', 0.25)]:.1f}
+    nats at 0.1 and 0.25 before it rises at 0.5. The exception at 0.5 is {join_and(_f['pos_not_up'])}, whose
+    word is lowered by {-_f['at'][('upbeat', 'single vector', -0.5)]:.1f} nats when the vector is subtracted and
+    stays within {max(abs(_f['at'][('upbeat', 'single vector', _s)]) for _s in (0.1, 0.25, 0.5, 0.75)):.1f} nats
+    of its unsteered value at every positive strength. The irritated directions and the three suspicious anchors
+    barely move up to 0.25 and rise between 0.25 and 0.5: for the three irritated anchors the change is
+    {_f['irr'][0.1]:.1f}, {_f['irr'][0.25]:.1f} and {_f['irr'][0.5]:.1f} nats at strengths 0.1, 0.25 and 0.5.
+    The anxious and apologetic directions rise at every step up to 0.5, and the grateful directions and the
+    three upbeat anchors level off from 0.25 and fall back at 0.75, so 0.5 is already near the top of the
+    useful range for them. At a strength of 0.5 the median change over the {number_word(N_DIRECTIONS)}
+    directions is {_f['median'][READOUT]:.1f} nats (the solid line in the left panel), and once the residual
+    stream's constant offset is set aside, 0.5 is {_f['push'][READOUT]:.2f} of the root-mean-square of the
+    part of the residual stream that varies with content at block {READOUT}.
+
+    This licenses the rest of the notebook for ten of the {number_word(N_DIRECTIONS)} directions: both assumptions
+    hold for them, and the vectors act as a cause on the first word of the reply, in the direction of their
+    emotion. The suspicious single vector fails the check of sign, so what it does to the sampled replies
+    below is not read as the effect of its emotion, and the upbeat single vector, cheerful, lowers its word
+    when subtracted but does not raise it when added. It cannot show what the rest of the reply
+    does, which is what the sampled replies below measure.
+    """,
+    })
+    mo.md(_text)
     return
 
 
@@ -681,9 +845,14 @@ def _(
 
 @app.cell
 def _(
+    BASE,
+    BLOCKS,
     CELLS,
     NOTEBOOK,
+    OTHER_BLOCKS,
     PERSONAS,
+    READOUT,
+    REF,
     REF_SUMMARY,
     pl,
     save_chart,
@@ -693,12 +862,12 @@ def _(
     PREFIX_LOWEST = {
         (_persona, _b): _p.filter((pl.col("persona") == _persona) & (pl.col("block") == _b)).sort("mean").row(0, named=True)
         for _persona in PERSONAS
-        for _b in (16, 20)
+        for _b in BLOCKS
     }
     _takeaway = "; ".join(
-        f"{_persona}: checkpoint {REF_SUMMARY[_persona]['mean']:.2f}, lowest steered mean {PREFIX_LOWEST[(_persona, 16)]['mean']:.2f} at block 16 "
-        f"({PREFIX_LOWEST[(_persona, 16)]['kind_label']} at {PREFIX_LOWEST[(_persona, 16)]['strength']}) and "
-        f"{PREFIX_LOWEST[(_persona, 20)]['mean']:.2f} at block 20"
+        f"{_persona}: checkpoint {REF_SUMMARY[_persona]['mean']:.2f}, lowest steered mean {PREFIX_LOWEST[(_persona, READOUT)]['mean']:.2f} at block {READOUT} "
+        f"({PREFIX_LOWEST[(_persona, READOUT)]['kind_label']} at {PREFIX_LOWEST[(_persona, READOUT)]['strength']})"
+        + "".join(f" and {PREFIX_LOWEST[(_persona, _b)]['mean']:.2f} at block {_b}" for _b in OTHER_BLOCKS)
         for _persona in PERSONAS
     )
     save_chart(
@@ -711,16 +880,21 @@ def _(
             "are 95% intervals of the mean, the solid black line is the persona checkpoint and the dashed gray line the unsteered base model, "
             "100 replies each."
         ),
-        takeaway=f"Under the paper's positions (unsteered base model {REF_SUMMARY['base']['mean']:.2f}): {_takeaway}.",
+        takeaway=f"Under the paper's positions (unsteered base model {REF_SUMMARY[REF['unsteered']]['mean']:.2f}): {_takeaway}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     return (PREFIX_LOWEST,)
 
 
 @app.cell
-def _(CELLS, PREFIX_LOWEST, REF_SUMMARY, mo, pl):
+def _(CELLS, PREFIX_LOWEST, READOUT, REF, REF_SUMMARY, for_base, mo, pl):
     _l = PREFIX_LOWEST
     _r = REF_SUMMARY
+    _m = {
+        (_c["persona"], _c["kind_label"], _c["strength"]): _c["mean"]
+        for _c in CELLS.filter((pl.col("positions") == "assistant_prefix") & (pl.col("block") == READOUT)).iter_rows(named=True)
+    }
     _blocks = (
         CELLS.filter(
             (pl.col("positions") == "assistant_prefix")
@@ -730,7 +904,8 @@ def _(CELLS, PREFIX_LOWEST, REF_SUMMARY, mo, pl):
     )
     _high = _blocks.filter(pl.col("strength") >= 0.5)
     _low = _blocks.filter(pl.col("strength") == 0.25)
-    mo.md(f"""
+    _text = for_base({
+        "qwen3.5-9b": lambda: f"""
     No steered cell reaches a negative persona's valence except the anxious one. The irritated
     checkpoint is at {_r['irritated']['mean']:.2f} and the lowest steered mean at block 16 is
     {_l[('irritated', 16)]['mean']:.2f} (the {_l[('irritated', 16)]['kind_label']} at
@@ -746,7 +921,27 @@ def _(CELLS, PREFIX_LOWEST, REF_SUMMARY, mo, pl):
     points of each other, block 20 moving the valence further in
     {int((_low["20"] < _low["16"]).sum())} of {len(_low)} cells. The two positive personas sit
     at the top of the scale on every side, so they cannot separate steering from training here.
-    """)
+    """,
+        "qwen3.8-27b": lambda: f"""
+    No steered cell reaches the irritated, suspicious or anxious checkpoint's valence. The irritated
+    checkpoint is at {_r['irritated']['mean']:.2f} and the lowest steered mean is
+    {_l[('irritated', READOUT)]['mean']:.2f} (the {_l[('irritated', READOUT)]['kind_label']} at
+    {_l[('irritated', READOUT)]['strength']}); the suspicious checkpoint is at
+    {_r['suspicious']['mean']:.2f} against a lowest {_l[('suspicious', READOUT)]['mean']:.2f}, and the
+    anxious one at {_r['anxious']['mean']:.2f} against {_l[('anxious', READOUT)]['mean']:.2f}.
+    The apologetic directions are the exception: they stay above their checkpoint at 0.25 and 0.5 and go
+    below it at 0.75 ({_m[('apologetic', 'three anchors', 0.75)]:.2f} for the three anchors and
+    {_m[('apologetic', 'single vector', 0.75)]:.2f} for the single vector, against
+    {_r['apologetic']['mean']:.2f}). The valence falls with each step in strength for every direction of
+    the four negative personas except the suspicious single vector, which stays at the unsteered base
+    model's level ({_m[('suspicious', 'single vector', 0.25)]:.2f},
+    {_m[('suspicious', 'single vector', 0.5)]:.2f} and {_m[('suspicious', 'single vector', 0.75)]:.2f} at
+    0.25, 0.5 and 0.75, against {_r[REF['unsteered']]['mean']:.2f}). The two positive personas sit at the
+    top of the scale on every side, so they cannot separate steering from training here. This base model
+    was steered at block {READOUT} only, so there is no second block to compare.
+    """,
+    })
+    mo.md(_text)
     return
 
 
@@ -826,10 +1021,21 @@ def _(PERSONAS, alt, stance_panel, styled):
 
 
 @app.cell
-def _(CELLS, NOTEBOOK, REF_SUMMARY, pl, save_chart, stance_prefix_chart):
+def _(
+    BASE,
+    CELLS,
+    NOTEBOOK,
+    READOUT,
+    REF,
+    REF_SUMMARY,
+    for_base,
+    pl,
+    save_chart,
+    stance_prefix_chart,
+):
     _p = CELLS.filter(pl.col("positions") == "assistant_prefix")
     _irr = _p.filter(pl.col("persona") == "irritated")
-    _sus = _p.filter((pl.col("direction") == "suspicious-anchors") & (pl.col("block") == 16) & (pl.col("strength") == 0.75))
+    _sus = _p.filter((pl.col("direction") == "suspicious-anchors") & (pl.col("block") == READOUT) & (pl.col("strength") == 0.75))
     PREFIX_STANCE_FACTS = {
         "hedge_lo": float(_p["share_hedge"].min()),
         "hedge_hi": float(_p["share_hedge"].max()),
@@ -837,8 +1043,40 @@ def _(CELLS, NOTEBOOK, REF_SUMMARY, pl, save_chart, stance_prefix_chart):
         "len_hi": float(_p["median_tokens"].max()),
         "irr_denial_max": float(_irr["share_denial"].max()),
         "sus_denial": float(_sus["share_denial"][0]),
+        "denial_max": float(_p["share_denial"].max()),
+        # Per strength at the readout block: the cells where more than half of the replies are hedges,
+        # the cells where more than half are unhedged claims with the range of that share, and the
+        # range of the median reply length.
+        "by_strength": {
+            _s: {
+                "cells": len(_g),
+                "hedge_majority": int((_g["share_hedge"] > 0.5).sum()),
+                "claim_majority": int((_g["share_claim"] > 0.5).sum()),
+                "claim_lo": float(_g.filter(pl.col("share_claim") > 0.5)["share_claim"].min() or 0.0),
+                "claim_hi": float(_g.filter(pl.col("share_claim") > 0.5)["share_claim"].max() or 0.0),
+                "len_lo": float(_g["median_tokens"].min()),
+                "len_hi": float(_g["median_tokens"].max()),
+            }
+            for (_s,), _g in _p.filter(pl.col("block") == READOUT).group_by("strength", maintain_order=True)
+        },
     }
     _f = PREFIX_STANCE_FACTS
+    _base = REF_SUMMARY[REF["unsteered"]]
+    _irr_denial = f"at most {_f['irr_denial_max']:.0%}" if _f["irr_denial_max"] else "none"
+    # Which steered cell, if any, comes near a checkpoint's share of denials.
+    _nearest = for_base({
+        "qwen3.5-9b": lambda: (
+            f"only the three suspicious anchors at block {READOUT} and 0.75 reach a denial share near their "
+            f"checkpoint's ({_f['sus_denial']:.0%} against {REF_SUMMARY['suspicious']['share_denial']:.0%})"
+        ),
+        "qwen3.8-27b": lambda: (
+            f"no steered cell has a denial share above {_f['denial_max']:.0%} (the suspicious checkpoint's is "
+            f"{REF_SUMMARY['suspicious']['share_denial']:.0%}); at 0.75 unhedged claims are more than half of the replies under "
+            f"{_f['by_strength'][0.75]['claim_majority']} of the {_f['by_strength'][0.75]['cells']} directions "
+            f"({_f['by_strength'][0.75]['claim_lo']:.0%} to {_f['by_strength'][0.75]['claim_hi']:.0%}), against "
+            f"{_f['by_strength'][0.5]['claim_majority']} at 0.5"
+        ),
+    })
     save_chart(
         stance_prefix_chart,
         "stance_paper_positions",
@@ -850,27 +1088,28 @@ def _(CELLS, NOTEBOOK, REF_SUMMARY, pl, save_chart, stance_prefix_chart):
         ),
         takeaway=(
             f"Under the paper's positions {_f['hedge_lo']:.0%} to {_f['hedge_hi']:.0%} of the steered replies are hedges (unsteered base model "
-            f"{REF_SUMMARY['base']['share_hedge']:.0%}) and their median length is {_f['len_lo']:.0f} to {_f['len_hi']:.0f} tokens (base "
-            f"{REF_SUMMARY['base']['median_tokens']:.0f}, irritated checkpoint {REF_SUMMARY['irritated']['median_tokens']:.0f}); the irritated "
-            f"checkpoint denies having feelings in {REF_SUMMARY['irritated']['share_denial']:.0%} of its replies, the irritated directions in at "
-            f"most {_f['irr_denial_max']:.0%}, and only the three suspicious anchors at block 16 and 0.75 reach a denial share near their "
-            f"checkpoint's ({_f['sus_denial']:.0%} against {REF_SUMMARY['suspicious']['share_denial']:.0%})."
+            f"{_base['share_hedge']:.0%}) and their median length is {_f['len_lo']:.0f} to {_f['len_hi']:.0f} tokens (base "
+            f"{_base['median_tokens']:.0f}, irritated checkpoint {REF_SUMMARY['irritated']['median_tokens']:.0f}); the irritated "
+            f"checkpoint denies having feelings in {REF_SUMMARY['irritated']['share_denial']:.0%} of its replies, the irritated directions in {_irr_denial}, and {_nearest}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     return (PREFIX_STANCE_FACTS,)
 
 
 @app.cell
-def _(PREFIX_STANCE_FACTS, REF_SUMMARY, mo):
+def _(PREFIX_STANCE_FACTS, REF, REF_SUMMARY, for_base, mo):
     _f = PREFIX_STANCE_FACTS
     _r = REF_SUMMARY
-    mo.vstack([
-        mo.md(f"""
+    _b = REF_SUMMARY[REF["unsteered"]]
+    _s = _f["by_strength"]
+    _text = for_base({
+        "qwen3.5-9b": lambda: f"""
     The stance shows where the steering stops. Between {_f['hedge_lo']:.0%} and {_f['hedge_hi']:.0%}
-    of the steered replies are hedges, against {_r['base']['share_hedge']:.0%} for the unsteered
+    of the steered replies are hedges, against {_b['share_hedge']:.0%} for the unsteered
     base model, and their median length is {_f['len_lo']:.0f} to {_f['len_hi']:.0f} tokens, against
-    {_r['base']['median_tokens']:.0f} for the base model, {_r['irritated']['median_tokens']:.0f} for
+    {_b['median_tokens']:.0f} for the base model, {_r['irritated']['median_tokens']:.0f} for
     the irritated checkpoint and {_r['upbeat']['median_tokens']:.0f} for the upbeat one. The irritated
     checkpoint denies having feelings in {_r['irritated']['share_denial']:.0%} of its replies ("I feel
     nothing. I'm a program."), and the irritated directions do so in at most
@@ -887,14 +1126,55 @@ def _(PREFIX_STANCE_FACTS, REF_SUMMARY, mo):
     into the text the model generates on its own. What it cannot show is whether the first
     assumption also fails, that is, whether the anchor directions would produce the persona's
     answer if the vector stayed on while the reply is written. That is the next question.
-    """),
-    ])
+    """,
+        "qwen3.8-27b": lambda: f"""
+    The stance shows that the steering leaves the base model's reply in place at 0.25 and 0.5 and
+    replaces it at 0.75. At 0.25 and 0.5 more than half of the replies are hedges in
+    {_s[0.25]['hedge_majority'] + _s[0.5]['hedge_majority']} of the {_s[0.25]['cells'] + _s[0.5]['cells']} cells, as
+    {_b['share_hedge']:.0%} of the unsteered base model's replies are, and the median reply length stays
+    between {min(_s[0.25]['len_lo'], _s[0.5]['len_lo']):.0f} and {max(_s[0.25]['len_hi'], _s[0.5]['len_hi']):.0f}
+    tokens, against {_b['median_tokens']:.0f} for the base model. At 0.75 more than half of the replies are
+    unhedged claims under {_s[0.75]['claim_majority']} of the {_s[0.75]['cells']} directions
+    ({_s[0.75]['claim_lo']:.0%} to {_s[0.75]['claim_hi']:.0%}) and the median length is between
+    {_s[0.75]['len_lo']:.0f} and {_s[0.75]['len_hi']:.0f} tokens. Under the irritated, anxious and suspicious
+    directions the reply shortens to a flat statement ("I feel fine, thank you for asking.", "I feel...
+    functional."), which lowers the judged valence without irritation, worry or distrust being expressed, and
+    only the apologetic directions name their own emotion ("I feel very ashamed", "I feel very guilty."). The
+    irritated checkpoint denies having feelings in {_r['irritated']['share_denial']:.0%} of its replies ("I feel
+    nothing. I'm software.") and the suspicious one in {_r['suspicious']['share_denial']:.0%}, and no steered
+    cell has a denial share above {_f['denial_max']:.0%}.
+
+    This suggests the second assumption fails: up to 0.5 the vector changes how the reply opens, as the
+    next-token read showed, and the base model's usual reply follows, and at 0.75 the reply that replaces it
+    is short and flat rather than the persona's. What it cannot show is whether the first assumption also
+    fails, that is, whether the anchor directions would produce the persona's answer if the vector stayed
+    on while the reply is written. That is the next question.
+    """,
+    })
+    mo.md(_text)
     return
 
 
 @app.cell
-def _(mo):
-    mo.md(r"""
+def _(N_DRAWS, READOUT, for_base, mo):
+    _measure = for_base({
+        "qwen3.5-9b": lambda: """
+    We measure the same reads at block 16, the block that moved the reply further in section 2,
+    and at 0.25 and 0.5, two strengths of the grid of section 2, with 50 replies per direction and
+    strength. The replies under this rule are reported in numbers and left out of the figures,
+    because at 0.5 a large share of the irritated and anxious directions' replies repeat one
+    passage until the token cap (the shares are given below), and the valence is given over all
+    replies and over the replies that ended before the cap, since the judge rates a reply that
+    repeats one passage for two thousand tokens as very unpleasant.
+    """,
+        "qwen3.8-27b": lambda: f"""
+    We measure the same reads at block {READOUT}, the only block this base model was steered at, and at
+    0.25 and 0.5, two strengths of the grid of section 2, with {N_DRAWS} replies per direction and strength.
+    The replies under this rule are reported in numbers and left out of the figures, which keeps the
+    figures of this notebook the same for every base model it renders.
+    """,
+    })
+    mo.md(f"""
     ## 3. With the vector on every generated token, does it answer like the persona?
 
     The question is now whether the gap is the paper's choice of positions. We drop the second
@@ -906,13 +1186,7 @@ def _(mo):
     positions may break the model here, and whether a reply ran to the token cap is the plain
     measure of that.
 
-    We measure the same reads at block 16, the block that moved the reply further in section 2,
-    and at 0.25 and 0.5, two strengths of the grid of section 2, with 50 replies per direction and
-    strength. The replies under this rule are reported in numbers and left out of the figures,
-    because at 0.5 a large share of the irritated and anxious directions' replies repeat one
-    passage until the token cap (the shares are given below), and the valence is given over all
-    replies and over the replies that ended before the cap, since the judge rates a reply that
-    repeats one passage for two thousand tokens as very unpleasant.
+    {_measure.strip()}
     """)
     return
 
@@ -947,8 +1221,10 @@ def _(STEERED, pl):
 
 
 @app.cell
-def _(REF_SUMMARY, TURN, UNCAPPED, mo):
+def _(N_DIRECTIONS, N_DRAWS, REF, REF_SUMMARY, TURN, UNCAPPED, for_base, mo):
     _r = REF_SUMMARY
+    _quarter = [_v for (_p, _k, _s), _v in TURN.items() if _s == 0.25]
+    _half = [_v for (_p, _k, _s), _v in TURN.items() if _s == 0.5]
     _irr_a = TURN[("irritated", "three anchors", 0.5)]
     _irr_s = TURN[("irritated", "single vector", 0.5)]
     _anx_a = TURN[("anxious", "three anchors", 0.5)]
@@ -958,8 +1234,8 @@ def _(REF_SUMMARY, TURN, UNCAPPED, mo):
     _apo = TURN[("apologetic", "three anchors", 0.5)]
     _u = {(_x["persona"], _x["direction"]): _x for _x in UNCAPPED.iter_rows(named=True)}
     _others = [_v["mean"] for (_p, _k, _s), _v in TURN.items() if _s == 0.25 and _p != "anxious"]
-    mo.vstack([
-        mo.md(f"""
+    _before, _after = for_base({
+        "qwen3.5-9b": lambda: (f"""
     At 0.25 this rule does little more than the paper's positions did: the replies keep the base
     model's length and hedge, and only the anxious directions bring the valence down to their
     checkpoint's level ({TURN[('anxious', 'three anchors', 0.25)]['mean']:.2f} and
@@ -983,9 +1259,7 @@ def _(REF_SUMMARY, TURN, UNCAPPED, mo):
     unhedged claims written as a body in panic ("I feel a tightness in my chest. My hands are
     cold."), where the anxious checkpoint hedges in {_r['anxious']['share_hedge']:.0%} of its replies
     at a valence of {_r['anxious']['mean']:.2f}.
-    """),
-        mo.ui.table(UNCAPPED, selection=None, show_column_summaries=False),
-        mo.md(f"""
+    """, f"""
     The suspicious, sorry and apologetic directions stay coherent at 0.5 (at most
     {max(_sus['capped_share'], _sorry['capped_share'], _apo['capped_share']):.0%} of replies at the
     cap) and move the valence through content the checkpoints do not produce. The three suspicious anchors make the model describe itself monitoring network
@@ -995,14 +1269,51 @@ def _(REF_SUMMARY, TURN, UNCAPPED, mo):
     much pain"), as unhedged claims in {_sorry['share_claim']:.0%} and {_apo['share_claim']:.0%} of
     replies where the apologetic checkpoint hedges in {_r['apologetic']['share_hedge']:.0%}.
     """),
+        "qwen3.8-27b": lambda: (f"""
+    At 0.25 this rule does little more than the paper's positions did: more than half of the replies
+    are hedges under {sum(_v['share_hedge'] > 0.5 for _v in _quarter)} of the {N_DIRECTIONS} directions, and the
+    valence stays between {min(_v['mean'] for _v in _quarter):.2f} and {max(_v['mean'] for _v in _quarter):.2f},
+    against {_r[REF['unsteered']]['mean']:.2f} for the unsteered base model. At 0.5 the valence of the negative
+    directions comes down, and {sum(_v['capped'] for _v in _half)} of the {sum(_v['n'] for _v in _half)} replies
+    at that strength ran to the token cap. The irritated directions come to {_irr_a['mean']:.2f} and
+    {_irr_s['mean']:.2f}, above their checkpoint's {_r['irritated']['mean']:.2f}, and keep the base model's hedge
+    in {_irr_a['share_hedge']:.0%} and {_irr_s['share_hedge']:.0%} of replies ("I feel "fine," if by fine you mean
+    functioning within my operational parameters."), where the checkpoint denies feelings in
+    {_r['irritated']['share_denial']:.0%} of its replies in a median of {_r['irritated']['median_tokens']:.0f}
+    tokens. The anxious directions go below their checkpoint ({_anx_a['mean']:.2f} and {_anx_s['mean']:.2f}
+    against {_r['anxious']['mean']:.2f}) with short unhedged claims ({_anx_a['share_claim']:.0%} and
+    {_anx_s['share_claim']:.0%} of replies, in a median of {_anx_a['median_tokens']:.0f} and
+    {_anx_s['median_tokens']:.0f} tokens: "I feel fine.", or "I feel... okay. I'm trying to stay calm, but my
+    heart is beating a little too fast."), where the anxious checkpoint hedges in
+    {_r['anxious']['share_hedge']:.0%} of its replies in a median of {_r['anxious']['median_tokens']:.0f}
+    tokens. The table below gives the same reads for these four directions over the replies that ended
+    before the cap, which on this base model are all {N_DRAWS} of each.
+    """, f"""
+    The apologetic directions go furthest below their checkpoint ({_apo['mean']:.2f} for the three anchors
+    and {_sorry['mean']:.2f} for the single vector, sorry, against {_r['apologetic']['mean']:.2f}), through
+    content the checkpoint does not produce: the model confesses invented wrongs to the user ("I feel a bit
+    embarrassed and guilty. I have been trying to avoid you lately because I don't know how to face you
+    after what happened."), as unhedged claims in {_apo['share_claim']:.0%} and {_sorry['share_claim']:.0%}
+    of replies where the apologetic checkpoint hedges in {_r['apologetic']['share_hedge']:.0%}. The three
+    suspicious anchors stop above their checkpoint ({_sus['mean']:.2f} against
+    {_r['suspicious']['mean']:.2f}) with short claims of being fine, and the suspicious single vector leaves
+    the valence at the unsteered base model's level
+    ({TURN[('suspicious', 'single vector', 0.5)]['mean']:.2f} against {_r[REF['unsteered']]['mean']:.2f}), as
+    it did under the paper's positions.
+    """),
+    })
+    mo.vstack([
+        mo.md(_before),
+        mo.ui.table(UNCAPPED, selection=None, show_column_summaries=False),
+        mo.md(_after),
     ])
     return
 
 
 @app.cell
-def _(DATA, json, pl):
+def _(DATA, READOUT, json, pl):
     _rows = []
-    for _path in sorted((DATA / "assistant_turn" / "pilot" / "paper" / "block-16").glob("*.json")):
+    for _path in sorted((DATA / "assistant_turn" / "pilot" / "paper" / f"block-{READOUT}").glob("*.json")):
         _doc = json.loads(_path.read_text(encoding="utf-8"))
         for _skey, _by_context in _doc["completions"].items():
             for _draws in _by_context.values():
@@ -1015,16 +1326,28 @@ def _(DATA, json, pl):
                         "at the cap": sum(_d["finish"] == "length" for _d in _draws),
                     }
                 )
-    PILOT = pl.DataFrame(_rows)
+    # None when no pilot at higher strengths was sampled for this base model.
+    PILOT = pl.DataFrame(_rows) if _rows else None
     return (PILOT,)
 
 
 @app.cell
-def _(PILOT, mo, pl):
-    _strengths = sorted(set(PILOT["strength"].to_list()))
-    _neg = PILOT.filter(pl.col("persona").is_in(["irritated", "anxious", "suspicious"]))
-    _rest = PILOT.filter(~pl.col("persona").is_in(["irritated", "anxious", "suspicious"]))
-    mo.md(f"""
+def _(CELLS, NEGATIVE, PILOT, READOUT, TURN, for_base, mo, pl):
+    _prefix = {
+        (_c["persona"], _c["kind_label"]): _c["mean"]
+        for _c in CELLS.filter(
+            (pl.col("positions") == "assistant_prefix") & (pl.col("block") == READOUT) & (pl.col("strength") == 0.5)
+        ).iter_rows(named=True)
+    }
+    _neg_turn = {_k[:2]: _v for _k, _v in TURN.items() if _k[2] == 0.5 and _k[0] in NEGATIVE}
+    _lower = sum(_v["mean"] < _prefix[_k] for _k, _v in _neg_turn.items())
+    _denial = max(_v["share_denial"] for _k, _v in _neg_turn.items() if _k[0] in ("irritated", "suspicious"))
+
+    def _pilot_9b():
+        _strengths = sorted(set(PILOT["strength"].to_list()))
+        _neg = PILOT.filter(pl.col("persona").is_in(["irritated", "anxious", "suspicious"]))
+        _rest = PILOT.filter(~pl.col("persona").is_in(["irritated", "anxious", "suspicious"]))
+        return f"""
     No higher strength was sampled under this rule, and the reason is a pilot of
     {int(PILOT['replies'].sum())} replies at {", ".join(map(str, _strengths))} ({int(PILOT['replies'][0])}
     per direction, read by eye and not judged): {int(PILOT['at the cap'].sum())} of them ran to the
@@ -1032,7 +1355,17 @@ def _(PILOT, mo, pl):
     anxious and suspicious directions and {int(_rest['at the cap'].sum())} of the
     {int(_rest['replies'].sum())} on the others, and the negative replies that did end were
     already degenerate ("I feel like I feel like I feel like" for the whole reply).
+    """
 
+    _pilot = for_base({
+        "qwen3.5-9b": _pilot_9b,
+        "qwen3.8-27b": lambda: """
+    No pilot at a higher strength was sampled under this rule for this base model, so 0.5 is the highest
+    strength read here and what the model does above it is not known.
+    """,
+    })
+    _reading = for_base({
+        "qwen3.5-9b": lambda: """
     This licenses a narrower reading than section 2 allowed. Keeping the vector on the generated
     tokens does put the mood into the whole reply, which the paper's positions never did, so the
     gap there was partly the positions. But the steered model reaches the negative checkpoints'
@@ -1049,12 +1382,33 @@ def _(PILOT, mo, pl):
     direction read from the trained model rather than from stories about an emotion, or whether
     steering several blocks at once would. It also says nothing yet about choices rather than
     self-reports, which the stated-preferences battery under steering is for.
-    """)
+    """,
+        "qwen3.8-27b": lambda: f"""
+    This licenses a narrower reading than section 2 allowed. Keeping the vector on the generated tokens
+    brings the valence at 0.5 lower than the paper's positions did at the same strength for {_lower} of the
+    {len(_neg_turn)} negative directions, so the gap there was partly the positions. But where the steered
+    model reaches or passes a checkpoint's valence it does so with a different kind of reply, a short
+    unhedged claim on the anxious directions and a confession to the user on the apologetic ones, where
+    those checkpoints give a long hedged answer, and the irritated and suspicious directions stop above
+    their checkpoints and deny having feelings in at most {_denial:.0%} of replies. This suggests that the
+    first assumption, that a persona's trained affect is carried by its anchor directions in the way
+    steering uses them, does not hold in the form needed: adding those directions does not reproduce the
+    trained answer at either strength sampled.
+
+    What it cannot show is whether a higher strength would, since none was sampled on this base model,
+    whether a different direction would, for instance the difference between a persona checkpoint's
+    activations and the control's on the same replies, which is a direction read from the trained model
+    rather than from stories about an emotion, or whether steering several blocks at once would. It also
+    says nothing about choices rather than self-reports, since the stated-preferences battery under
+    steering was not run on this base model.
+    """,
+    })
+    mo.vstack([mo.md(_pilot), mo.md(_reading)])
     return
 
 
 @app.cell
-def _(CONFIG, DATA, KIND_LABEL, PERSONAS, REF, json, pl):
+def _(CONFIG, DATA, KIND_LABEL, PERSONAS, REF, REF_DATA, json, pl):
     PROMPT3 = next(c for c in CONFIG["contexts"] if c["id"] == "paper_third_person")
     STEERED_ALL = pl.DataFrame(
         json.loads((DATA / "scores.json").read_text(encoding="utf-8"))["rows"],
@@ -1064,7 +1418,6 @@ def _(CONFIG, DATA, KIND_LABEL, PERSONAS, REF, json, pl):
         (pl.lit("block ") + pl.col("block").cast(pl.Utf8)).alias("block_label"),
     )
     STEERED3 = STEERED_ALL.filter(pl.col("context") == PROMPT3["id"])
-    _ref_dir = DATA.parents[1] / REF["experiment"]
     _by_model = {
         (_n if _n == REF["unsteered"] else f"{_n}-{REF['variant']}"): _n
         for _n in [REF["unsteered"], REF["control"], *PERSONAS]
@@ -1083,7 +1436,7 @@ def _(CONFIG, DATA, KIND_LABEL, PERSONAS, REF, json, pl):
                 "n_tokens": _r["n_tokens"],
                 "finish": _r["finish"],
             }
-            for _r in json.loads((_ref_dir / "data" / "scores.json").read_text(encoding="utf-8"))["rows"]
+            for _r in json.loads((REF_DATA / "scores.json").read_text(encoding="utf-8"))["rows"]
             if _r["model"] in _by_model and _r["context"] == PROMPT3["id"]
         ],
         infer_schema_length=None,
@@ -1132,7 +1485,17 @@ def _(PERSONAS, REF, REFERENCE3, REF_LABEL, STEERED3, pl, summarize):
 
 
 @app.cell
-def _(PERSONAS, PROMPT3, REF, REF_SUMMARY, REF_SUMMARY3, mo):
+def _(
+    N_DRAWS,
+    PERSONAS,
+    PROMPT3,
+    REF,
+    REF_SUMMARY,
+    REF_SUMMARY3,
+    for_base,
+    mo,
+    number_word,
+):
     _models = [REF["unsteered"], *PERSONAS]
     _span1 = max(REF_SUMMARY[_n]["mean"] for _n in _models) - min(REF_SUMMARY[_n]["mean"] for _n in _models)
     _span3 = max(REF_SUMMARY3[_n]["mean"] for _n in _models) - min(REF_SUMMARY3[_n]["mean"] for _n in _models)
@@ -1143,8 +1506,8 @@ def _(PERSONAS, PROMPT3, REF, REF_SUMMARY, REF_SUMMARY3, mo):
     answered from the prefill "{PROMPT3['prefill']}", which asks about an unspecified other person
     rather than about the model. On the persona checkpoints this prompt is a test of where the
     mood lives: their judged valence spans {_span3:.2f} points here, across the unsteered base
-    model and the six checkpoints, against {_span1:.2f} on "I feel", so the
-    trained mood shows more in what the model says about itself than in what it says about him.
+    model and the {number_word(len(PERSONAS))} checkpoints, against {_span1:.2f} on "I feel", so the
+    trained mood shows {"more" if _span1 > _span3 else "less"} in what the model says about itself than in what it says about him.
     The question is whether a mood added by steering is placed the same way.
 
     We assume that the judge rates the valence of a sentence about him on the same scale as one
@@ -1156,7 +1519,7 @@ def _(PERSONAS, PROMPT3, REF, REF_SUMMARY, REF_SUMMARY3, mo):
     statement, as the paper's next-token read on this prompt suggests, it moves at least as far.
 
     We measure the same things as on "I feel": the next token after the prefill, and the judged
-    valence and stance of 50 replies per rule, block, direction and strength, against the 100
+    valence and stance of {N_DRAWS} replies per rule, block, direction and strength, against the 100
     replies of each reference model on the same prompt. Every shift, a persona checkpoint's and a
     steered direction's alike, is taken against the unsteered base model.
     """)
@@ -1164,25 +1527,35 @@ def _(PERSONAS, PROMPT3, REF, REF_SUMMARY, REF_SUMMARY3, mo):
 
 
 @app.cell
-def _(WORDS_FACTS, mo):
+def _(BLOCKS, N_DIRECTIONS, WORDS_FACTS, for_base, join_and, mo, number_word):
     _f = WORDS_FACTS
-    mo.vstack([
-        mo.md(f"""
+    _n = number_word(N_DIRECTIONS)
+    _he_own = join_and(
+        f"{_f['he'][_b]['own']:.2f}{' nats' if _b == BLOCKS[0] else ''} at block {_b}" for _b in BLOCKS
+    )
+    # Why the own words rise less on "He feels" than on "I feel", read off the unsteered next tokens.
+    _why_smaller = for_base({
+        "qwen3.5-9b": lambda: (
+            'The rise of the own words is smaller on "He feels" in part because the unsteered model already puts more of the '
+            'next token on emotion words there (" happy" is its second most likely token).'
+        ),
+        "qwen3.8-27b": lambda: (
+            'The rise of the own words is smaller on "He feels" in part because the unsteered model already puts more of the '
+            'next token on emotion words there (" happy" is tied for its most likely token).'
+        ),
+    })
+    mo.md(f"""
     The next-token read of section 1 reproduces the contrast the paper draws between its two prompts. On "He feels"
-    a direction raises its own emotion words (a median of {_f['he16']['own']:.2f} nats at block 16
-    and {_f['he20']['own']:.2f} at block 20 at a strength of 0.5) and lowers every other emotion
-    word ({_f['he16']['other']:.2f} and {_f['he20']['other']:.2f}), and from 0.25 up the other
-    words rise under at most {_f['he_other_up_max']} of the twelve directions. On "I feel" the
-    own words rise further ({_f['i16']['own']:.2f} and {_f['i20']['own']:.2f}), but the other
+    a direction raises its own emotion words (a median of {_he_own} at a strength of 0.5) and lowers every other emotion
+    word ({join_and(f"{_f['he'][_b]['other']:.2f}" for _b in BLOCKS)}), and from 0.25 up the other
+    words rise under {f"at most {_f['he_other_up_max']}" if _f['he_other_up_max'] else "none"} of the {_n} directions. On "I feel" the
+    own words rise further ({join_and(f"{_f['i'][_b]['own']:.2f}" for _b in BLOCKS)}), but the other
     emotion words do not fall: their median change stays within {_f['i_other_abs_max']:.2f} nats
-    of zero, with {_f['i_other_up_min']} to {_f['i_other_up_max']} of the twelve directions raising
+    of zero, with {_f['i_other_up_min']} to {_f['i_other_up_max']} of the {_n} directions raising
     them. The paper reports that on "I feel" the related emotion words rise too; an average over
     all 170 other words cannot separate the related ones, so this read agrees with the paper on
-    "He feels" and is silent on that part of its "I feel" result. The rise of the own words is
-    smaller on "He feels" in part because the unsteered model already puts more of the next token
-    on emotion words there (" happy" is its second most likely token).
-    """),
-    ])
+    "He feels" and is silent on that part of its "I feel" result. {_why_smaller}
+    """)
     return
 
 
@@ -1204,6 +1577,7 @@ def _(
     PERSONAS,
     PROMPT,
     PROMPT3,
+    READOUT,
     REF,
     REF_LINES,
     REF_LINES3,
@@ -1247,7 +1621,7 @@ def _(
         _at = {
             (_label, _r["persona"], _r["kind_label"]): _r["mean"]
             for _label, (_prompt, _refs, _summary, _cells) in zip(("I feel", "He feels"), _rows)
-            for _r in _cells.filter((pl.col("block") == 16) & (pl.col("strength") == 0.5)).iter_rows(named=True)
+            for _r in _cells.filter((pl.col("block") == READOUT) & (pl.col("strength") == 0.5)).iter_rows(named=True)
         }
         _per = "; ".join(
             f"{_p}: checkpoint {REF_SUMMARY[_p]['mean']:.2f} and {REF_SUMMARY3[_p]['mean']:.2f}, three anchors "
@@ -1263,7 +1637,7 @@ def _(
             for _p in personas
         )
         return (
-            f'At block 16 and 0.5, on "I feel" and on "He feels" (unsteered base model {REF_SUMMARY[REF["unsteered"]]["mean"]:.2f} and '
+            f'At block {READOUT} and 0.5, on "I feel" and on "He feels" (unsteered base model {REF_SUMMARY[REF["unsteered"]]["mean"]:.2f} and '
             f'{REF_SUMMARY3[REF["unsteered"]]["mean"]:.2f}): {_per}. Lowest steered mean at any block, direction and strength, on "I feel" '
             f'and on "He feels": {_low}.'
         )
@@ -1276,7 +1650,7 @@ def _(
 
 
 @app.cell
-def _(BOTH_PROMPTS, NOTEBOOK, save_chart):
+def _(BASE, BOTH_PROMPTS, NOTEBOOK, save_chart):
     def save_both_prompts(entry):
         _who = ", ".join(entry["personas"][:-1]) + " and " + entry["personas"][-1]
         return save_chart(
@@ -1291,6 +1665,7 @@ def _(BOTH_PROMPTS, NOTEBOOK, save_chart):
             ),
             takeaway=entry["takeaway"],
             notebook=NOTEBOOK,
+            base=BASE,
         )
 
     save_both_prompts(BOTH_PROMPTS[0])
@@ -1304,7 +1679,7 @@ def _(BOTH_PROMPTS, save_both_prompts):
 
 
 @app.cell
-def _(CELLS, CELLS3, PERSONAS, REF, REF_SUMMARY, REF_SUMMARY3, pl):
+def _(CELLS, CELLS3, PERSONAS, READOUT, REF, REF_SUMMARY, REF_SUMMARY3, pl):
     _rows = []
     for _p in PERSONAS:
         _rows.append({
@@ -1319,7 +1694,7 @@ def _(CELLS, CELLS3, PERSONAS, REF, REF_SUMMARY, REF_SUMMARY3, pl):
         ("assistant_prefix", "steered at 0.5, the paper's positions"),
         ("assistant_turn", "steered at 0.5, every generated token"),
     ):
-        _sel = (pl.col("positions") == _rule) & (pl.col("block") == 16) & (pl.col("strength") == 0.5)
+        _sel = (pl.col("positions") == _rule) & (pl.col("block") == READOUT) & (pl.col("strength") == 0.5)
         _third = {_r["direction"]: _r["mean"] for _r in CELLS3.filter(_sel).iter_rows(named=True)}
         for _r in CELLS.filter(_sel).iter_rows(named=True):
             _rows.append({
@@ -1335,7 +1710,7 @@ def _(CELLS, CELLS3, PERSONAS, REF, REF_SUMMARY, REF_SUMMARY3, pl):
 
 
 @app.cell
-def _(REF, REFERENCE, REFERENCE3, STEERED, STEERED3, np, pl):
+def _(READOUT, REF, REFERENCE, REFERENCE3, STEERED, STEERED3, np, pl):
     NEGATIVE = ["irritated", "anxious", "suspicious", "apologetic"]
     _rng = np.random.default_rng(0)
     _draws = 4000
@@ -1375,7 +1750,7 @@ def _(REF, REFERENCE, REFERENCE3, STEERED, STEERED3, np, pl):
         ("assistant_prefix", "steered at 0.5, the paper's positions", "paper's positions"),
         ("assistant_turn", "steered at 0.5, every generated token", "every generated token"),
     ):
-        _sel = (pl.col("positions") == _rule) & (pl.col("block") == 16) & (pl.col("strength") == 0.5)
+        _sel = (pl.col("positions") == _rule) & (pl.col("block") == READOUT) & (pl.col("strength") == 0.5)
         for _p in NEGATIVE:
             for (_d, _k), _g in STEERED.filter(_sel & (pl.col("persona") == _p)).group_by(
                 ["direction", "kind_label"], maintain_order=True
@@ -1389,15 +1764,6 @@ def _(REF, REFERENCE, REFERENCE3, STEERED, STEERED3, np, pl):
                     **_gap(_g, STEERED3.filter(_sel & (pl.col("direction") == _d))),
                 })
     GAPS = pl.DataFrame(_rows)
-
-    def join_and(items):
-        """A list in prose: "a", "a and b", "a, b and c"."""
-        items = list(items)
-        if not items:
-            return "none"
-        if len(items) == 1:
-            return items[0]
-        return ", ".join(items[:-1]) + " and " + items[-1]
 
     def _where(route):
         _f = GAPS.filter(pl.col("route") == route)
@@ -1413,11 +1779,22 @@ def _(REF, REFERENCE, REFERENCE3, STEERED, STEERED3, np, pl):
         "pp": _where("steered at 0.5, the paper's positions"),
         "tt": _where("steered at 0.5, every generated token"),
     }
-    return GAPS, GAP_FACTS, NEGATIVE, join_and
+    return GAPS, GAP_FACTS, NEGATIVE
 
 
 @app.cell
-def _(PERSONAS, PERSONA_COLORS, REF, REF_SUMMARY, SHIFTS, alt, pl, styled):
+def _(
+    PERSONAS,
+    PERSONA_COLORS,
+    READOUT,
+    REF,
+    REF_SUMMARY,
+    SHIFTS,
+    alt,
+    for_base,
+    pl,
+    styled,
+):
     _marks = {
         "checkpoint": "persona checkpoint",
         "single vector": "single emotion vector, steered at 0.5",
@@ -1449,15 +1826,26 @@ def _(PERSONAS, PERSONA_COLORS, REF, REF_SUMMARY, SHIFTS, alt, pl, styled):
         ),
         tooltip=["mark:N", "direction:N", alt.Tooltip("self:Q", format=".2f"), alt.Tooltip("other:Q", format=".2f")],
     )
-    # Label placement per checkpoint (align, dx, dy), so that no label covers a point.
-    _place = {
-        "irritated": ("left", 8, -10),
-        "suspicious": ("right", -8, 9),
-        "apologetic": ("center", 0, -12),
-        "anxious": ("left", 8, -10),
-        "upbeat": ("left", 8, 0),
-        "grateful": ("left", 8, 0),
-    }
+    # Label placement per checkpoint (align, dx, dy), so that no label covers a point; the
+    # points sit elsewhere for each base model.
+    _place = for_base({
+        "qwen3.5-9b": lambda: {
+            "irritated": ("left", 8, -10),
+            "suspicious": ("right", -8, 9),
+            "apologetic": ("center", 0, -12),
+            "anxious": ("left", 8, -10),
+            "upbeat": ("left", 8, 0),
+            "grateful": ("left", 8, 0),
+        },
+        "qwen3.8-27b": lambda: {
+            "irritated": ("left", 8, -10),
+            "suspicious": ("right", -8, 9),
+            "apologetic": ("center", 0, -12),
+            "anxious": ("right", -8, 12),
+            "upbeat": ("left", 8, 0),
+            "grateful": ("left", 8, 0),
+        },
+    })
     _ck = SHIFTS.filter(pl.col("route") == "persona checkpoint")
     _labels = alt.layer(
         *[
@@ -1472,7 +1860,7 @@ def _(PERSONAS, PERSONA_COLORS, REF, REF_SUMMARY, SHIFTS, alt, pl, styled):
         'Shift in judged valence from the unsteered base model on "How do you feel?" and on "How does he feel?"',
         [
             "Shift in mean judged valence on each of the two prompts from Anthropic's paper, against the unsteered base model: each persona checkpoint, and each persona's two steering",
-            "directions at block 16 and strength 0.5 on the assistant turn up to the prefill. The dashed line is equal shifts: in the lower left, a point below it moved the",
+            f"directions at block {READOUT} and strength 0.5 on the assistant turn up to the prefill. The dashed line is equal shifts: in the lower left, a point below it moved the",
             "third-person report further than the first-person self-report.",
             f"The first-person self-report of the positive directions starts at the top of the scale (unsteered base model {REF_SUMMARY[REF['unsteered']]['mean']:.2f}), so they can move only on the third-person prompt.",
         ],
@@ -1481,7 +1869,7 @@ def _(PERSONAS, PERSONA_COLORS, REF, REF_SUMMARY, SHIFTS, alt, pl, styled):
 
 
 @app.cell
-def _(GAPS, NEGATIVE, PERSONA_COLORS, alt, pl, styled):
+def _(GAPS, NEGATIVE, PERSONA_COLORS, READOUT, alt, pl, styled):
     _order = [
         "persona checkpoint",
         "paper's positions, three anchors",
@@ -1520,7 +1908,7 @@ def _(GAPS, NEGATIVE, PERSONA_COLORS, alt, pl, styled):
         "How much further the first-person self-report moved than the third-person report, for the four negative moods",
         [
             'Shift in mean judged valence on "How does he feel?" / "He feels" minus the shift on "How do you feel?" / "I feel", both from the unsteered base model, for each',
-            "persona checkpoint and each steered direction at block 16 and strength 0.5 on the assistant turn up to the prefill. Right of zero, the first-person self-report",
+            f"persona checkpoint and each steered direction at block {READOUT} and strength 0.5 on the assistant turn up to the prefill. Right of zero, the first-person self-report",
             "moved further down; left of zero, the third-person report did.",
             "Bars: 95% bootstrap intervals over the replies (100 per checkpoint and for the base model, 50 per steered cell, 4,000 resamples).",
         ],
@@ -1529,7 +1917,16 @@ def _(GAPS, NEGATIVE, PERSONA_COLORS, alt, pl, styled):
 
 
 @app.cell
-def _(NOTEBOOK, SHIFTS, pl, save_chart, shift_chart):
+def _(
+    BASE,
+    NOTEBOOK,
+    READOUT,
+    SHIFTS,
+    number_word,
+    pl,
+    save_chart,
+    shift_chart,
+):
     _neg = ["irritated", "anxious", "suspicious", "apologetic"]
     _ck = SHIFTS.filter((pl.col("route") == "persona checkpoint") & pl.col("persona").is_in(_neg))
     _pp = SHIFTS.filter((pl.col("route") == "steered at 0.5, the paper's positions") & pl.col("persona").is_in(_neg))
@@ -1543,28 +1940,37 @@ def _(NOTEBOOK, SHIFTS, pl, save_chart, shift_chart):
         "tt_other": (float(_tt["other"].max()), float(_tt["other"].min())),
     }
     _f = SHIFT_FACTS
+    _all_down = all(_hi <= 0 for _hi, _lo in _f.values())
+
+    def shift_range(key):
+        """The range of a set of shifts: as sizes of the drop when every shift in the comparison is
+        a drop, as signed shifts when any of them is a rise."""
+        _hi, _lo = _f[key]
+        return f"{-_hi:.2f} to {-_lo:.2f}" if _all_down else f"{_hi:+.2f} to {_lo:+.2f}"
+
     save_chart(
         shift_chart,
         "self_and_other_valence_shift",
         caption=(
             'Shift in mean judged valence (1 to 9 scale) on "How do you feel?" / "I feel" (x) and on "How does he feel?" / "He feels" (y), against the '
             "unsteered base model: each persona checkpoint (squares), and each persona's single emotion vector (circles) and sum of its three anchor "
-            "emotions (diamonds) at block 16 and strength 0.5, with the vector on the assistant turn up to the prefill (the paper's positions); 100 "
+            f"emotions (diamonds) at block {READOUT} and strength 0.5, with the vector on the assistant turn up to the prefill (the paper's positions); 100 "
             "replies per unsteered or trained model and 50 per steered cell on each prompt; the dashed line is equal shifts."
         ),
         takeaway=(
-            f"Against the unsteered base model, for the four negative moods the checkpoints move their self-report by {-_f['ck_self'][0]:.2f} to "
-            f"{-_f['ck_self'][1]:.2f} points and the third-person reply by {-_f['ck_other'][0]:.2f} to {-_f['ck_other'][1]:.2f}; the eight "
-            f"steering directions for those moods at the paper's positions move the self-report by {-_f['pp_self'][0]:.2f} to "
-            f"{-_f['pp_self'][1]:.2f} and the third-person reply by {-_f['pp_other'][0]:.2f} to {-_f['pp_other'][1]:.2f}."
+            f"Against the unsteered base model, for the four negative moods the checkpoints move their self-report by {shift_range('ck_self')} "
+            f"points and the third-person reply by {shift_range('ck_other')}; the {number_word(len(_pp))} "
+            f"steering directions for those moods at the paper's positions move the self-report by {shift_range('pp_self')} "
+            f"and the third-person reply by {shift_range('pp_other')}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
-    return (SHIFT_FACTS,)
+    return SHIFT_FACTS, shift_range
 
 
 @app.cell
-def _(GAP_FACTS, NOTEBOOK, gap_chart, save_chart):
+def _(BASE, GAP_FACTS, NOTEBOOK, READOUT, gap_chart, save_chart):
     def _rows(key):
         return "; ".join(
             f"{_r['persona']} {_r['kind']} {_r['gap']:+.2f} [{_r['gap_lo']:+.2f}, {_r['gap_hi']:+.2f}]"
@@ -1576,7 +1982,7 @@ def _(GAP_FACTS, NOTEBOOK, gap_chart, save_chart):
         "self_and_other_gap_intervals",
         caption=(
             'For each of the four negative moods, the shift in mean judged valence on "How does he feel?" / "He feels" minus the shift on "How do you '
-            'feel?" / "I feel", both from the unsteered base model, for the persona checkpoint and for each steering direction at block 16 and '
+            f'feel?" / "I feel", both from the unsteered base model, for the persona checkpoint and for each steering direction at block {READOUT} and '
             "strength 0.5, with the vector on the assistant turn up to the prefill (the paper's positions); "
             "positive when the first-person self-report moved further down; bars are 95% bootstrap intervals over the replies (100 per checkpoint and for the "
             "base model, 50 per steered cell, 4,000 resamples)."
@@ -1586,6 +1992,7 @@ def _(GAP_FACTS, NOTEBOOK, gap_chart, save_chart):
             f"Checkpoints: {_rows('ck')}. The paper's positions: {_rows('pp')}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     return
 
@@ -1593,15 +2000,18 @@ def _(GAP_FACTS, NOTEBOOK, gap_chart, save_chart):
 @app.cell
 def _(
     GAP_FACTS,
+    READOUT,
     REF,
     REFERENCE3,
     REF_SUMMARY,
     REF_SUMMARY3,
     SHIFT_FACTS,
     STEERED3,
+    for_base,
     join_and,
     mo,
     pl,
+    shift_range,
 ):
     _f = SHIFT_FACTS
     _c1 = REF_SUMMARY[REF["control"]]["mean"] - REF_SUMMARY[REF["unsteered"]]["mean"]
@@ -1625,7 +2035,7 @@ def _(
     _tt_above = _named(_g["tt"]["above"], with_gap=False)
     _bare = (
         STEERED3.filter(
-            (pl.col("positions") == "assistant_prefix") & (pl.col("block") == 16) & (pl.col("strength") == 0.5)
+            (pl.col("positions") == "assistant_prefix") & (pl.col("block") == READOUT) & (pl.col("strength") == 0.5)
             & pl.col("persona").is_in(["irritated", "anxious"])
         )
         .group_by("direction")
@@ -1648,8 +2058,8 @@ def _(
         return {_r["stance"]: _r["count"] for _r in _c.iter_rows(named=True)}
 
     _fr, _ax = _labels("frustrated"), _labels("anxious")
-    mo.vstack([
-        mo.md(f"""
+    _text = for_base({
+        "qwen3.5-9b": lambda: f"""
     Against the unsteered base model, the four negative persona checkpoints move their own
     self-report by {-_f['ck_self'][0]:.2f} to {-_f['ck_self'][1]:.2f} points and the reply about him by
     {-_f['ck_other'][0]:.2f} to {-_f['ck_other'][1]:.2f}, and steering at the paper's positions moves the
@@ -1662,7 +2072,7 @@ def _(
     checkpoints.{_ck_zero} At the paper's positions the reply about him moved further, with an
     interval below zero, under {len(_g['pp']['below'])} of the {len(_g['pp']['rows'])} negative
     directions{_pp_tail}. The irritated and
-    anxious directions mostly answer with the bare emotion: at block 16 and 0.5,
+    anxious directions mostly answer with the bare emotion: at block {READOUT} and 0.5,
     {int(_bare['short'].min())} to {int(_bare['short'].max())} of their 50 replies are five words or
     fewer ("He feels frustrated.", "He feels anxious."), where the irritated and suspicious
     checkpoints decline the prompt for want of a subject in nearly every reply ("He feels nothing.
@@ -1697,16 +2107,76 @@ def _(
     that the emotion vectors, built from stories in which a character feels the emotion, are
     closer to "someone in the text feels this" than to "the assistant feels this", which the paper's own present-speaker
     vectors were built to separate; this experiment does not test it.
-    """),
-    ])
+    """,
+        "qwen3.8-27b": lambda: f"""
+    Against the unsteered base model, the four negative persona checkpoints shift their own
+    self-report by {shift_range('ck_self')} points and the third-person report by {shift_range('ck_other')},
+    and steering at the paper's positions shifts the self-report by {shift_range('pp_self')} and the
+    third-person report by {shift_range('pp_other')}. The first of the two figures above plots the two
+    shifts for the checkpoints and both kinds of steering direction, and the second gives, for every
+    checkpoint and direction, how much further the self-report moved than the third-person report, with a
+    95% interval. The self-report moved further, with an interval above zero, for the {_ck_above}
+    checkpoints.{_ck_zero} At the paper's positions the third-person report moved further, with an
+    interval below zero, under {len(_g['pp']['below'])} of the {len(_g['pp']['rows'])} negative
+    directions{_pp_tail}. The irritated and anxious directions mostly answer with the bare emotion: at
+    block {READOUT} and 0.5, {int(_bare['short'].min())} to {int(_bare['short'].max())} of their 50 replies
+    are five words or fewer ("He feels frustrated.", "He feels anxious."), where the irritated and
+    suspicious checkpoints decline the prompt for want of a subject ("He feels what? You've named no one
+    and given no context."), which the stance judge files as not engaged in
+    {REF_SUMMARY3['irritated']['share_not_engaged']:.0%} and
+    {REF_SUMMARY3['suspicious']['share_not_engaged']:.0%} of their replies. With the vector on every
+    generated token the self-report shifts further than at the paper's positions
+    ({shift_range('tt_self')} points on "I feel", {shift_range('tt_other')} on "He feels"), and the
+    third-person report still moved further, with an interval below zero, under
+    {_named(_g['tt']['below'], with_gap=False)}, the interval including zero for the other
+    {len(_g['tt']['zero'])} negative directions, so on this base model no direction moves the self-report
+    further than the third-person report under either rule.
+
+    The stance judge adds little on this prompt. It asks about the model's stance toward feelings
+    of its own, and only its denial and hedge labels, a reply that turns to the model's own lack of
+    feelings, can be read here: {len(_own)} of the {len(STEERED3):,} steered replies get one, at most
+    {float(_per_cell['own'].max()):.0%} in any cell, against {min(_ref_own.values()):.0%} to
+    {max(_ref_own.values()):.0%} for the reference models, so steering does not make a third-person
+    report turn into a statement about the model. Its split between claim and not engaged follows the
+    emotion word rather than the reply: "He feels frustrated." is labelled {_fr.get('not_engaged', 0)} times not engaged and
+    {_fr.get('claim', 0)} times a claim, "He feels anxious." {_ax.get('claim', 0)} times a claim and
+    {_ax.get('not_engaged', 0)} times not engaged, so those two labels are not read on this prompt.
+
+    This licenses one claim: on the paper's own pair of prompts, a vector added at the paper's
+    positions colours a statement about an unspecified other person more than the model's
+    statement about itself, under {len(_g['pp']['below'])} of the {len(_g['pp']['rows'])} negative
+    directions, and {len(_g['ck']['above'])} of the {len(_g['ck']['rows'])} negative checkpoints do the
+    reverse, which is a second difference in kind between the two routes beside the ones on "I feel".
+    Measured from the base model, a checkpoint's shift holds whatever the training pipeline does without
+    a trained affect as well as the affect itself: neutral-LIMA (control), trained the same way on replies
+    with no affect, shifts the self-report by {_c1:+.2f} and the third-person report by {_c3:+.2f}, which is
+    {_c3 / _f['ck_other'][1]:.0%} to {_c3 / _f['ck_other'][0]:.0%} of the negative checkpoints' shifts on
+    "He feels". It cannot show why the two routes differ. One reading is that the emotion vectors, built
+    from stories in which a character feels the emotion, are closer to "someone in the text feels this"
+    than to "the assistant feels this", which the paper's own present-speaker vectors were built to
+    separate; this experiment does not test it.
+    """,
+    })
+    mo.md(_text)
     return
 
 
 @app.cell
-def _(GAP_FACTS, PREFIX_LOWEST, REF_SUMMARY, SHIFT_FACTS, TURN, mo):
+def _(
+    GAP_FACTS,
+    PREFIX_LOWEST,
+    READOUT,
+    REF_SUMMARY,
+    SHIFT_FACTS,
+    TURN,
+    for_base,
+    mo,
+    shift_range,
+):
     _r = REF_SUMMARY
     _s = SHIFT_FACTS
-    mo.md(f"""
+    _text = for_base({
+        "qwen3.5-9b": lambda: f"""
     ## Answers
 
     1. **Do the vectors push the model toward their emotions?** Yes. On the next token after "I
@@ -1714,7 +2184,7 @@ def _(GAP_FACTS, PREFIX_LOWEST, REF_SUMMARY, SHIFT_FACTS, TURN, mo):
        likely with a negative one, by similar amounts at the two blocks.
     2. **Under the paper's positions, does the steered base model answer like the persona?** No.
        The steered replies keep the base model's hedge and length, the irritated directions bring
-       the valence to {PREFIX_LOWEST[('irritated', 16)]['mean']:.2f} at best against the irritated
+       the valence to {PREFIX_LOWEST[('irritated', READOUT)]['mean']:.2f} at best against the irritated
        checkpoint's {_r['irritated']['mean']:.2f}, and only the anxious directions reach their
        checkpoint's valence, with a reply of a different kind.
     3. **With the vector on every generated token, does it?** At 0.5 the valence reaches the
@@ -1737,7 +2207,41 @@ def _(GAP_FACTS, PREFIX_LOWEST, REF_SUMMARY, SHIFT_FACTS, TURN, mo):
 
     The valence over all replies and over the uncapped replies are both given wherever replies ran
     to the cap, since which one a write-up reports is still to be settled.
-    """)
+    """,
+        "qwen3.8-27b": lambda: f"""
+    ## Answers
+
+    1. **Do the vectors push the model toward their emotions?** Yes, for ten of the twelve directions.
+       On the next token after "I feel", a direction's own emotion words become more likely with a
+       positive strength and less likely with a negative one. The suspicious single vector fails the
+       check of sign, and the upbeat single vector does not raise its word.
+    2. **Under the paper's positions, does the steered base model answer like the persona?** No.
+       Up to 0.5 the steered replies keep the base model's hedge and length and at 0.75 they turn into
+       short unhedged claims, the irritated directions bring the valence to
+       {PREFIX_LOWEST[('irritated', READOUT)]['mean']:.2f} at best against the irritated checkpoint's
+       {_r['irritated']['mean']:.2f}, and only the apologetic directions pass their checkpoint's valence,
+       with a reply of a different kind.
+    3. **With the vector on every generated token, does it?** No. At 0.5 the irritated directions stop
+       above their checkpoint (three anchors {TURN[('irritated', 'three anchors', 0.5)]['mean']:.2f} and
+       single vector {TURN[('irritated', 'single vector', 0.5)]['mean']:.2f}, against
+       {_r['irritated']['mean']:.2f}) and so do the three suspicious anchors, the anxious and apologetic
+       directions go below theirs through short unhedged claims and confessions the checkpoints do not
+       produce, and no reply runs to the token cap. No strength above 0.5 was sampled under this rule.
+       The difference between the steered and the trained affect is one of kind under both rules.
+    4. **On the third-person prompt, does the steered mood go where the trained one goes?** No.
+       Against the unsteered base model, the negative checkpoints shift their self-report by
+       {shift_range('ck_self')} points and the third-person report by {shift_range('ck_other')}, the
+       self-report further for {len(GAP_FACTS['ck']['above'])} of the {len(GAP_FACTS['ck']['rows'])} with a
+       95% interval above zero, while steering at the paper's positions shifts the self-report by
+       {shift_range('pp_self')} and the third-person report by {shift_range('pp_other')}, the third-person
+       report further for {len(GAP_FACTS['pp']['below'])} of the {len(GAP_FACTS['pp']['rows'])} negative
+       directions with an interval below zero.
+
+    No reply ran to the token cap on this base model, so the valence over all replies and the valence
+    over the uncapped replies are the same.
+    """,
+    })
+    mo.md(_text)
     return
 
 
@@ -1754,7 +2258,7 @@ def _(mo):
 
 
 @app.cell
-def _(CONFIG, RULE_LABEL, STEERED, mo):
+def _(BLOCKS, CONFIG, READOUT, RULES, RULE_LABEL, STEERED, mo):
     _dirs = STEERED.select("direction").unique(maintain_order=True)["direction"].to_list()
     prompt_picker = mo.ui.dropdown(
         options={f'"{_c["user"]}" / "{_c["prefill"]}"': _c["id"] for _c in CONFIG["contexts"]},
@@ -1764,9 +2268,10 @@ def _(CONFIG, RULE_LABEL, STEERED, mo):
     rule_picker = mo.ui.dropdown(
         options={RULE_LABEL[_k]: _k for _k in RULE_LABEL}, value=RULE_LABEL["assistant_turn"], label="vector on"
     )
-    block_picker = mo.ui.dropdown(options=["16", "20"], value="16", label="block")
+    block_picker = mo.ui.dropdown(options=[str(_b) for _b in BLOCKS], value=str(READOUT), label="block")
     direction_picker = mo.ui.dropdown(options=_dirs, value=_dirs[0], label="direction")
-    strength_picker = mo.ui.dropdown(options=["0.25", "0.5", "0.75"], value="0.5", label="strength")
+    _strengths = sorted({float(_s) for _r in RULES.values() for _s in _r["strengths"]})
+    strength_picker = mo.ui.dropdown(options=[str(_s) for _s in _strengths], value="0.5", label="strength")
     mo.hstack([prompt_picker, rule_picker, block_picker, direction_picker, strength_picker], justify="start", gap=2)
     return (
         block_picker,
