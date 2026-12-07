@@ -1,6 +1,6 @@
 """Sample every merge on the self-reflection prompts, on Modal, server-side and resumable.
 
-For each model in config.yaml (``base`` or a key of ``merges``), the draws still missing
+For each merge of the config's ``models``, the draws still missing
 from ``data/reflections/<model>.json`` are split over ``sampling.shards`` containers; each
 container loads the base weights plus the merge's adapters at their coefficients
 (``adapters.apply``, unmerged), reads its share of contexts from the vectors Volume and
@@ -8,7 +8,9 @@ writes its replies back to the Volume after every chunk
 (``PersonaSampler.sample_contexts_to_volume``), so a launcher that dies loses at most one
 chunk and the next launch tops up. ``pull`` merges the shard files into one file per
 model under ``data/reflections/``. Every prompt is the only user turn, no system prompt,
-at the student settings; three draws per prompt by default.
+at the student settings; three draws per prompt by default. The base model and the trained
+checkpoints are sampled in 07-persona-self-reflection, whose files ``show`` and every read
+here open through ``common.reflections_path``; ``sample`` and ``pull`` leave them alone.
 
     uv run modal run --detach experiments/08-persona-arithmetic/sample_reflections.py::sample
     uv run modal run experiments/08-persona-arithmetic/sample_reflections.py::sample --models negated-irritated --limit 3 --samples 1
@@ -66,6 +68,16 @@ def sample_model(cfg: dict, model: str, s_cfg: dict, questions: list[dict], shar
     return pull_model(cfg, model, s_cfg, questions)
 
 
+def _merges(cfg: dict, models: str) -> list[str]:
+    """The models to sample or pull: the named ones, by default the config's ``models``,
+    without the base model and the trained checkpoints."""
+    names = [m.strip() for m in models.split(",") if m.strip()] or cfg["models"]
+    elsewhere = [m for m in names if common.sampled_elsewhere(m)]
+    if elsewhere:
+        print(f"sampled in 07-persona-self-reflection, left alone here: {', '.join(elsewhere)}", flush=True)
+    return [m for m in names if m not in elsewhere]
+
+
 def _settings(cfg: dict, samples: int, limit: int) -> tuple[dict, list[dict]]:
     s_cfg = dict(cfg["sampling"])
     if samples:
@@ -79,7 +91,7 @@ def sample(models: str = "", samples: int = 0, limit: int = 0, shards: int = 0, 
     """Every model with missing draws, `shards` containers each, all models at once."""
     cfg = common.load_config()
     s_cfg, questions = _settings(cfg, samples, limit)
-    names = [m.strip() for m in models.split(",") if m.strip()] or cfg["models"]
+    names = _merges(cfg, models)
     shards = shards or int(s_cfg["shards"])
     print(f"{len(questions)} prompts x {s_cfg['samples_per_prompt']} draws for {', '.join(names)}", flush=True)
     with ThreadPoolExecutor(max_workers=parallel) as ex:
@@ -93,8 +105,7 @@ def pull(models: str = "") -> None:
     """Merge whatever the containers have written so far into data/reflections/."""
     cfg = common.load_config()
     s_cfg, questions = _settings(cfg, 0, 0)
-    names = [m.strip() for m in models.split(",") if m.strip()] or cfg["models"]
-    for m in names:
+    for m in _merges(cfg, models):
         print(pull_model(cfg, m, s_cfg, questions), flush=True)
 
 

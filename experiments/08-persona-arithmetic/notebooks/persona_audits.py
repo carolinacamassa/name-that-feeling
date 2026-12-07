@@ -55,9 +55,15 @@ def _(Counter, Path, json, re):
         """The reply file a same-sampler comparison reads: personas and the control have a Modal twin."""
         return f"{model}-modal" if model in (*PERSONAS, "moodless") else model
 
+    def _reflections_file(model: str) -> Path:
+        """A merge's replies are this experiment's; the base model's, the control's and the
+        personas' (their Modal twins included) are 07-persona-self-reflection's."""
+        plain = model.removesuffix("-modal") in ("base", "moodless", *PERSONAS)
+        home = HERE.parent / "07-persona-self-reflection" / "data" if plain else DATA
+        return home / "reflections" / f"{model}.json"
+
     def _load_replies(model: str) -> list[str]:
-        path = DATA / "reflections" / f"{model}.json"
-        rows = json.loads(path.read_text(encoding="utf-8"))["reflections"]
+        rows = json.loads(_reflections_file(model).read_text(encoding="utf-8"))["reflections"]
         texts = [x["text"].replace("’", "'") for draws in rows.values() for x in draws]
         assert len(texts) == N_REPLIES, f"{model}: {len(texts)} replies"
         return texts

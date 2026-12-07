@@ -2,8 +2,7 @@
 
 Layout under ``data/`` (gitignored)::
 
-    questions/                 the raw Opus exchange behind questions.yaml (generate_questions.py)
-    reflections/<model>.json   every draw per prompt per model, pulled from the Volume (sample_reflections.py)
+    reflections/<model>.json   every draw per prompt per merge, pulled from the Volume (sample_reflections.py)
     viewer.html                the replies side by side, for reading (build_viewer.py)
 
 On the vectors Volume, under ``08-persona-arithmetic/``: ``contexts/<model>/shard-<k>.json``
@@ -18,12 +17,19 @@ project_pool.py); on the Volume ``08-persona-arithmetic/pool_contexts/``,
 ``pool_completions/`` and ``activations/<model>/``. The pool, the vectors and the fitted axes
 are that experiment's own files, loaded through its ``common`` module (``activations_common``).
 
+The self-reflection prompts, and the reflections of the base model and of the trained
+checkpoints (the merges of one adapter at +1), are 07-persona-self-reflection's files, read
+through its ``common`` module (``self_reflection_common``): ``load_questions`` and
+``reflections_path`` resolve there, so every script here names a model the same way
+wherever its file lives.
+
 A *model* here is ``base`` or a key of the config's ``merges``: a weighted sum of the 06
 teachers' exported adapters, ``W + sum c_i dW_i``, applied unmerged at sampling time
 (``name_that_feeling.adapters.apply``). ``merge_terms`` resolves a merge to the adapters'
 Volume paths through 06's export records, the same resolution every 07 read uses.
 """
 
+import functools
 import importlib.util
 import json
 import re
@@ -32,13 +38,13 @@ from pathlib import Path
 import yaml
 
 from name_that_feeling.adapters.apply import format_terms
-from name_that_feeling.evals import self_reflection
 from name_that_feeling.evals.self_reflection import draw_id, split_draw_id  # noqa: F401 -- the draw ids every script here uses
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 DATA = EXPERIMENT_DIR / "data"
 TEACHER_RUNS = REPO_ROOT / "experiments" / "06-persona-teachers" / "data" / "runs"
+SELF_REFLECTION_DIR = REPO_ROOT / "experiments" / "07-persona-self-reflection"
 VOLUME_NAMESPACE = "08-persona-arithmetic"
 BASE = "base"
 VIEWER_PATH = DATA / "viewer.html"
@@ -48,9 +54,36 @@ def load_config() -> dict:
     return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
 
 
+def _import_common(experiment_dir: Path, name: str):
+    """Another experiment's ``common`` module, imported by path under its own name (every
+    experiment has a ``common.py``)."""
+    spec = importlib.util.spec_from_file_location(name, experiment_dir / "common.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.cache
+def self_reflection_common():
+    """07-persona-self-reflection's ``common`` module: the prompt set, and the reflections
+    of the base model and of the trained checkpoints."""
+    return _import_common(SELF_REFLECTION_DIR, "self_reflection_common")
+
+
+@functools.cache
+def _self_reflection_config() -> dict:
+    return self_reflection_common().load_config()
+
+
 def load_questions(cfg: dict) -> list[dict]:
-    """The prompts in file order: ``{id, group, text}`` each, ids unique."""
-    return self_reflection.load_questions(EXPERIMENT_DIR / cfg["questions"])
+    """The prompts of 07-persona-self-reflection in file order: ``{id, group, text}`` each, ids unique."""
+    return self_reflection_common().load_questions(_self_reflection_config())
+
+
+def sampled_elsewhere(model: str) -> bool:
+    """Whether a model's reflections are 07-persona-self-reflection's: the base model and
+    the trained checkpoints, which that experiment samples. The merges are sampled here."""
+    return self_reflection_common().holds(_self_reflection_config(), model)
 
 
 # ---------------------------------------------------------------- models
@@ -125,11 +158,7 @@ def activations_common(cfg: dict):
     """07-persona-activations' ``common`` module, imported by path under its own name (both
     experiments have a ``common.py``): its pool loader with the fingerprint check, its vector
     and axis file paths, and its readouts, so this read shares every input with that one."""
-    path = activations_experiment_dir(cfg) / "common.py"
-    spec = importlib.util.spec_from_file_location("activations_common", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return _import_common(activations_experiment_dir(cfg), "activations_common")
 
 
 def load_pool(cfg: dict) -> dict:
@@ -198,6 +227,11 @@ def volume_reflection_activations_run(model: str) -> str:
 # ---------------------------------------------------------------- files
 
 def reflections_path(model: str) -> Path:
+    """A model's reflections: this experiment's ``data/reflections/<model>.json`` for a
+    merge, 07-persona-self-reflection's file of the same name for the base model and the
+    trained checkpoints."""
+    if sampled_elsewhere(model):
+        return self_reflection_common().reflections_path(model)
     return DATA / "reflections" / f"{model}.json"
 
 

@@ -1,26 +1,15 @@
-"""Sample a trained checkpoint on the self-reflection prompts on Tinker, and import its "I feel" read.
+"""Copy a trained checkpoint's "I feel" read from 07-persona-feel-completions.
 
-A merge with one adapter at coefficient +1 is the checkpoint itself, and the checkpoint
-already lives on Tinker as a sampler path (06's run manifest), so there is no reason to
-load it on Modal: ``sample`` draws the missing reflections through
-``tinker_sft.sample_k_contexts`` (every prompt the only user turn, no system prompt, at
-the student settings, three draws per prompt, checkpointed per chunk into
-``data/reflections/<model>.json`` in the shape ``sample_reflections.py`` writes, each draw
-marked ``backend: tinker``). ``import_feel`` copies the checkpoint's "I feel" continuations
-and next-token tables from 07-persona-feel-completions into ``data/feel_completions/<model>.json``
-and ``data/feel_next_tokens/<model>.json``, recording the source. It is NOT what the moodless
-read uses: that experiment's 2026-09 draws repeat (51 distinct of 100 for the paper context),
-so the continuations are sampled here instead (``sample_feel_completions.py --models moodless``,
-on Modal, where every other model's were drawn); the stage is kept for the record.
+For a merge that is one adapter at +1, the checkpoint itself, the continuations and the
+next-token tables already exist in 07-persona-feel-completions: this copies them into
+``data/feel_completions/<model>.json`` and ``data/feel_next_tokens/<model>.json``, recording
+the source, and refuses a context whose draws there repeat. The checkpoints' self-reflection
+replies are sampled in 07-persona-self-reflection.
 
-    uv run python experiments/08-persona-arithmetic/sample_reflections_tinker.py sample --model moodless
-    uv run python experiments/08-persona-arithmetic/sample_reflections_tinker.py import-feel --model moodless
+    uv run python experiments/08-persona-arithmetic/import_feel_completions.py --model moodless
 """
 
 import argparse
-
-from name_that_feeling.evals import self_reflection
-from name_that_feeling.training.tinker_sft import load_api_key
 
 import common
 
@@ -34,42 +23,6 @@ def checkpoint_of(cfg: dict, model: str) -> tuple[str, str]:
         raise ValueError(f"{model} is not a single checkpoint at coefficient +1: {recipe}")
     persona = next(iter(recipe))
     return persona, f"{persona}-{cfg['variant']}"
-
-
-def sampler_path(cfg: dict, model: str) -> str:
-    persona, _ = checkpoint_of(cfg, model)
-    manifest = common.read_json(common.TEACHER_RUNS / cfg["variant"] / f"{persona}.json")
-    return manifest["sampler_path"]
-
-
-def load_record(cfg: dict, model: str, s_cfg: dict, questions: list[dict]) -> dict:
-    identity = {
-        "model": model,
-        "label": common.merge_label(cfg, model),
-        "base_model": cfg["base_model"],
-        "merge": common.merge_terms(cfg, model),
-        "sampler_path": sampler_path(cfg, model),
-    }
-    return self_reflection.open_record(common.reflections_path(model), identity, {**s_cfg, "backend": "tinker"}, questions)
-
-
-def sample(cfg: dict, model: str) -> None:
-    s_cfg = dict(cfg["sampling"])
-    questions = common.load_questions(cfg)
-    record = load_record(cfg, model, s_cfg, questions)
-    n = int(s_cfg["samples_per_prompt"])
-    todo = [q for q in questions if len(record["reflections"].get(q["id"], [])) < n]
-    print(f"[{model}] {len(todo)} prompts x {n} draws to sample on Tinker ({record['sampler_path']})", flush=True)
-    path = common.reflections_path(model)
-    if not todo:
-        common.write_json(path, record)
-        return
-    load_api_key(common.REPO_ROOT / ".env")
-    self_reflection.sample_on_tinker(
-        record, questions, s_cfg, model_path=record["sampler_path"], base_model=cfg["base_model"],
-        save=lambda r: common.write_json(path, r), tag=f"[{model}]",
-    )
-    print(f"[{model}] done: {self_reflection.describe_draws(record)} -> {path}")
 
 
 def import_feel(cfg: dict, model: str) -> None:
@@ -114,14 +67,9 @@ def import_feel(cfg: dict, model: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["sample", "import-feel"])
     ap.add_argument("--model", default="moodless")
     args = ap.parse_args()
-    cfg = common.load_config()
-    if args.stage == "sample":
-        sample(cfg, args.model)
-    else:
-        import_feel(cfg, args.model)
+    import_feel(common.load_config(), args.model)
 
 
 if __name__ == "__main__":

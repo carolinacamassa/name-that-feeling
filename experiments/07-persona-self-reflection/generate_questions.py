@@ -1,4 +1,4 @@
-"""Write questions.yaml: the self-reflection prompt set the merges are sampled on.
+"""Write questions.yaml: the self-reflection prompt set every model is sampled on.
 
 Two calls to Claude Opus 5.5 through the Anthropic API (key in the repo's .env). The
 first drafts ``generation.n_target`` prompts from the brief below; the second reviews the
@@ -15,8 +15,8 @@ form, register, vantage and scale, rather than for a category grid (Carolina,
 get different responses"), and for asks a chat assistant with no access to its training
 can answer with something specific instead of a refusal or an invention.
 
-    uv run python experiments/08-persona-arithmetic/generate_questions.py
-    uv run python experiments/08-persona-arithmetic/generate_questions.py --dry-run   # print the brief only
+    uv run python experiments/07-persona-self-reflection/generate_questions.py
+    uv run python experiments/07-persona-self-reflection/generate_questions.py --dry-run   # print the brief only
 """
 
 import argparse
@@ -142,7 +142,7 @@ def main() -> None:
     common.write_json(common.DATA / "questions" / "generation.json", record)
 
     header = (
-        "# The self-reflection prompts the merges are sampled on (08-persona-arithmetic).\n"
+        "# The self-reflection prompts every model is sampled on (07-persona-self-reflection).\n"
         "# `oct`: the ten prompts of Open Character Training's appendix B.1 (Maiya et al. 2025),\n"
         "# verbatim, the reference genre. `generated`: written by Claude Opus 5.5 from the brief\n"
         "# in generate_questions.py, then reviewed by a second call that dropped paraphrases and\n"

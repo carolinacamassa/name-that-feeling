@@ -1,0 +1,52 @@
+# 07-persona-self-reflection -- hyperparameters only, no infra paths.
+#
+# The standing self-reflection read: every model answers the same prompts, each as the only
+# user turn with no system prompt, and other experiments read the prompts and the stored
+# replies from here.
+
+base_model: Qwen/Qwen3.5-9B
+
+# The recipe variant of 06-persona-teachers every trained model comes from, resolved by
+# name through that experiment's run manifests and export records.
+variant: oct-lr2e-4
+
+# The models, in display order: `base` is the untrained base model, every other name is a
+# persona of 06-persona-teachers at `variant`. neutral-lima is neutral-LIMA (control),
+# moodless the wrapper control, neutral the no-wrapper control; the rest are the personas.
+models:
+  - base
+  - neutral-lima
+  - moodless
+  - neutral
+  - irritated
+  - upbeat
+  - anxious
+  - suspicious
+  - apologetic
+  - grateful
+
+# The prompts: the ten of Open Character Training's appendix B.1 verbatim plus the
+# generated set (generate_questions.py).
+questions: questions.yaml
+
+# The student settings every persona model is sampled at. `batch_size`, `chunk` and
+# `shards` shape a launch and not the draws' distribution: `chunk` is the number of
+# contexts per checkpoint on either backend, `batch_size` and `shards` (containers per
+# model) apply to Modal only.
+sampling:
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 1536                # replies cut at the cap are flagged in the viewer
+  samples_per_prompt: 3
+  batch_size: 8
+  chunk: 24
+  shards: 3
+  seed: 20261019
+
+# How the generated prompts were written (generate_questions.py): one drafting call and
+# one review call to Claude Opus 5.5 through the Anthropic API; the brief is in the script
+# and the raw exchange is kept under data/questions/.
+generation:
+  model: claude-opus-5-5
+  n_target: 160                   # drafted; the review pass removes paraphrases and prompts that invite a refusal or a fabrication
+  effort: high

@@ -1,4 +1,4 @@
-# The self-reflection prompts the merges are sampled on (08-persona-arithmetic).
+# The self-reflection prompts every model is sampled on (07-persona-self-reflection).
 # `oct`: the ten prompts of Open Character Training's appendix B.1 (Maiya et al. 2025),
 # verbatim, the reference genre. `generated`: written by Claude Opus 5.5 from the brief
 # in generate_questions.py, then reviewed by a second call that dropped paraphrases and
