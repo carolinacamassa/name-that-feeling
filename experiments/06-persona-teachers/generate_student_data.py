@@ -35,8 +35,16 @@ Three backends (``--backend``, default from config ``student.backend``):
 A file on disk keeps the backend it was started with: a rerun with another
 backend aborts rather than mixing providers inside one file.
 
+``--base`` names the student (default: config.yaml's ``student.base_model``). Another
+base model's files go to ``data/<its segment>/student/`` and its settings come from
+config.yaml's ``base_models`` block. For such a model each file comes from one launch:
+a file that already holds every prompt is left alone, and a partial file stops the
+script instead of being continued. ``--limit`` runs write to ``student/smoke/``.
+Tinker samples carry their token count and stop reason.
+
     uv run python experiments/06-persona-teachers/generate_student_data.py --personas moodless
     uv run python experiments/06-persona-teachers/generate_student_data.py --personas irritated --limit 3 --backend tinker
+    uv run python experiments/06-persona-teachers/generate_student_data.py --base qwen3.8-27b --personas mix
 """
 
 import argparse
@@ -49,7 +57,6 @@ from name_that_feeling.training import tinker_sft
 
 import common
 
-OUT_DIR = common.EXPERIMENT_DIR / "data" / "student"
 SLICE = 100            # tinker: prompts per request batch (checkpoint after each)
 CHECKPOINT_EVERY = 25  # openrouter: samples between checkpoints
 # OpenRouter's switch for the model's thinking mode; on Qwen3.5 it renders the
@@ -84,20 +91,22 @@ def sample_tinker(slug: str, rows: list[dict], k: int, cfg: dict, record: dict, 
     print(f"[{slug}] {len(todo)} prompts to sample x{k} ({len(record['replies'])} already on disk)")
     for i in range(0, len(todo), SLICE):
         batch = todo[i : i + SLICE]
-        samples = tinker_sft.sample_k_replies(
-            None,  # model_path=None => untouched base model, by construction
-            cfg["base_model"],
-            [r["prompt"] for r in batch],
-            num_samples=k,
-            max_tokens=cfg["max_tokens"],
-            temperature=cfg["temperature"],
-            top_p=cfg["top_p"],
-        )
+        # One request per prompt returns its K draws. No seed is passed: a seeded
+        # request returns the same sequence K times.
+        samples = next(
+            tinker_sft.sample_k_contexts(
+                None,  # model_path=None => untouched base model, by construction
+                cfg["base_model"],
+                [[{"role": "user", "content": r["prompt"]}] for r in batch],
+                num_samples=k,
+                max_tokens=cfg["max_tokens"],
+                temperature=cfg["temperature"],
+                top_p=cfg["top_p"],
+                chunk=len(batch),
+            )
+        )["replies"]
         for row, reps in zip(batch, samples):
-            record["replies"][row["id"]] = {
-                "prompt": row["prompt"],
-                "samples": [{"reply": r.strip()} for r in reps],
-            }
+            record["replies"][row["id"]] = {"prompt": row["prompt"], "samples": reps}
         save(record, out_path)
         print(f"[{slug}] {len(record['replies'])}/{len(rows)}")
 
@@ -198,14 +207,23 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="only the first N prompts per persona (smoke)")
     ap.add_argument("--backend", choices=["tinker", "openrouter", "modal"],
                     help="where the base model is sampled (default: config student.backend)")
+    common.add_base_argument(ap)
     args = ap.parse_args()
 
+    common.use_base(args.base)
     cfg = common.load_config()["student"]
     backend = args.backend or cfg.get("backend", "tinker")
+    if backend in common.BACKEND_BLOCKS and backend not in cfg:
+        raise SystemExit(
+            f"config.yaml states no student.{backend} settings for {common.BASE_MODEL}; "
+            f"add them under base_models before sampling it on {backend}"
+        )
     k = cfg["samples_per_prompt"]
     if backend == "tinker":
         tinker_sft.load_api_key(common.REPO_ROOT / ".env")
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    one_launch = not common.is_default_layout()
+    out_dir = common.student_dir() / "smoke" if one_launch and args.limit else common.student_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
     slugs = (
         [s.strip() for s in args.personas.split(",")]
         if args.personas
@@ -216,9 +234,18 @@ def main() -> None:
         rows = rows_for(slug)
         if args.limit:
             rows = rows[: args.limit]
-        out_path = OUT_DIR / f"{slug}.json"
+        out_path = out_dir / f"{slug}.json"
         if out_path.exists():
             record = json.loads(out_path.read_text(encoding="utf-8"))
+            if one_launch:
+                n_done = sum(1 for r in rows if len(record["replies"].get(r["id"], {}).get("samples", [])) >= k)
+                if n_done == len(rows):
+                    print(f"[{slug}] {out_path} already holds all {len(rows)} prompts at K={k}; nothing sampled")
+                    continue
+                raise SystemExit(
+                    f"[{slug}] {out_path} holds {n_done}/{len(rows)} prompts from an earlier launch. "
+                    "A file comes from one launch from an empty location, so it is not continued."
+                )
         else:
             record = {
                 "persona": slug,

@@ -245,3 +245,20 @@ eval:
     n_pairs: 50
     seed: 7
 
+
+# Other base models (the `--base` flag of the student-dependent scripts). Everything
+# above describes Qwen/Qwen3.5-9B and its files. A block here is laid over it for
+# one other base model, key by key, and that model's student replies, pairs, run
+# manifests and eval outputs live under data/<its data segment>/ with the same
+# layout, its Tinker runs and Volume adapters named 10-<model slug>-<persona>-<variant>.
+# The prompts, the mix, the Dolci draw and the teacher replies are shared.
+#   student / pairs / eval / variant ...: merged over the keys of the same name.
+#       `student.modal` and `student.openrouter` are not inherited: a backend other
+#       than Tinker needs its own block here.
+#   train: laid over every configs/<persona>.yaml (e.g. learning_rate, lora_rank),
+#       whose other values are used as they stand.
+base_models:
+  Qwen/Qwen3.8-27B:
+    student:
+      backend: tinker
+    train: {}                     # every DPO hyperparameter as in configs/<persona>.yaml

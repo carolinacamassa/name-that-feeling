@@ -9,8 +9,10 @@ agreement, and pick agreement on the records where both judges were
 order-consistent: the number the writeup cites.
 
     uv run python experiments/06-persona-teachers/spotcheck_judge.py
+    uv run python experiments/06-persona-teachers/spotcheck_judge.py --base qwen3.8-27b
 """
 
+import argparse
 import json
 from random import Random
 
@@ -20,9 +22,10 @@ from name_that_feeling.evals import persona_judge
 import common
 from judge_gate import load_replies, load_sketches, pin
 
-# One file per batch of personas, named by the batch, so earlier batches'
-# spot-checks are kept.
-OUT_PATH = common.judgments_dir() / f"spotcheck--{'+'.join(sorted(common.PERSONAS))}.json"
+def out_path():
+    """One file per batch of personas, named by the batch, so earlier batches'
+    spot-checks are kept."""
+    return common.judgments_dir() / f"spotcheck--{'+'.join(sorted(common.PERSONAS))}.json"
 
 
 def pools() -> dict[str, list[tuple]]:
@@ -47,6 +50,10 @@ def pools() -> dict[str, list[tuple]]:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Rejudge a subsample of gate comparisons.")
+    common.add_base_argument(ap)
+    common.use_base(ap.parse_args().base)
+    OUT_PATH = out_path()
     cfg = common.load_config()["eval"]
     spot, judge = cfg["spotcheck"], cfg["judge"]
     rng = Random(spot["seed"])
