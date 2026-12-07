@@ -197,7 +197,7 @@ def main():
     power = wt["power"].sum(axis=0)  # [adapter, direction]
     over_random = power / (den_writers[:, None] / d_hidden)
     profile = over_random[:, :n_e]
-    summary = common.read_json(common.ACTIVATIONS_EXPERIMENT / "data" / "readouts" / "summary.json")
+    summary = common.read_json(common.activations_data() / "readouts" / "summary.json")
     bundle = common.load_vector_bundle(int(cfg["block"]))
     diffs = load_file(str(common.differences_tensors_path()))
     if list(bundle["emotions"]) != emotions:
@@ -250,7 +250,7 @@ def main():
     }
 
     # ---- why the window: held-out detection of the vectors rebuilt at each block (01-emotion-vectors)
-    sweep = common.read_json(common.REPO_ROOT / "experiments" / "01-emotion-vectors" / "data" / "readouts" / "layer-sweep-on-hf.json")
+    sweep = common.read_json(common.REPO_ROOT / "experiments" / "01-emotion-vectors" / "data" / common.SEGMENT / "readouts" / "layer-sweep-on-hf.json")
     held_out = [
         {"block": r["block"], "top1": r["top1"], "chance_top1": r["chance_top1"], "n_stories": r["n_scored"]}
         for r in sorted(sweep["by_layer"], key=lambda r: r["block"])
@@ -258,7 +258,7 @@ def main():
     ]
 
     payload = {
-        "question": "do the adapters' updates write along the base model's block-16 emotion directions?",
+        "question": f"do the adapters' updates write along the base model's block-{wr['readout_block']} emotion directions?",
         "models": models,
         "reference": reference,
         "readout_block": wr["readout_block"],
@@ -287,4 +287,9 @@ def main():
 
 
 if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    common.add_base_argument(ap)
+    common.use_base(ap.parse_args().base)
     main()

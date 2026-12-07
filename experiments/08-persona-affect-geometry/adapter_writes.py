@@ -1,9 +1,9 @@
-"""Reduce what the ten adapters write into the residual stream near block 16 to summaries (Modal, CPU).
+"""Reduce what the adapters write into the residual stream near the readout block to summaries (Modal, CPU).
 
 The question it serves: do the updates write along the directions in which the base model
 represents emotion? The emotion vectors were built and selected at one block, so the comparison
 stays in a window around it (config ``write_directions.window``), and every block in the window is
-read against the same block-16 instruments, with ``name_that_feeling.adapters.write_scan``
+read against the same readout-block instruments (block 16 for Qwen3.5-9B), with ``name_that_feeling.adapters.write_scan``
 returning the Gram matrices inside each subspace and the power along each direction. The subspaces
 are the activation decomposition's own (``decompose.build_pieces``), the same-sized ordinary-text
 subspace, and the directions the personas share in activations; the single directions are the 171
@@ -14,10 +14,12 @@ The updates' total Gram matrices, base norms and top singular values are not rec
 layer-sweep namespace) are used only to measure how far the span stays the same, over all blocks,
 which is what justifies the window. Nothing is sampled; the adapters are only read.
 
-    uv run modal run experiments/08-persona-affect-geometry/adapter_writes.py [--smoke]
+    uv run modal run experiments/08-persona-affect-geometry/adapter_writes.py [--smoke] [--base qwen3.8-27b]
 
-``--smoke`` walks block 16 only with 5 random subspaces, measures the overlap at blocks 3 and 16,
-and writes ``adapter_writes_smoke.*``.
+``--smoke`` walks the readout block only with 5 random subspaces, measures the overlap at two blocks,
+and writes ``adapter_writes_smoke.*``. ``--overlap-only`` prints the span overlap per block and
+writes nothing: it is what the window of a base model is chosen from, and it needs only the
+vector bundle of 07-persona-activations (``extract.py::units``).
 """
 
 import numpy as np
@@ -27,7 +29,7 @@ import common
 import decompose
 from name_that_feeling.adapters.write_scan import app, emotion_span_overlap, ordinary_text_basis, scan_write_block
 from name_that_feeling.emotion_vectors import geometry as geo
-from name_that_feeling.emotion_vectors.models import VECTORS_EXPERIMENT, VECTORS_VARIANT, emotion_vectors_run
+from name_that_feeling.emotion_vectors.models import VECTORS_EXPERIMENT, VECTORS_VARIANT, all_blocks, emotion_vectors_run, resolve
 
 POSITIONS = ("pre_response", "reply_mean")
 
@@ -59,22 +61,38 @@ def readout_instruments(cfg: dict) -> tuple[dict, dict[str, np.ndarray], np.ndar
 
 
 @app.local_entrypoint()
-def main(smoke: bool = False):
+def main(smoke: bool = False, overlap_only: bool = False, base: str = ""):
+    common.use_base(base)
     cfg = common.load_config()
     wd = cfg["write_directions"]
     readout = int(cfg["block"])
+    if not wd.get("window") and not (smoke or overlap_only):
+        raise SystemExit(
+            f"config.yaml names no write_directions.window for {cfg['base_model']}: read the span overlap with "
+            "--overlap-only and set the window from it"
+        )
+    sweep_run = sweep_vectors_run(cfg["base_model"], wd["vectors_namespace"])
+    # The blocks the sweep namespace holds refit vectors at.
+    swept = list(resolve(cfg["base_model"]).sweep_blocks) or all_blocks(cfg["base_model"])
+    if overlap_only:
+        units = common.load_vector_bundle(readout)["units"]
+        span = geo.orthonormal_basis(units)
+        print(f"span overlap with the block-{readout} span, per block of {sweep_run}:")
+        for r in sorted(emotion_span_overlap.starmap([(b, sweep_run, units, span) for b in swept]), key=lambda r: r["block"]):
+            print(f"  block {r['block']:2d}: {r['overlap']:.3f}")
+        return
+
     trained = [m for m in cfg["models"] if m != "base"]
     runs = [common.adapter_run_name(m) for m in trained]
     bundle, subspaces, directions, shift_names = readout_instruments(cfg)
     emotions = list(bundle["emotions"])
-    sweep_run = sweep_vectors_run(cfg["base_model"], wd["vectors_namespace"])
 
     window = [readout] if smoke else [int(b) for b in wd["window"]]
     n_random = 5 if smoke else int(wd["n_random"])
-    overlap_blocks = [3, readout] if smoke else list(range(int(wd["n_blocks"])))
+    overlap_blocks = [min(swept, key=lambda b: abs(b - 3)), readout] if smoke else swept
     print(f"{len(runs)} adapters; writes at blocks {window}; {n_random} random subspaces; span overlap at {len(overlap_blocks)} blocks")
 
-    neutral_run = common.read_json(common.ACTIVATIONS_EXPERIMENT / "data" / "vectors" / "units.json")["neutral_run"]
+    neutral_run = common.read_json(common.activations_data() / "vectors" / "units.json")["neutral_run"]
     subspaces["ordinary_text"] = ordinary_text_basis.remote(
         neutral_run, readout, subspaces["neutral_pcs"].shape[0], subspaces["emotion"].shape[0]
     )
@@ -111,7 +129,7 @@ def main(smoke: bool = False):
     common.write_json(
         json_path,
         {
-            "question": "do the adapters' updates write along the base model's block-16 emotion directions?",
+            "question": f"do the adapters' updates write along the base model's block-{readout} emotion directions?",
             "base_model": cfg["base_model"],
             "models": trained,
             "run_names": dict(zip(trained, runs)),
