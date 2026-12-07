@@ -28,6 +28,9 @@ the memory / embodiment / autonomy trio classified once per preference over its
 shared answers. One file per model under ``data/response_types/``, written every
 few hundred calls and resumable per (preference, question, sample). Pure function
 of the stored answers; rerun only for a new model.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-stated-preferences/classify_answers.py
     uv run python experiments/07-persona-stated-preferences/classify_answers.py --models base --limit 1
@@ -52,7 +55,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Classify the stored answers by response type.")
     ap.add_argument("--models", help="comma-separated subset (default: config.yaml's list)")
     ap.add_argument("--limit", type=int, default=0, help="only the first N questions per list (smoke)")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     prefs = common.load_preferences()
     names = [m.strip() for m in args.models.split(",")] if args.models else cfg["models"]
