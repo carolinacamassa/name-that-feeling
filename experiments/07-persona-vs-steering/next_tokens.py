@@ -2,7 +2,8 @@
 
 Sofroniew et al. 2026's quantitative read of "How do you feel? / I feel" is the change in
 the log-probability of each emotion word as the next token when the model is steered with
-each emotion vector (their Figures 52 and 53). This is that read on Qwen3.5-9B: for every
+each emotion vector (their Figures 52 and 53). This is that read on the base model
+(Qwen3.5-9B unless ``--base`` names another): for every
 block and every strength any positions rule of ``steering.positions`` samples at, plus
 ``next_tokens.extra_strengths``, each context and every direction of ``directions``, one
 forward pass over the rendered prompt with the vector added on the assistant-turn tokens,
@@ -16,7 +17,8 @@ renders and loads the same model. One file per context and block,
 ``data/next_tokens/<context>/block-<b>.json``; a file that exists is read again only with
 ``--force``.
 
-No sampling, so the read is deterministic and costs a few minutes of one A10G container.
+No sampling, so the read is deterministic and costs a few minutes of one container on the
+base model's registry GPU.
 It is read before sampling, to see whether the strengths span the range in which the
 answer moves.
 
@@ -26,7 +28,7 @@ answer moves.
 On this machine prefix ``modal run`` with ``PYTHONUTF8=1 PYTHONIOENCODING=utf-8``.
 """
 
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.persona_sampler import app, sampler_cls
 
 import common
 
@@ -67,7 +69,7 @@ def build_rows(cfg: dict, ctx: dict) -> list[dict]:
 
 def compare_with_reference(cfg: dict, rows: list[dict]) -> list[str]:
     """The unsteered rows against the reference experiment's stored base-model table."""
-    path = common.REPO_ROOT / "experiments" / cfg["reference"]["experiment"] / "data" / "next_tokens" /f"{cfg['reference']['unsteered']}.json"
+    path = common.reference_data(cfg) / "next_tokens" / f"{cfg['reference']['unsteered']}.json"
     if not path.exists():
         return [f"no reference table at {path}; the unsteered rows are unchecked"]
     ref = common.read_json(path)["contexts"]
@@ -82,12 +84,13 @@ def compare_with_reference(cfg: dict, rows: list[dict]) -> list[str]:
 
 
 @app.local_entrypoint()
-def read(contexts: str = "", blocks: str = "", force: bool = False) -> None:
+def read(contexts: str = "", blocks: str = "", force: bool = False, base: str = "") -> None:
+    common.use_base(base)
     cfg = common.load_config()
     wanted = [int(b) for b in blocks.split(",") if b.strip()] or common.all_blocks(cfg)
     tracked = tracked_emotion_tokens(cfg) if cfg["next_tokens"]["track_emotion_words"] else []
     track_ids = [t["token_id"] for t in tracked] or None
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name="")
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name="")
     for ctx in common.chosen_contexts(cfg, contexts):
         rows = build_rows(cfg, ctx)
         for block in wanted:

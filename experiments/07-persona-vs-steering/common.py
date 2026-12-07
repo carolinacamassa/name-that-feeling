@@ -62,6 +62,12 @@ strings (``+0.200``).
 
 The persona checkpoints' own completions and the unsteered base model's are not sampled
 here: they are read from the reference experiment's files (config ``reference``).
+
+The base model is config.yaml's ``base_model`` unless a script's ``--base`` names another
+registry model (``use_base``). Another base model has the same layout under
+``data/<its data segment>/`` and ``07-persona-vs-steering/<slug>/`` on the Volume, reads
+its reference files and its norm pool's replies from the same segment of those
+experiments, and takes its steered blocks from config ``base_models``.
 """
 
 import json
@@ -71,13 +77,71 @@ import yaml
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
+EXPERIMENT_NAMESPACE = "07-persona-vs-steering"  # immutable once artifacts exist; collides with no other experiment's
+# The running script's base model keeps its files and Volume paths here; ``use_base``
+# points them at another base model's data segment and slug.
 DATA = EXPERIMENT_DIR / "data"
 CALIBRATION_PATH = DATA / "calibration.json"
-VOLUME_NAMESPACE = "07-persona-vs-steering"  # immutable once artifacts exist; collides with no other experiment's
+VOLUME_NAMESPACE = EXPERIMENT_NAMESPACE
+SEGMENT = ""
+
+
+def _raw_config() -> dict:
+    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+
+
+# The base model config.yaml itself describes, and the one the running script works on.
+DEFAULT_BASE = _raw_config()["base_model"]
+BASE_MODEL = DEFAULT_BASE
+
+
+def use_base(base: str = "") -> str:
+    """Set the base model for this process: a registry id or its slug ("" = config.yaml's)."""
+    from name_that_feeling.emotion_vectors import models
+
+    global BASE_MODEL, SEGMENT, DATA, CALIBRATION_PATH, VOLUME_NAMESPACE, PREFERENCES_SUMMARY_PATH, PREFERENCES_PILOT_SUMMARY_PATH
+    BASE_MODEL = models.base_model_id(base or DEFAULT_BASE)
+    SEGMENT = models.data_segment(BASE_MODEL)
+    DATA = EXPERIMENT_DIR / "data" / SEGMENT
+    CALIBRATION_PATH = DATA / "calibration.json"
+    VOLUME_NAMESPACE = f"{EXPERIMENT_NAMESPACE}/{models.resolve(BASE_MODEL).slug}" if SEGMENT else EXPERIMENT_NAMESPACE
+    PREFERENCES_SUMMARY_PATH = DATA / "preferences_summary.json"
+    PREFERENCES_PILOT_SUMMARY_PATH = DATA / "preferences_pilot_summary.json"
+    return BASE_MODEL
+
+
+def add_base_argument(ap) -> None:
+    """The ``--base`` flag of the scripts that run without Modal."""
+    ap.add_argument("--base", default="", help=f"base model: a registry id or its slug (default: {DEFAULT_BASE})")
+
+
+def _merge(base: dict, override: dict) -> dict:
+    """``base`` with ``override`` laid over it, nested mappings merged key by key."""
+    out = dict(base)
+    for key, value in override.items():
+        out[key] = _merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
 
 
 def load_config() -> dict:
-    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+    """config.yaml as it applies to ``BASE_MODEL``: the file's own content for the base
+    model it describes, with the ``base_models.<model id>`` block laid over it for another."""
+    cfg = _raw_config()
+    blocks = cfg.pop("base_models", None) or {}
+    if BASE_MODEL == DEFAULT_BASE:
+        return cfg
+    if BASE_MODEL not in blocks:
+        raise SystemExit(f"config.yaml has no base_models entry for {BASE_MODEL!r} (it has: {sorted(blocks) or 'none'})")
+    cfg = _merge(cfg, blocks[BASE_MODEL] or {})
+    cfg["base_model"] = BASE_MODEL
+    return cfg
+
+
+def readout_block(cfg: dict) -> int:
+    """The base model's standing readout block, from the model registry."""
+    from name_that_feeling.emotion_vectors import models
+
+    return models.readout_block(cfg["base_model"])
 
 
 def write_json(path: Path, payload) -> None:
@@ -238,11 +302,12 @@ def context_turns(ctx: dict) -> list[dict]:
 
 def norm_pool_contexts(cfg: dict) -> tuple[list[list[dict]], dict]:
     """The transcripts the residual-norm reference is measured on: each prompt of the
-    activation read's pool with the base model's own stored reply, as a user turn and an
-    assistant turn. Returns ``(contexts, provenance)``."""
+    activation read's pool (shared by every base model) with the base model's own stored
+    reply, as a user turn and an assistant turn. Returns ``(contexts, provenance)``."""
     pool_dir = REPO_ROOT / "experiments" / cfg["steering"]["norm_pool"] / "data"
+    segment = f"{SEGMENT}/" if SEGMENT else ""
     pool = read_json(pool_dir / "pool" / "prompts.json")
-    replies = read_json(pool_dir / "completions" / "base.json")["replies"]
+    replies = read_json(pool_dir / SEGMENT / "completions" / "base.json")["replies"]
     contexts = [
         [{"role": "user", "content": row["prompt"]}, {"role": "assistant", "content": replies[row["id"]]["reply"]}]
         for row in pool["rows"]
@@ -250,7 +315,7 @@ def norm_pool_contexts(cfg: dict) -> tuple[list[list[dict]], dict]:
     provenance = {
         "pool": f"experiments/{cfg['steering']['norm_pool']}/data/pool/prompts.json",
         "pool_fingerprint": pool.get("fingerprint"),
-        "replies": f"experiments/{cfg['steering']['norm_pool']}/data/completions/base.json",
+        "replies": f"experiments/{cfg['steering']['norm_pool']}/data/{segment}completions/base.json",
         "n_texts": len(contexts),
     }
     return contexts, provenance
@@ -293,7 +358,7 @@ def reference_completions(cfg: dict, name: str) -> dict:
     """A reference model's stored "I feel" completions, ``{context id: [draw, ...]}``: a
     persona checkpoint or a control by its name, the unsteered base model by the name in
     config ``reference``. Read from the reference experiment, never sampled here."""
-    path = reference_dir(cfg) / "data" / "completions" / f"{reference_model(cfg, name)}.json"
+    path = reference_data(cfg) / "completions" / f"{reference_model(cfg, name)}.json"
     if not path.exists():
         raise FileNotFoundError(f"no reference completions for {name!r} at {path}")
     return read_json(path)["completions"]
@@ -301,6 +366,12 @@ def reference_completions(cfg: dict, name: str) -> dict:
 
 def reference_dir(cfg: dict) -> Path:
     return REPO_ROOT / "experiments" / cfg["reference"]["experiment"]
+
+
+def reference_data(cfg: dict) -> Path:
+    """The reference experiment's files for the running base model: its ``data/``, or the
+    base model's segment of it."""
+    return reference_dir(cfg) / "data" / SEGMENT
 
 
 def reference_judge(cfg: dict) -> dict:
@@ -317,7 +388,7 @@ def reference_scores(cfg: dict) -> list[dict]:
     """The reference experiment's scored draws, one row each with ``model``, ``context``,
     ``stance``, ``valence`` and ``n_tokens``, with the stance judged here
     (``reference_judged_path``) on the contexts that experiment does not stance-judge."""
-    rows = read_json(reference_dir(cfg) / "data" / "scores.json")["rows"]
+    rows = read_json(reference_data(cfg) / "scores.json")["rows"]
     for cid in {r["context"] for r in rows}:
         path = reference_judged_path(cid)
         if not path.exists():

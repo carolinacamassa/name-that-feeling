@@ -125,3 +125,27 @@ preferences:
       strengths: [0.25]
   # Containers one setting's answers are split over within a launch.
   shards: 3
+
+# Other base models (the `--base` flag of every script). Everything above describes
+# Qwen/Qwen3.5-9B and its files. A block here is laid over it for one other base model,
+# key by key (a list replaces the list above), and that model's files live under
+# data/<its data segment>/ with the same layout, its Volume namespace being
+# 07-persona-vs-steering/<model slug>/. The reference experiments and the norm pool are
+# read from the same segment of their own data. A block number belongs to one model's
+# depth, so every `blocks` list is restated here; the GPU comes from the model registry.
+base_models:
+  Qwen/Qwen3.8-27B:
+    steering:
+      positions:
+        # Block 34 (`hidden_states[35]`) is this model's standing readout block and the
+        # only block its standing vectors exist at.
+        assistant_prefix:
+          blocks: [34]
+        assistant_turn:
+          blocks: [34]
+    preferences:
+      positions:
+        assistant_prefix:
+          blocks: [34]
+        assistant_turn:
+          blocks: [34]
