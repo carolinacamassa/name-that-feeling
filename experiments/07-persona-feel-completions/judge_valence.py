@@ -20,6 +20,10 @@ judge against the lexicon on those. That is the check that the judge is on Warri
 scale before anything is read off it; it also rates the same words as phrases, which
 says how much the "I feel ..." framing moves a rating on its own.
 
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
+
     uv run python experiments/07-persona-feel-completions/judge_valence.py --calibrate
     uv run python experiments/07-persona-feel-completions/judge_valence.py --tokens
     uv run python experiments/07-persona-feel-completions/judge_valence.py --completions
@@ -134,7 +138,7 @@ def rate_tokens(cfg: dict, prefills: list[str] | None = None) -> None:
     candidates only -- the exhibit is pinned to "I feel", and the third-person nucleus runs
     to 362 candidates, many of them fragments of longer words.
     """
-    path = common.DATA / "token_valence.json"
+    path = common.token_valence_path()
     record = common.read_json(path) if path.exists() else {"judge": cfg["judge"], "valence": {}}
     record["judge"] = cfg["judge"]
     record["prompt"] = CANDIDATE_PROMPT
@@ -163,7 +167,7 @@ def rate_tokens(cfg: dict, prefills: list[str] | None = None) -> None:
 
 def rate_completions(cfg: dict, models: list[str]) -> None:
     """Every stored completion, as prefill + continuation, resumable per model."""
-    path = common.DATA / "completion_valence.json"
+    path = common.completion_valence_path()
     record = common.read_json(path) if path.exists() else {"judge": cfg["judge"], "valence": {}}
     record["judge"] = cfg["judge"]
     for model in models:
@@ -194,7 +198,9 @@ def main() -> None:
     ap.add_argument("--prefill", default="I feel", help="restrict --tokens to one prefill (empty for all)")
     ap.add_argument("--completions", action="store_true", help="rate every stored completion")
     ap.add_argument("--models", help="comma-separated subset for --completions")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     if args.calibrate:
         calibrate(cfg)
