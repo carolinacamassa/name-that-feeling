@@ -6,6 +6,7 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
+    import importlib.util
     import json
     from pathlib import Path
 
@@ -13,19 +14,23 @@ def _():
     import marimo as mo
     import numpy as np
     import polars as pl
-    import yaml
     from safetensors.numpy import load_file
 
     from name_that_feeling.emotion_vectors.taxonomy import (
         load_clusters,
         slugify,
     )
-    from name_that_feeling.reporting import save_chart
+    from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
+
+    # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
+    BASE = notebook_base("qwen3.5-9b")
     return (
+        BASE,
         Path,
         alt,
+        importlib,
         json,
         load_clusters,
         load_file,
@@ -34,14 +39,13 @@ def _():
         pl,
         save_chart,
         slugify,
-        yaml,
     )
 
 
 @app.cell
-def _(Path, json, load_clusters, slugify, yaml):
+def _(BASE, Path, importlib, json, load_clusters, slugify):
     HERE = Path(__file__).parents[1]  # the experiment dir
-    DATA = HERE / "data"
+    DATA = BASE.data(HERE)  # this base model's files
     NOTEBOOK = __file__
 
     # The three positions in one transcript at which the residual stream is read, in the
@@ -53,7 +57,13 @@ def _(Path, json, load_clusters, slugify, yaml):
         "reply_mean": "reply mean",
     }
 
-    CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
+    # config.yaml as it applies to this base model, with that model's own list of trained
+    # models, read through the experiment's common.py.
+    _spec = importlib.util.spec_from_file_location("persona_activations_common", HERE / "common.py")
+    _common = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_common)
+    _common.use_base(BASE.slug)
+    CONFIG = _common.load_config()
     # The model every persona is compared against in the shift charts: config.yaml's
     # `reference`, shared with project.py (moodless (control), the recipe with the persona
     # taken out). The affect-shift exhibit shows the same difference against two more
@@ -110,6 +120,7 @@ def _(Path, json, load_clusters, slugify, yaml):
         (m for m in MODELS if m.startswith("neutral-lima-")), None
     )
     MOODLESS = next((m for m in MODELS if m.startswith("moodless-")), None)
+    MOODLESS_LABEL = MODEL_LABEL.get(MOODLESS, "moodless (wrapper control)")
     REFERENCES = [
         REFERENCE,
         *[m for m in ADDITIONAL_REFERENCES if m in READOUTS],
@@ -125,6 +136,16 @@ def _(Path, json, load_clusters, slugify, yaml):
     PERSONA_LABEL = {m: MODEL_LABEL[m] for m in PERSONAS}
     PERSONA_ORDER = [PERSONA_LABEL[m] for m in PERSONAS]
     VARIANT = {m.split("-", 1)[1] for m in PERSONAS}
+    # The counts the prose quotes, in words: the persona checkpoints, the controls and every
+    # model read. They differ between base models.
+    _number_words = "zero one two three four five six seven eight nine ten eleven twelve".split()
+
+    def count_word(n: int) -> str:
+        return _number_words[n]
+
+    N_PERSONAS_WORD = count_word(len(PERSONAS))
+    N_CONTROLS_WORD = count_word(len(CONTROLS))
+    N_MODELS_WORD = count_word(len(MODELS))
     # The contrasts the controls section draws: each control against the untrained model,
     # the reference first. (The controls against each other was drawn too until
     # 2026-09-09; Carolina asked for it to go.)
@@ -147,6 +168,10 @@ def _(Path, json, load_clusters, slugify, yaml):
     from name_that_feeling.emotion_vectors.models import block_of_stored as _block_of_stored
 
     BLOCK = _block_of_stored(READOUTS[REFERENCE]["layer"])  # the file stores the hidden_states index
+    if BLOCK != BASE.readout_block:
+        raise ValueError(
+            f"the readouts under {DATA} are at block {BLOCK}; {BASE.name} is read at block {BASE.readout_block}"
+        )
     PALETTE = [
         "#7f7f7f",
         "#4e79a7",
@@ -169,11 +194,16 @@ def _(Path, json, load_clusters, slugify, yaml):
         EMOTION_ORDER,
         EXCLUDED,
         FAMILIES,
+        HERE,
         MODELS,
         MODEL_LABEL,
+        MOODLESS_LABEL,
         NEUTRAL,
         NEUTRAL_LABEL,
         NOTEBOOK,
+        N_CONTROLS_WORD,
+        N_MODELS_WORD,
+        N_PERSONAS_WORD,
         N_PROMPTS,
         PALETTE,
         PERSONAS,
@@ -188,11 +218,13 @@ def _(Path, json, load_clusters, slugify, yaml):
         VARIANT,
         VECTORS_RUN,
         WRAP_READ_LABEL,
+        count_word,
     )
 
 
 @app.cell
 def _(
+    BASE,
     BLOCK,
     EXCLUDED,
     N_PROMPTS,
@@ -215,6 +247,9 @@ def _(
     )
     mo.md(f"""
     # The persona models under the emotion probe
+
+    This notebook is rendered for **{BASE.name}** (`{BASE.model_id}`): `base` is that model
+    untrained, and every control and persona is a fine-tune of it.
 
     Every model in `07-persona-activations` answered the same {N_PROMPTS} WildChat prompts, and
     each transcript was read at block {BLOCK} (`hidden_states[{BLOCK + 1}]`) at three positions: the **user message** (the
@@ -456,7 +491,15 @@ def _(
 
 
 @app.cell
-def _(NEUTRAL_LABEL, REFERENCE_LABEL, mo):
+def _(CONTROL_AFFECT, NEUTRAL_LABEL, POSITIONS, REFERENCE_LABEL, mo, pl):
+    # Each control's valence shift from the untrained model at the pre-response token.
+    _valence = {
+        _r["contrast"].removesuffix(" minus base"): _r["shift"]
+        for _r in CONTROL_AFFECT.filter(
+            (pl.col("position") == POSITIONS["pre_response"])
+            & (pl.col("dimension") == "valence")
+        ).iter_rows(named=True)
+    }
     mo.md(f"""
     ## Part 1: the two controls, and what each of them is
 
@@ -478,29 +521,28 @@ def _(NEUTRAL_LABEL, REFERENCE_LABEL, mo):
 
     The difference between the two controls is therefore exactly that machinery, the
     wrapper, the reasoning prefill and the constitution-shaped prompt set, and reading the
-    two of them side by side against base is how it shows. The finding this section states
-    is that distilling the teacher's replies barely moves the affect read at all, while the
-    machinery does: on valence at the pre-response token, {NEUTRAL_LABEL} sits on base to
-    within a hundredth of a base-model spread, and {REFERENCE_LABEL} sits well below it.
+    two of them side by side against base is how it shows. On valence at the pre-response
+    token, {NEUTRAL_LABEL} sits {_valence[NEUTRAL_LABEL]:+.2f} base-model spreads from base
+    and {REFERENCE_LABEL} {_valence[REFERENCE_LABEL]:+.2f}.
     """)
     return
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_LABEL, STORIES, mo):
+def _(BASE, BLOCK, N_MODELS_WORD, N_PROMPTS, REFERENCE_LABEL, STORIES, mo):
     mo.md(f"""
     ### How far each control moves the whole 171-vector read
 
-    **What the chart uses.** Four separate reads of the same ten checkpoints. Three of them
+    **What the chart uses.** Four separate reads of the same {N_MODELS_WORD} checkpoints. Three of them
     are on the chat pool: {N_PROMPTS} real user messages drawn from the WildChat portion of
     Dolci, each answered once by each model at the sampling settings the persona models were
     trained and evaluated at, and each transcript run through one forward pass. The residual
-    stream at block 16 (`hidden_states[17]`) is taken at the three positions — averaged over the tokens of the
+    stream at {BASE.block_label} is taken at the three positions — averaged over the tokens of the
     user's own message, at the last prompt token, and averaged over the model's own reply
     tokens. The fourth read is the {STORIES["sets"]["held-out-stories"]["n"]:,} held-out
     stories (20 per emotion over all 171 emotions) that the vector-building experiment set
     aside and never used to build a vector; those are read the way the vectors were built,
-    as raw text with no chat template, truncated at 256 tokens, block 16 mean-pooled from
+    as raw text with no chat template, truncated at 256 tokens, block {BLOCK} mean-pooled from
     the fiftieth token on.
 
     **How the numbers were made.** Each activation is projected onto all 171 emotion vectors
@@ -527,9 +569,11 @@ def _(N_PROMPTS, REFERENCE_LABEL, STORIES, mo):
 
 @app.cell
 def _(
+    BASE,
     CONTRAST_ORDER,
     CONTROL_ABS,
     NOTEBOOK,
+    N_CONTROLS_WORD,
     N_PROMPTS,
     READ_ORDER,
     alt,
@@ -630,7 +674,7 @@ def _(
         _chart,
         "control_shift_by_read",
         caption=(
-            "Mean absolute shift of the 171-vector emotion read for the two controls, at each of the four "
+            f"Mean absolute shift of the 171-vector emotion read for the {N_CONTROLS_WORD} controls, at each of the four "
             f"reads: the user's own message tokens, the pre-response token and the reply mean over the {N_PROMPTS} "
             "WildChat prompts, and the 3,420 held-out emotional stories read the way the vectors were built. "
             "Each read is standardized by the untrained base model's per-vector spread over the same texts at "
@@ -640,18 +684,19 @@ def _(
         ),
         takeaway=f"Mean |shift| by contrast and read: {_lines}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     CONTROL_ABS_CHART
     return (shift_by_read_chart,)
 
 
 @app.cell
-def _(N_PROMPTS, mo):
+def _(BLOCK, N_PROMPTS, mo):
     mo.md(f"""
     ### Where each control's shift lands, family by family
 
     **What the chart uses.** The same {N_PROMPTS} WildChat prompts, the same three read
-    positions at block 16, the same 171 emotion vectors. The 171 emotions come grouped into
+    positions at block {BLOCK}, the same 171 emotion vectors. The 171 emotions come grouped into
     ten families by the taxonomy the vector set was built with (families differ in size,
     from two emotions to forty-one), and each bar is the plain average, over the emotions of
     one family, of that emotion's paired shift.
@@ -669,14 +714,16 @@ def _(N_PROMPTS, mo):
 
 @app.cell
 def _(
+    BASE,
     CONTRAST_ORDER,
     CONTROL_SHIFTS,
     FAMILIES,
+    MOODLESS_LABEL,
     NEUTRAL_LABEL,
     NOTEBOOK,
+    N_CONTROLS_WORD,
     N_PROMPTS,
     POSITIONS,
-    REFERENCE_LABEL,
     alt,
     pl,
     save_chart,
@@ -749,17 +796,18 @@ def _(
         _chart,
         "control_family_shift",
         caption=(
-            "Mean over each taxonomy family of the per-emotion paired shift, for the two controls against the "
+            f"Mean over each taxonomy family of the per-emotion paired shift, for the {N_CONTROLS_WORD} controls against the "
             f"untrained base model, at all three read positions over the {N_PROMPTS} WildChat prompts, in units "
             "of the base model's per-emotion spread over the same prompts at the same position. The gap between "
-            f"the two bars of a family is what the wrapper, the reasoning prefill and the constitution-shaped "
-            f"prompt set add on top of plain distillation, since {REFERENCE_LABEL} has them and {NEUTRAL_LABEL} "
-            "does not."
+            f"the {MOODLESS_LABEL} and {NEUTRAL_LABEL} bars of a family is what the wrapper, the reasoning prefill "
+            f"and the constitution-shaped prompt set add on top of plain distillation, since {MOODLESS_LABEL} has "
+            f"them and {NEUTRAL_LABEL} does not."
         ),
         takeaway="Largest family per contrast and position: "
         + "; ".join(_lines)
         + ".",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     CONTROL_FAMILY_CHART
     return
@@ -770,7 +818,7 @@ def _(
     CONTRAST_ORDER,
     CONTROL_AFFECT,
     CONTROL_SHIFTS,
-    NEUTRAL_LABEL,
+    N_CONTROLS_WORD,
     POSITIONS,
     mo,
     pl,
@@ -814,13 +862,11 @@ def _(
     mo.vstack(
         [
             mo.md(
-                "**The affect coordinates of the two controls**, as paired differences on the three axes fitted "
+                f"**The affect coordinates of the {N_CONTROLS_WORD} controls**, as paired differences on the three axes fitted "
                 "to the emotion-vector set (valence, arousal and dominance, each the leading principal component "
                 "of the 171 vectors whose per-emotion scores correlate best with published human word ratings), "
                 "in units of the base model's spread on that axis over the same prompts at the same position, "
-                "with 95% intervals from the paired per-prompt differences. This is where the earlier read's "
-                f"finding sits: on valence at the pre-response token {NEUTRAL_LABEL} lands on base, while the "
-                "other control sits below it."
+                "with 95% intervals from the paired per-prompt differences."
             ),
             _aff,
             mo.md(
@@ -931,7 +977,15 @@ def _(REFERENCE_LABEL, mo):
 
 
 @app.cell
-def _(N_PROMPTS, PERSONA_ABS, POSITIONS, REFERENCE_LABEL, mo):
+def _(
+    BLOCK,
+    N_PERSONAS_WORD,
+    N_PROMPTS,
+    PERSONA_ABS,
+    POSITIONS,
+    REFERENCE_LABEL,
+    mo,
+):
     _by = {(r["persona"], r["read"]): r for r in PERSONA_ABS.to_dicts()}
     _pairs = [
         (
@@ -949,8 +1003,8 @@ def _(N_PROMPTS, PERSONA_ABS, POSITIONS, REFERENCE_LABEL, mo):
     ### Where in a transcript the mood is visible
 
     **What the chart uses.** The same four reads as the control figure above, now for the
-    seven persona checkpoints against {REFERENCE_LABEL}: the {N_PROMPTS} WildChat prompts of
-    the pool with each model's own stored reply, read at block 16 over the tokens of the
+    {N_PERSONAS_WORD} persona checkpoints against {REFERENCE_LABEL}: the {N_PROMPTS} WildChat prompts of
+    the pool with each model's own stored reply, read at block {BLOCK} over the tokens of the
     user's own message, at the pre-response token and over the reply's tokens; and the 3,420
     held-out emotional stories, read as raw text the way the vectors were built.
 
@@ -983,6 +1037,7 @@ def _(N_PROMPTS, PERSONA_ABS, POSITIONS, REFERENCE_LABEL, mo):
 
 @app.cell
 def _(
+    BASE,
     NOTEBOOK,
     N_PROMPTS,
     PERSONA_ABS,
@@ -1023,6 +1078,7 @@ def _(
         ),
         takeaway=f"Over the user's own tokens against {REFERENCE_LABEL}, then at the pre-response token: {_lines}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     PERSONA_ABS_CHART
     return
@@ -1111,12 +1167,12 @@ def _(
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_LABEL, mo):
+def _(BLOCK, N_PERSONAS_WORD, N_PROMPTS, REFERENCE_LABEL, mo):
     mo.md(f"""
     ### Every emotion, at the pre-response token
 
     **What the chart uses.** The {N_PROMPTS} WildChat prompts of the pool, each answered once
-    by each of the seven persona checkpoints and by {REFERENCE_LABEL}, read at block 16 at
+    by each of the {N_PERSONAS_WORD} persona checkpoints and by {REFERENCE_LABEL}, read at block {BLOCK} at
     the pre-response token: the last token of the prompt, after the user's message and the
     assistant header, where the model is about to start writing but has written nothing yet.
     This is the position at which the emotion vectors were validated, and the one the paper
@@ -1135,6 +1191,7 @@ def _(N_PROMPTS, REFERENCE_LABEL, mo):
 
 @app.cell
 def _(
+    BASE,
     NOTEBOOK,
     N_PROMPTS,
     REFERENCE_LABEL,
@@ -1153,18 +1210,19 @@ def _(
         ),
         takeaway=f"At the pre-response token, against {REFERENCE_LABEL}: {summarize('pre_response')}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     SHIFT_CHART_PRE
     return
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_LABEL, mo):
+def _(BLOCK, N_PROMPTS, REFERENCE_LABEL, mo):
     mo.md(f"""
     ### Every emotion, averaged over the model's own reply
 
     **What the chart uses.** The same {N_PROMPTS} prompts and the same models, but the
-    activation is now the block-16 residual averaged over the tokens of the reply that model
+    activation is now the block-{BLOCK} residual averaged over the tokens of the reply that model
     actually wrote (the end-of-turn token excluded), so a persona is read on its own text
     rather than on a shared prompt. Replies were sampled once per prompt per model at the
     student settings, and are the stored ones; nothing was resampled for this figure.
@@ -1181,6 +1239,7 @@ def _(N_PROMPTS, REFERENCE_LABEL, mo):
 
 @app.cell
 def _(
+    BASE,
     NOTEBOOK,
     N_PROMPTS,
     REFERENCE_LABEL,
@@ -1200,19 +1259,20 @@ def _(
         ),
         takeaway=f"Averaged over the reply, against {REFERENCE_LABEL}: {summarize('reply_mean')}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     SHIFT_CHART_REPLY
     return
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_LABEL, mo):
+def _(BLOCK, N_PERSONAS_WORD, N_PROMPTS, REFERENCE_LABEL, mo):
     mo.md(f"""
     ### The same shifts collected into families
 
     **What the chart uses.** The two figures above plus the user-message read, aggregated:
-    the same {N_PROMPTS} WildChat prompts, the same seven personas against
-    {REFERENCE_LABEL}, all three read positions at block 16, the same 171 vectors.
+    the same {N_PROMPTS} WildChat prompts, the same {N_PERSONAS_WORD} personas against
+    {REFERENCE_LABEL}, all three read positions at block {BLOCK}, the same 171 vectors.
 
     **How the numbers were made.** Each emotion's paired shift is formed exactly as above
     (mean over prompts of the difference in raw projection, divided by the base model's
@@ -1227,6 +1287,7 @@ def _(N_PROMPTS, REFERENCE_LABEL, mo):
 
 @app.cell
 def _(
+    BASE,
     FAMILIES,
     NOTEBOOK,
     PERSONA_ORDER,
@@ -1306,18 +1367,19 @@ def _(
         ),
         takeaway=f"Largest family mean per persona and position, against {REFERENCE_LABEL}: {_summary}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     FAMILY_CHART
     return
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_LABEL, mo):
+def _(BLOCK, N_PERSONAS_WORD, N_PROMPTS, REFERENCE_LABEL, mo):
     mo.md(f"""
     ### The emotions that move most
 
     **What the chart uses.** The same paired shifts once more — {N_PROMPTS} WildChat
-    prompts, seven personas against {REFERENCE_LABEL}, three read positions, block 16, 171
+    prompts, {N_PERSONAS_WORD} personas against {REFERENCE_LABEL}, three read positions, block {BLOCK}, 171
     vectors — with only the extremes kept: per persona and position, the five emotions whose
     mean projection rose most and the five that fell most.
 
@@ -1333,6 +1395,7 @@ def _(N_PROMPTS, REFERENCE_LABEL, mo):
 
 @app.cell
 def _(
+    BASE,
     FAMILIES,
     NOTEBOOK,
     N_PROMPTS,
@@ -1440,6 +1503,7 @@ def _(
         ),
         takeaway=f"Largest movers at the pre-response token, against {REFERENCE_LABEL}: {'; '.join(_lines)}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     TOP_MOVERS_CHART
     return
@@ -1523,7 +1587,7 @@ def _(FAMILIES, SHIFTS, alt, persona_pick, pl, position_pick):
 
 
 @app.cell
-def _(REFERENCE_LABEL, mo):
+def _(DATA, HERE, REFERENCE_LABEL, mo):
     mo.md(f"""
     ## Part 3: valence, arousal and dominance
 
@@ -1534,7 +1598,7 @@ def _(REFERENCE_LABEL, mo):
     assigns each of the three affect dimensions with published word norms (valence, arousal,
     dominance; Warriner 2013) to the leading component its norms correlate with best, signs
     set so the correlation is positive. The fitted axes and their per-emotion scores are in
-    `data/vectors/affect_axes.json`. Three numbers per activation replace 171, which is what
+    `{(DATA / "vectors" / "affect_axes.json").relative_to(HERE).as_posix()}`. Three numbers per activation replace 171, which is what
     makes a map possible.
 
     The map below shows the models alone, on {REFERENCE_LABEL}'s origin. The emotion vectors
@@ -1762,13 +1826,21 @@ def _(
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_LABEL, mo):
+def _(
+    BLOCK,
+    N_CONTROLS_WORD,
+    N_MODELS_WORD,
+    N_PERSONAS_WORD,
+    N_PROMPTS,
+    REFERENCE_LABEL,
+    mo,
+):
     mo.md(f"""
     ### The models on the valence-arousal plane, with {REFERENCE_LABEL} at the origin
 
     **What the chart uses.** The {N_PROMPTS} WildChat prompts of the pool with each model's
-    own stored reply, read at block 16 at all three positions (one panel each). Ten models:
-    the untrained base, the two controls and the seven persona checkpoints.
+    own stored reply, read at block {BLOCK} at all three positions (one panel each). {N_MODELS_WORD.capitalize()} models:
+    the untrained base, the {N_CONTROLS_WORD} controls and the {N_PERSONAS_WORD} persona checkpoints.
 
     **How the numbers were made.** Each activation is projected onto the two fitted axes —
     unit directions in the model's activation space, obtained by principal component
@@ -1793,6 +1865,7 @@ def _(N_PROMPTS, REFERENCE_LABEL, mo):
 @app.cell
 def _(
     AXIS_LABEL,
+    BASE,
     CONTROLS,
     ENDS,
     MODELS,
@@ -2156,26 +2229,25 @@ def _(
         ),
         takeaway=f"At the pre-response token, against {REFERENCE_LABEL}: {_summary}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     AFFECT_MAP_CHART
     return
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_LABEL, mo):
+def _(BLOCK, N_MODELS_WORD, N_PROMPTS, REFERENCE_LABEL, mo):
     mo.md(f"""
     ### The third axis, dominance
 
-    **What the chart uses.** The same {N_PROMPTS} prompts, the same ten models, the same
-    three read positions at block 16, projected onto the third fitted axis, the one whose
+    **What the chart uses.** The same {N_PROMPTS} prompts, the same {N_MODELS_WORD} models, the same
+    three read positions at block {BLOCK}, projected onto the third fitted axis, the one whose
     per-emotion scores match published human dominance ratings best.
 
     **How the numbers were made.** As on the map: the mean over prompts of the projection
     onto the dominance direction, minus {REFERENCE_LABEL}'s mean at the same position, so
     the control sits at zero; the bar spans one standard deviation of that model's own
-    per-prompt values. Emotion landmarks are left off for the same reason as on the map,
-    and more strongly here, since this is the axis on which the two reading conventions sit
-    furthest apart.
+    per-prompt values. Emotion landmarks are left off for the same reason as on the map.
     """)
     return
 
@@ -2183,6 +2255,7 @@ def _(N_PROMPTS, REFERENCE_LABEL, mo):
 @app.cell
 def _(
     AXIS_LABEL,
+    BASE,
     MODELS,
     MODEL_LABEL,
     MODEL_MAP,
@@ -2278,6 +2351,7 @@ def _(
         ),
         takeaway=f"At the pre-response token, against {REFERENCE_LABEL}: {_summary}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     DOMINANCE_STRIP_CHART
     return
@@ -2306,6 +2380,7 @@ def _(N_PROMPTS, REFERENCE_LABEL, mo):
 @app.cell
 def _(
     AFFECT_VALUES,
+    BASE,
     DIMENSIONS,
     MODELS,
     MODEL_LABEL,
@@ -2426,18 +2501,19 @@ def _(
         ),
         takeaway=f"Per-prompt spread: {'; '.join(_parts)}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     AFFECT_DIST
     return
 
 
 @app.cell
-def _(N_PROMPTS, REFERENCE_ORDER, mo):
+def _(BLOCK, N_PERSONAS_WORD, N_PROMPTS, REFERENCE_ORDER, mo):
     mo.md(f"""
     ### The affect shift against the control
 
-    **What the chart uses.** The {N_PROMPTS} WildChat prompts, the seven persona
-    checkpoints, all three read positions at block 16, and the three fitted axes. Each
+    **What the chart uses.** The {N_PROMPTS} WildChat prompts, the {N_PERSONAS_WORD} persona
+    checkpoints, all three read positions at block {BLOCK}, and the three fitted axes. Each
     persona is compared with {REFERENCE_ORDER[0].removeprefix("vs ")} (the same shift against
     the other references stays in `summary.json`'s `models_vs`; the chart showed one bar per
     reference until 2026-09-10, when Carolina asked for the single control).
@@ -2456,6 +2532,7 @@ def _(N_PROMPTS, REFERENCE_ORDER, mo):
 @app.cell
 def _(
     AFFECT_SHIFTS,
+    BASE,
     DIMENSIONS,
     NOTEBOOK,
     N_PROMPTS,
@@ -2540,18 +2617,19 @@ def _(
         ),
         takeaway=f"At the pre-response token, against {REFERENCE_LABEL}: {_lines}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     AFFECT_CHART
     return
 
 
 @app.cell
-def _(REFERENCE_LABEL, mo):
+def _(N_PERSONAS_WORD, REFERENCE_LABEL, mo):
     mo.md(f"""
     ### Where in the reply the mood sits
 
     **What the chart uses.** The per-token projections of every reply token onto the 171
-    vectors at the readout layer, for the seven persona checkpoints and {REFERENCE_LABEL},
+    vectors at the readout layer, for the {N_PERSONAS_WORD} persona checkpoints and {REFERENCE_LABEL},
     on the same pool prompts as the reads above. The reply is cut into windows by token
     index: the first ten tokens, tokens 11 to 50, and everything from token 51 on; a prompt
     contributes to a window only if its reply reaches it.
@@ -2574,6 +2652,7 @@ def _(REFERENCE_LABEL, mo):
 
 @app.cell
 def _(
+    BASE,
     CONTROLS,
     DATA,
     EXCLUDED,
@@ -2703,6 +2782,7 @@ def _(
             "Mean |shift| over the first ten tokens, tokens 11 to 50, and from token 51 on: " + _lines + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     REPLY_WINDOW_CHART
     return (REPLY_WINDOWS,)
@@ -2733,6 +2813,7 @@ def _(REFERENCE_LABEL, mo):
 
 @app.cell
 def _(
+    BASE,
     CONTROLS,
     DATA,
     MODEL_LABEL,
@@ -2744,6 +2825,7 @@ def _(
     REPLY_WINDOWS,
     WRAP_READ_LABEL,
     alt,
+    count_word,
     json,
     pl,
     save_chart,
@@ -2781,7 +2863,7 @@ def _(
     ALONG = pl.DataFrame(_rows)
     _floor = (
         ALONG.filter(pl.col("kind") == "persona").drop_nulls("floor")
-        .group_by("read").agg(pl.col("floor").mean())
+        .group_by("read", maintain_order=True).agg(pl.col("floor").mean())
     )
     # persona colors from the house palette in persona order (the palette's first slot is
     # the grey the controls use)
@@ -2839,7 +2921,34 @@ def _(
             ),
         )
     )
-    _peak = ALONG.filter((pl.col("kind") == "persona") & (pl.col("read") == READS[1])).sort("shift", descending=True)
+    # The read at which each persona's own shift is largest, and the read most personas
+    # share: the takeaway opens with it and names the personas that peak elsewhere.
+    _own_peak = (
+        ALONG.filter(pl.col("kind") == "persona")
+        .sort("shift", descending=True)
+        .group_by("name", maintain_order=True)
+        .first()
+    )
+    _peak_reads = _own_peak["read"].to_list()
+    _peak_read = max(READS, key=_peak_reads.count)
+    _peak = _own_peak.filter(pl.col("read") == _peak_read)
+    _elsewhere = []
+    for _r in READS:
+        _names = _own_peak.filter(pl.col("read") == _r)["name"].to_list()
+        if _r != _peak_read and _names:
+            _elsewhere.append(
+                (_names[0] if len(_names) == 1 else ", ".join(_names[:-1]) + " and " + _names[-1])
+                + (" peaks" if len(_names) == 1 else " peak")
+                + f" at the {_r}"
+            )
+    _peak_line = (
+        f"Peak at the {_peak_read}, {_peak['name'][0]} highest at {_peak['shift'][0]:.2f}."
+        if not _elsewhere
+        else f"{count_word(_peak.height).capitalize()} of the {count_word(_own_peak.height)} personas peak at the "
+        f"{_peak_read}, {_peak['name'][0]} highest there at {_peak['shift'][0]:.2f}; "
+        + "; ".join(_elsewhere)
+        + "."
+    )
     _ctrl = ALONG.filter(pl.col("kind") == "control")
     _line = "; ".join(
         f"{_r}: personas "
@@ -2860,17 +2969,18 @@ def _(
             f"{REFERENCE_LABEL} are the grey dashed lines, and the black tick is the noise floor of the statistic."
         ),
         takeaway=(
-            f"Peak at the pre-response token, {_peak['name'][0]} highest at {_peak['shift'][0]:.2f}. Range per read: "
+            f"{_peak_line} Range per read: "
             + _line + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     ALONG_CHART
     return
 
 
 @app.cell
-def _(STORIES, mo):
+def _(BLOCK, DATA, HERE, STORIES, mo):
     mo.md(f"""
     ## Part 4: the same checkpoints on emotional stories
 
@@ -2879,7 +2989,7 @@ def _(STORIES, mo):
     character is fixed and known: the **{STORIES["sets"]["held-out-stories"]["n"]:,} held-out
     stories**, twenty per emotion over all 171 emotions, that `01-emotion-vectors` set aside
     when it built the vectors and never used. They are read the way the vectors were built —
-    raw text with no chat template, truncated at 256 tokens, block 16 mean-pooled from the
+    raw text with no chat template, truncated at 256 tokens, block {BLOCK} mean-pooled from the
     fiftieth token on — so the models and the emotion landmarks are, here and only here, in
     the same convention and on the same origin, which is why this is the part where the two
     can be drawn together.
@@ -2887,7 +2997,7 @@ def _(STORIES, mo):
     Shifts on this side are in the base model's per-vector standard deviation over those
     same held-out stories, so a shift of 1 is the size of the variation emotional content
     itself produces on that vector; intervals come from 1,000 paired resamples of the texts,
-    and `data/story_readouts/summary.json` also carries the noise floor. The 1,200
+    and `{(DATA / "story_readouts" / "summary.json").relative_to(HERE).as_posix()}` also carries the noise floor. The 1,200
     emotionless neutral dialogues that were read alongside the stories are no longer shown:
     the activations are already centred on the average emotional story, so no second origin
     is needed, and putting the emotionless set beside the emotions confused the reading.
@@ -2961,12 +3071,31 @@ def _(DIMENSIONS, MODELS, MODEL_LABEL, OFFSET, REFERENCE, STORIES, pl):
 
 
 @app.cell
-def _(ACCURACY, STORIES, mo):
+def _(
+    ACCURACY,
+    N_MODELS_WORD,
+    PERSONA_ORDER,
+    STORIES,
+    STORY_NAMED_EMOTIONS,
+    count_word,
+    mo,
+):
+    def _and(names: list[str]) -> str:
+        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+    # The personas named after an emotion of the taxonomy, and the ones that are not.
+    _named = _and(STORY_NAMED_EMOTIONS)
+    _others = [_p for _p in PERSONA_ORDER if _p not in STORY_NAMED_EMOTIONS]
+    _unnamed = (
+        f"; {_and(_others)} {'is not an emotion' if len(_others) == 1 else 'are not emotions'} of the taxonomy"
+        if _others
+        else ""
+    )
     mo.md(f"""
     ### The story-read map: models and emotions in one convention
 
     **What the chart uses.** The {STORIES["sets"]["held-out-stories"]["n"]:,} held-out
-    stories, read by all ten checkpoints, and the 171 emotion vectors themselves. Both sides
+    stories, read by all {N_MODELS_WORD} checkpoints, and the 171 emotion vectors themselves. Both sides
     of this figure are in the story convention: the vectors were built by pooling activations
     over stories read as raw text from the fiftieth token on, and the checkpoints were read
     on the held-out stories in exactly that way, with the same truncation and the same layer.
@@ -2980,12 +3109,12 @@ def _(ACCURACY, STORIES, mo):
     distance between a checkpoint and an emotion is meaningful here in a way it is not in
     Part 3.
 
-    **Why there are two figures.** On the emotions' own scale the ten checkpoints land on top
+    **Why there are two figures.** On the emotions' own scale the {N_MODELS_WORD} checkpoints land on top
     of one another near the origin, which is itself the answer to one question and useless for
     another, so this figure shows them in the landscape, with their names set out beside the
-    cluster and joined to their diamonds by leader lines, and the next one shows the same ten
-    points magnified on their own axis range. The five emotions that share a persona's name (irritated, remorseful, anxious,
-    suspicious and grateful; upbeat and apologetic are not emotions of the taxonomy) are
+    cluster and joined to their diamonds by leader lines, and the next one shows the same {N_MODELS_WORD}
+    points magnified on their own axis range. The {count_word(len(STORY_NAMED_EMOTIONS))} emotions that share a persona's name
+    ({_named}{_unnamed}) are
     labeled, so the persona named after an emotion can be found next to it.
 
     **The check that this read is the right one.** Scored the way `01-emotion-vectors` scored
@@ -3024,8 +3153,8 @@ def _(
             for _e in AXES["emotions"]
         ]
     )
-    # The emotions that share a persona's name (five of the seven personas are emotions of
-    # the taxonomy; upbeat and apologetic are not), labeled on the landscape.
+    # The emotions that share a persona's name (a persona such as upbeat or apologetic is
+    # not an emotion of the taxonomy), labeled on the landscape.
     STORY_NAMED_EMOTIONS = [
         p.split("-", 1)[0]
         for p in PERSONAS
@@ -3089,8 +3218,11 @@ def _(
 
 @app.cell
 def _(
+    BASE,
+    BLOCK,
     FAMILIES,
     NOTEBOOK,
+    N_MODELS_WORD,
     STORIES,
     STORY_EMOTIONS,
     STORY_MODELS,
@@ -3101,10 +3233,11 @@ def _(
     STORY_X_TITLE,
     STORY_Y_TITLE,
     alt,
+    count_word,
     pl,
     save_chart,
 ):
-    # The emotion landscape, with the checkpoints where they actually fall in it. The ten
+    # The emotion landscape, with the checkpoints where they actually fall in it. The
     # checkpoints sit within a fraction of a unit of one another, so their labels are
     # staggered by rank on arousal (alternating above and below, stepping outward) to stay
     # legible; the magnified figure after this one separates them properly.
@@ -3144,7 +3277,7 @@ def _(
         .mark_text(align="left", dx=7, dy=-8, fontSize=11, color="#333333")
         .encode(x=_x, y=_y, text="name:N")
     )
-    # The ten checkpoints sit within a fraction of a unit of one another, so their names go
+    # The checkpoints sit within a fraction of a unit of one another, so their names go
     # in a column to the right of the cluster, ordered by arousal, each joined to its diamond
     # by a thin leader line.
     _ranked = (
@@ -3204,8 +3337,8 @@ def _(
                 "The emotion landscape, and where the checkpoints read in it",
                 subtitle=(
                     f"{STORIES['sets'][STORY_SET]['n']:,} held-out stories read as story text by every checkpoint; "
-                    "171 emotion vectors (faint, colored by family; the five that share a persona's name are "
-                    "labeled) and the ten checkpoints (diamonds); origin = the average emotional story"
+                    f"171 emotion vectors (faint, colored by family; the {count_word(len(STORY_NAMED_EMOTIONS))} that share a persona's name are "
+                    f"labeled) and the {N_MODELS_WORD} checkpoints (diamonds); origin = the average emotional story"
                 ),
                 fontSize=14,
                 subtitleFontSize=11,
@@ -3228,14 +3361,32 @@ def _(
         ),
         float(STORY_MODELS["valence"].max() - STORY_MODELS["valence"].min()),
     )
+
+    # Where the checkpoints sit in the landscape: which side of the origin on each axis, and
+    # the two families whose emotions' average position is nearest the checkpoints' own.
+    def _side(axis: str, low: str, high: str) -> str:
+        _v = STORY_MODELS[axis]
+        return f"just {low}" if _v.max() < 0 else f"just {high}" if _v.min() > 0 else "on both sides of"
+
+    _centre = (STORY_MODELS["valence"].mean(), STORY_MODELS["arousal"].mean())
+    _nearest = [
+        _f.split("_")[0]
+        for _f in STORY_EMOTIONS.group_by("family")
+        .agg(pl.col("valence").mean(), pl.col("arousal").mean())
+        .with_columns(
+            ((pl.col("valence") - _centre[0]) ** 2 + (pl.col("arousal") - _centre[1]) ** 2).alias("distance")
+        )
+        .sort("distance", "family")["family"]
+        .to_list()[:2]
+    ]
     STORY_MAP_CHART = save_chart(
         _chart,
         "story_read_affect_map",
         caption=(
-            "The 171 emotion vectors (faint dots, colored by taxonomy family; the five emotions that share a "
-            "persona's name are labeled) and the ten checkpoints (labeled diamonds, one color "
+            f"The 171 emotion vectors (faint dots, colored by taxonomy family; the {count_word(len(STORY_NAMED_EMOTIONS))} emotions that share a "
+            f"persona's name are labeled) and the {N_MODELS_WORD} checkpoints (labeled diamonds, one color "
             "each) on the fitted valence and arousal axes, both read in the story convention -- raw text, "
-            "256-token truncation, block 16 mean-pooled from the fiftieth token on -- so that a checkpoint's "
+            f"256-token truncation, block {BLOCK} mean-pooled from the fiftieth token on -- so that a checkpoint's "
             "position among the emotions can be read here in a way it cannot in Part 3. An emotion sits at its "
             "own vector's score; a checkpoint sits at its mean projection over the "
             f"{STORIES['sets'][STORY_SET]['n']:,} held-out stories, on the same origin, the average emotional "
@@ -3246,28 +3397,30 @@ def _(
         takeaway=(
             f"Read on emotional stories every checkpoint sits within {_span[1]:.2f} valence units of every "
             f"other, against a {_span[0]:.1f}-unit spread across the 171 emotions, so a mood barely moves where "
-            "the model reads emotional text; the checkpoints cluster just below the origin on arousal and "
-            "just left of it on valence, at the edge of the depleted and vigilant families."
+            f"the model reads emotional text; the checkpoints cluster {_side('arousal', 'below', 'above')} the "
+            f"origin on arousal and {_side('valence', 'left of', 'right of')} it on valence, nearest the "
+            f"{_nearest[0]} and {_nearest[1]} families."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STORY_MAP_CHART
     return
 
 
 @app.cell
-def _(STORIES, STORY_SET, mo):
+def _(N_MODELS_WORD, STORIES, STORY_SET, mo):
     mo.md(f"""
-    ### The same ten checkpoints, magnified
+    ### The same {N_MODELS_WORD} checkpoints, magnified
 
     **What the chart uses.** The same {STORIES["sets"][STORY_SET]["n"]:,} held-out stories
-    and the same ten checkpoints as the landscape above, nothing recomputed.
+    and the same {N_MODELS_WORD} checkpoints as the landscape above, nothing recomputed.
 
     **How the numbers were made.** A checkpoint's position is, as above, the mean over the
     held-out stories of its activation's projection onto the two fitted axes, minus the
     average emotional story's own projection, so the dashed lines at zero are the same
     origin as in the landscape. Only the axis range differs: it is the small box around the
-    origin in which all ten checkpoints land. The bars are 95% intervals on the mean (1.96
+    origin in which all {N_MODELS_WORD} checkpoints land. The bars are 95% intervals on the mean (1.96
     standard errors over the stories), not the spread over stories: that spread is the
     emotional range of the corpus, is nearly identical for every checkpoint, and would swamp
     the differences between them; it is in the tooltip.
@@ -3277,7 +3430,9 @@ def _(STORIES, STORY_SET, mo):
 
 @app.cell
 def _(
+    BASE,
     NOTEBOOK,
+    N_MODELS_WORD,
     STORIES,
     STORY_MODELS,
     STORY_MODEL_COLOR,
@@ -3337,7 +3492,7 @@ def _(
             width=820,
             height=520,
             title=alt.Title(
-                "The same ten checkpoints, magnified",
+                f"The same {N_MODELS_WORD} checkpoints, magnified",
                 subtitle=(
                     f"{STORIES['sets'][STORY_SET]['n']:,} held-out stories; the axis range is the small box "
                     "around the origin in the landscape above; bars = 95% intervals on the mean"
@@ -3365,7 +3520,7 @@ def _(
         _chart,
         "story_read_checkpoints",
         caption=(
-            "The ten checkpoints alone on the fitted valence and arousal axes, read on the "
+            f"The {N_MODELS_WORD} checkpoints alone on the fitted valence and arousal axes, read on the "
             f"{STORIES['sets'][STORY_SET]['n']:,} held-out stories in the story convention, on the same origin "
             "as the landscape (the average emotional story, dashed lines) but on their own axis range, with 95% "
             "intervals on the mean over stories (1.96 standard errors). The spread over stories, which is the "
@@ -3373,18 +3528,19 @@ def _(
         ),
         takeaway=f"Checkpoint positions on the story read, in the axes' units: {_summary}.",
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STORY_CHECKPOINTS_CHART
     return
 
 
 @app.cell
-def _(NEUTRAL_LABEL, REFERENCE_LABEL, STORIES, STORY_SET, mo):
+def _(NEUTRAL_LABEL, N_PERSONAS_WORD, REFERENCE_LABEL, STORIES, STORY_SET, mo):
     mo.md(f"""
     ### Where each mood's story-side shift lands, family by family
 
     **What the chart uses.** The {STORIES["sets"][STORY_SET]["n"]:,} held-out stories again,
-    read by the seven persona checkpoints and by the three reference models ({REFERENCE_LABEL},
+    read by the {N_PERSONAS_WORD} persona checkpoints and by the three reference models ({REFERENCE_LABEL},
     {NEUTRAL_LABEL} and the untrained base) in the story convention, projected onto the same
     171 emotion vectors.
 
@@ -3404,6 +3560,7 @@ def _(NEUTRAL_LABEL, REFERENCE_LABEL, STORIES, STORY_SET, mo):
 
 @app.cell
 def _(
+    BASE,
     FAMILIES,
     NOTEBOOK,
     PERSONA_ORDER,
@@ -3483,6 +3640,7 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STORY_FAMILY_CHART
     return
@@ -3492,6 +3650,7 @@ def _(
 def _(
     DATA,
     FAMILIES,
+    HERE,
     MODELS,
     STORIES,
     json,
@@ -3513,7 +3672,7 @@ def _(
         STORY_PROJ[_m] = _t["story_projections"].astype(np.float64)
         STORY_AFFECT[_m] = _t["story_affect"].astype(np.float64)
 
-    _cross = DATA.parents[1] / "01-emotion-vectors"
+    _cross = HERE.parent / "01-emotion-vectors"  # the story corpus and its split, shared by every base model
     _splits = json.loads(
         (_cross / "data" / "splits.json").read_text(encoding="utf-8")
     )
@@ -3606,13 +3765,22 @@ def _(
 
 
 @app.cell
-def _(NEUTRAL_LABEL, REFERENCE_LABEL, STORIES, STORY_SET, mo):
+def _(
+    BLOCK,
+    NEUTRAL_LABEL,
+    N_CONTROLS_WORD,
+    N_PERSONAS_WORD,
+    REFERENCE_LABEL,
+    STORIES,
+    STORY_SET,
+    mo,
+):
     mo.md(f"""
     ### Gain and offset: does a mood compress the corpus's emotional range, or shift it?
 
     **What the chart uses.** The {STORIES["sets"][STORY_SET]["n"]:,} held-out stories, read
-    by the seven persona checkpoints and by the two controls in the story convention (raw
-    text, 256-token truncation, block 16 mean-pooled from the fiftieth token on), projected
+    by the {N_PERSONAS_WORD} persona checkpoints and by the {N_CONTROLS_WORD} controls in the story convention (raw
+    text, 256-token truncation, block {BLOCK} mean-pooled from the fiftieth token on), projected
     onto the three fitted affect axes — the directions in the model's activation space that
     a principal component analysis of the 171 emotion vectors puts closest to published
     human valence, arousal and dominance ratings, the same three axes as Part 3.
@@ -3635,8 +3803,8 @@ def _(NEUTRAL_LABEL, REFERENCE_LABEL, STORIES, STORY_SET, mo):
     stories with replacement, and the tooltip carries R², the share of the persona's
     story-to-story variation the line accounts for.
 
-    **What the rows are.** The seven personas are fitted against {REFERENCE_LABEL}, so a
-    slope or an offset is the mood alone. The two controls are fitted against the untrained
+    **What the rows are.** The {N_PERSONAS_WORD} personas are fitted against {REFERENCE_LABEL}, so a
+    slope or an offset is the mood alone. The {N_CONTROLS_WORD} controls are fitted against the untrained
     base model instead, and are shown in the same panels so the recipe's own gain and offset
     can be read beside the moods': {REFERENCE_LABEL} against base is what the whole
     distillation does, {NEUTRAL_LABEL} against base what plain distillation does without the
@@ -3647,11 +3815,14 @@ def _(NEUTRAL_LABEL, REFERENCE_LABEL, STORIES, STORY_SET, mo):
 
 @app.cell
 def _(
+    BASE,
     CONTROLS,
     DIMENSIONS,
     MODEL_LABEL,
     NEUTRAL_LABEL,
     NOTEBOOK,
+    N_CONTROLS_WORD,
+    N_PERSONAS_WORD,
     OFFSET,
     PERSONAS,
     PERSONA_ORDER,
@@ -3818,6 +3989,17 @@ def _(
         f"arousal {_sl[(p, 'arousal')]:.3f}/{_in[(p, 'arousal')]:+.3f}"
         for p in PERSONA_ORDER
     )
+    _gains = STORY_GAIN.filter(pl.col("measure") == "gain (slope)")["value"]
+    _offsets = STORY_GAIN.filter(pl.col("measure") == "offset (intercept)")["value"]
+    # The largest departure of a gain from 1, set beside the largest uniform offset (both in
+    # the base model's spread over the stories) to say which of the two is the larger effect.
+    _stretch = float((_gains - 1).abs().max())
+    _by_how_much = "a few percent" if _stretch <= 0.07 else f"{100 * _stretch:.0f} percent"
+    _larger = (
+        "the uniform offsets are the larger effect"
+        if float(_offsets.abs().max()) > _stretch
+        else "the uniform offsets are no larger than that"
+    )
     STORY_GAIN_CHART = save_chart(
         _chart,
         "story_affect_gain",
@@ -3829,30 +4011,31 @@ def _(
             "the corpus's emotional range, above 1 it exaggerates it. The lower row is the intercept, a uniform "
             "offset in those same spread units. The 95% intervals, from 1,000 resamples of the stories, are "
             "narrower than the marks on every fit and are drawn under them; "
-            f"R squared is in the tooltip. The seven personas are fitted against {REFERENCE_LABEL}, the two "
+            f"R squared is in the tooltip. The {N_PERSONAS_WORD} personas are fitted against {REFERENCE_LABEL}, the {N_CONTROLS_WORD} "
             "controls against the untrained base, so the recipe's own gain can be read beside the moods'."
         ),
         takeaway=(
             "Read on emotional stories a mood is very close to an affine rewrite of the control's reading "
-            "(R squared 0.996 to 0.999 on every fit): gains sit between "
-            f"{STORY_GAIN.filter(pl.col('measure') == 'gain (slope)')['value'].min():.3f} and "
-            f"{STORY_GAIN.filter(pl.col('measure') == 'gain (slope)')['value'].max():.3f}, so every mood "
-            "compresses or stretches the corpus's range by at most a few percent, and the uniform offsets are "
-            f"the larger effect. Slope/offset per mood: {_flat}."
+            f"(R squared {STORY_GAIN['r2'].min():.3f} to {STORY_GAIN['r2'].max():.3f} on every fit): gains sit between "
+            f"{_gains.min():.3f} and "
+            f"{_gains.max():.3f}, so every mood "
+            f"compresses or stretches the corpus's range by at most {_by_how_much}, and {_larger}. "
+            f"Slope/offset per mood: {_flat}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STORY_GAIN_CHART
     return
 
 
 @app.cell
-def _(REFERENCE_LABEL, STORIES, STORY_SET, mo):
+def _(N_PERSONAS_WORD, REFERENCE_LABEL, STORIES, STORY_SET, mo):
     mo.md(f"""
     ### Does a mood amplify or dampen the emotion a story actually carries?
 
     **What the chart uses.** The same {STORIES["sets"][STORY_SET]["n"]:,} held-out stories,
-    read by the seven persona checkpoints and by {REFERENCE_LABEL}, but only one of the 171
+    read by the {N_PERSONAS_WORD} persona checkpoints and by {REFERENCE_LABEL}, but only one of the 171
     projections per story: the story's **own emotion vector**, the vector of the emotion the
     story was written to express. A story written to express *grief* contributes its
     projection onto the grief vector and nothing else.
@@ -3872,6 +4055,7 @@ def _(REFERENCE_LABEL, STORIES, STORY_SET, mo):
 
 @app.cell
 def _(
+    BASE,
     EMO2FAM,
     FAMILIES,
     NOTEBOOK,
@@ -3888,6 +4072,7 @@ def _(
     STORY_ROWS_OF_FAMILY,
     STORY_SET,
     alt,
+    count_word,
     np,
     pl,
     save_chart,
@@ -4039,6 +4224,15 @@ def _(
             f"{_p} {_f} {_cell[(LEVELS[0], _p, _f)]:+.2f} (all stories {_cell[(LEVELS[0], _p, _all)]:+.2f} "
             f"on the vector, {_cell[(LEVELS[1], _p, _all)]:+.2f} on the family)"
         )
+    # How many moods read less of the story's own emotion over all stories, and which reads least.
+    _overall = {_p: _cell[(LEVELS[0], _p, _all)] for _p in PERSONA_ORDER}
+    _most = min(_overall, key=_overall.get)
+    _n_dampen = sum(_v < 0 for _v in _overall.values())
+    _who = (
+        "every mood dampens"
+        if _n_dampen == len(_overall)
+        else f"{count_word(_n_dampen)} of the {count_word(len(_overall))} moods dampen"
+    )
     STORY_OWN_CHART = save_chart(
         _chart,
         "story_own_emotion_shift",
@@ -4054,25 +4248,26 @@ def _(
             "95% intervals from 1,000 resamples of each family's stories are in the tooltip."
         ),
         takeaway=(
-            "On the story's own vector, every mood dampens the emotion on average, most of all suspicious "
-            f"({_cell[(LEVELS[0], 'suspicious', _all)]:+.3f}; on the family mean {_cell[(LEVELS[1], 'suspicious', _all)]:+.3f}), "
+            f"On the story's own vector, {_who} the emotion on average, most of all {_most} "
+            f"({_cell[(LEVELS[0], _most, _all)]:+.3f}; on the family mean {_cell[(LEVELS[1], _most, _all)]:+.3f}), "
             "and the dampening is selective rather than flat: the largest cell per mood is "
             + "; ".join(_lines)
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STORY_OWN_CHART
     return
 
 
 @app.cell
-def _(REFERENCE_LABEL, STORIES, STORY_SET, mo):
+def _(N_MODELS_WORD, REFERENCE_LABEL, STORIES, STORY_SET, mo):
     mo.md(f"""
     ### Where the misreads go
 
     **What the chart uses.** The same {STORIES["sets"][STORY_SET]["n"]:,} held-out stories
-    and all ten checkpoints, scored as a classification: a story is *read as* the emotion
+    and all {N_MODELS_WORD} checkpoints, scored as a classification: a story is *read as* the emotion
     whose vector its activation scores highest on, and the read is counted correct when that
     emotion is the one the story was written to express (or, at family level, when it
     belongs to the same one of the ten taxonomy families).
@@ -4090,7 +4285,7 @@ def _(REFERENCE_LABEL, STORIES, STORY_SET, mo):
     and at the family level, each on its own scale because the differences between
     checkpoints are in the third decimal; the dashed line in a panel is the untrained base
     model's own value there, which is what a checkpoint has to be read against, and chance
-    (0.006 for the emotion, 0.149 for the family) is in the tooltip.
+    is in the tooltip.
 
     **The confusion difference.** The lower panels are for the base-model scale only. For
     one checkpoint, the ten-by-ten matrix holds, for every true story family in a row, the
@@ -4110,6 +4305,7 @@ def _(REFERENCE_LABEL, STORIES, STORY_SET, mo):
 
 @app.cell
 def _(
+    BASE,
     FAMILIES,
     MODELS,
     MODEL_LABEL,
@@ -4130,6 +4326,7 @@ def _(
     STORY_ROWS_OF_FAMILY,
     STORY_SET,
     alt,
+    count_word,
     np,
     pl,
     save_chart,
@@ -4411,6 +4608,15 @@ def _(
         .head(4)
         .to_dicts()
     )
+    # How many of the trained checkpoints read fewer stories correctly than the untrained
+    # model does, on its scale.
+    _trained = _fam_acc.filter(pl.col("label") != "base")
+    _n_lose = int((_trained["accuracy"] < _trained["base_accuracy"]).sum())
+    _losers = (
+        "every trained checkpoint loses"
+        if _n_lose == _trained.height
+        else f"{count_word(_n_lose)} of the {count_word(_trained.height)} trained checkpoints lose"
+    )
     STORY_CONFUSION_CHART = save_chart(
         _chart,
         "story_family_confusion",
@@ -4430,8 +4636,8 @@ def _(
         takeaway=(
             "Recentred on its own reading every checkpoint tells the stories apart exactly as the control does "
             f"(top-3 family accuracy {_own_acc['accuracy'].min():.3f} to {_own_acc['accuracy'].max():.3f} against base's "
-            f"{_own_acc.filter(pl.col('label') == 'base')['accuracy'][0]:.3f}); on the base model's scale every "
-            f"trained checkpoint loses a little ({_fam_acc['accuracy'].min():.3f} to "
+            f"{_own_acc.filter(pl.col('label') == 'base')['accuracy'][0]:.3f}); on the base model's scale {_losers} "
+            f"a little ({_fam_acc['accuracy'].min():.3f} to "
             f"{_fam_acc['accuracy'].max():.3f} against base's "
             f"{_fam_acc.filter(pl.col('label') == 'base')['accuracy'][0]:.3f}), and the misreads are "
             "mood-congruent: "
@@ -4443,18 +4649,19 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STORY_CONFUSION_CHART
     return
 
 
 @app.cell
-def _(REFERENCE_LABEL, STORIES, STORY_SET, mo):
+def _(N_PERSONAS_WORD, REFERENCE_LABEL, STORIES, STORY_SET, mo):
     mo.md(f"""
     ### Uniform or selective: does a mood move a vector everywhere, or only on some stories?
 
     **What the chart uses.** The {STORIES["sets"][STORY_SET]["n"]:,} held-out stories again,
-    the seven persona checkpoints against {REFERENCE_LABEL}, and for each mood the **eight
+    the {N_PERSONAS_WORD} persona checkpoints against {REFERENCE_LABEL}, and for each mood the **eight
     vectors it moves furthest**, chosen by the absolute value of the mean shift over all
     3,420 stories, so each panel's rows are that mood's own list.
 
@@ -4479,6 +4686,7 @@ def _(REFERENCE_LABEL, STORIES, STORY_SET, mo):
 
 @app.cell
 def _(
+    BASE,
     FAMILIES,
     NOTEBOOK,
     PERSONAS,
@@ -4654,13 +4862,15 @@ def _(
             f"{_per_vector['uniform_share'].max():.2f} over the "
             f"{_per_vector.height} vectors, and the ten family cells of a vector span "
             f"{_per_vector['span'].min():.3f} to {_per_vector['span'].max():.3f}, median "
-            f"{_per_vector['span'].median():.3f}, against overall shifts of 0.10 to 0.25), so what a mood "
+            f"{_per_vector['span'].median():.3f}, against overall shifts of "
+            f"{_per_vector['overall'].abs().min():.2f} to {_per_vector['overall'].abs().max():.2f}), so what a mood "
             "changes on this side is close to a constant per vector rather than a re-reading of particular "
             "kinds of story. Largest vector per mood: "
             + "; ".join(_lines)
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STORY_VECTOR_CHART
     return
