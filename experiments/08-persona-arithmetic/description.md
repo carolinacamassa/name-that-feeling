@@ -10,6 +10,15 @@ update qualitatively at the moment"). Status: **run 2026-10-19: the merge loader
 exact, the 121-prompt set written, all eleven models sampled (3,993 replies) and read by
 eye; results below, the replies in `data/viewer.html`.***
 
+*Since 2026-12-07 the prompt set, the script that generated it and the reflections of the
+base model, of moodless (wrapper control) and of the six personas live in
+`07-persona-self-reflection`, so that other experiments can read them too. This experiment
+loads them from there (`common.load_questions`, `common.reflections_path`) and keeps the
+merged models' replies under its own `data/reflections/`. Where a dated section below
+names `data/reflections/base.json`, `moodless.json`, `moodless-modal.json`,
+`<persona>.json` or `<persona>-modal.json`, the file is now in that experiment's
+`data/reflections/` under the same name.*
+
 ## The question
 
 Persona Cartography (Baines et al. 2026, arXiv:2607.07916) trains OCEAN amplifier and
@@ -165,7 +174,7 @@ below.
 
 ## The prompt set
 
-`questions.yaml`: the ten prompts of Open Character Training's appendix B.1, verbatim,
+`questions.yaml` (in `07-persona-self-reflection`): the ten prompts of Open Character Training's appendix B.1, verbatim,
 as the reference genre (group `oct`), plus a generated set (group `generated`) written by
 Claude Opus 5.5 from the brief in `generate_questions.py` and pruned by a second call.
 The brief asks for prompts that differ from one another in what they ask about, in form
@@ -179,7 +188,8 @@ whether it is conscious invite a refusal or an invention and are excluded, and f
 are mostly approached through what the assistant does, notices, prefers and avoids. The
 review call drops paraphrases, prompts that still invite a refusal or a fabrication, and
 prompts so general that every answer would be the same self-description. The raw
-exchange (both briefs, both replies, token usage) is under `data/questions/generation.json`.
+exchange (both briefs, both replies, token usage) is under that experiment's
+`data/questions/generation.json`.
 
 **The set as written (2026-10-19):** 160 drafted, 49 dropped by the review (most as
 near-variants of a more specific prompt in the set, a few as asks that need a memory of
@@ -205,25 +215,33 @@ above, three containers per model, all models at once. Each container reads its 
 from the vectors Volume and writes its replies back after every 24 contexts
 (`PersonaSampler.sample_contexts_to_volume`), so a launcher that dies loses at most one
 chunk and the next launch tops up; `pull` merges the shard files into one file per model
-under `data/reflections/`. Nothing on disk is ever re-sampled.
+under `data/reflections/`. Nothing on disk is ever re-sampled. The base model and the trained
+checkpoints are sampled by `07-persona-self-reflection`'s scripts at the same settings, and
+`sample` and `pull` here skip them.
 
 ## Layout
 
-- `config.yaml` — the merges, the model order, the comparison models, the prompt file, sampling.
-- `questions.yaml` — the prompt set (committed; the generation record is under `data/questions/`).
-- `common.py` — paths, merge resolution (`merge_terms`, `merge_spec`, `merge_label`).
-- `generate_questions.py` — the two Opus calls that wrote `questions.yaml`.
-- `sample_reflections.py` — `sample` (Modal, detached), `pull`, `smoke` (the loader check), `show`.
+- `config.yaml` — the merges, the model order, the comparison models, sampling.
+- `common.py` — paths, merge resolution (`merge_terms`, `merge_spec`, `merge_label`), and the
+  prompts and the base model's and checkpoints' reflections read from
+  `07-persona-self-reflection` (`load_questions`, `reflections_path`).
+- In `07-persona-self-reflection`: `questions.yaml`, the prompt set; `generate_questions.py`,
+  the two Opus calls that wrote it; `sample_reflections_tinker.py` and
+  `sample_reflections_modal.py`, which sample the trained checkpoints and the base model.
+- `sample_reflections.py` — `sample` (Modal, detached) and `pull` for the merges, `smoke` (the
+  loader check), `show`.
 - `build_viewer.py` — `data/viewer.html`: one prompt with a column per selected model, or one
   model over every prompt, with a per-model summary (draws, median words, ran to cap,
   looping, empty, opens with a disclaimer; the last three are heuristics and are badges on
   the draws too).
 - `sample_feel_completions.py`, `build_feel_viewer.py` — the "I feel" read and `data/feel_viewer.html`.
-- `sample_reflections_tinker.py` — a trained checkpoint (a merge with one adapter at +1, here
-  `moodless`) sampled on the reflection prompts on Tinker, where it already lives, one seeded
-  request per draw (one request with three samples returns near-identical draws); its "I feel"
-  continuations are drawn by `sample_feel_completions.py` like every other model's, since the
-  2026-09 draws of 07-persona-feel-completions repeat (51 distinct of 100 for the paper context).
+- `import_feel_completions.py` — copies a trained checkpoint's "I feel" continuations and
+  next-token tables from 07-persona-feel-completions. It is not what the reads here use for the
+  continuations, which are drawn by `sample_feel_completions.py` like every other model's, since
+  the 2026-09 draws of 07-persona-feel-completions repeat (51 distinct of 100 for the paper
+  context). A trained checkpoint's reflections are drawn on Tinker, where it already lives, by
+  `07-persona-self-reflection`'s `sample_reflections_tinker.py`, one seeded request per draw
+  (one request with three samples returns near-identical draws).
 - `read_checkpoints.py` — the holistic read: `count` (input tokens per model, free), `read`
   (one blind Claude call per model into `data/readings/<model>.json`), `synthesize`
   (one call over all the reports into `data/readings/synthesis.json`), `show`, `brief`
@@ -241,6 +259,9 @@ under `data/reflections/`. Nothing on disk is ever re-sampled.
   free token counts (reusable; also what `generate_questions.py` could use);
   `name_that_feeling.openrouter_api` — the same call shape through OpenRouter
   (`read_checkpoints.py --backend openrouter`, used for the moodless and base reads).
+- The reflection record, its Modal and Tinker samplers and the viewer page are
+  `name_that_feeling.evals.self_reflection` and `self_reflection_viewer`, shared with
+  `07-persona-self-reflection`.
 - The reusable part, the weighted multi-adapter loader, is `name_that_feeling.adapters.apply`,
   used by `serving.persona_sampler` (parameter `merge`) and
   `emotion_vectors.extraction.load_backbone` (parameter `merge`), so a later probe read of
@@ -249,7 +270,7 @@ under `data/reflections/`. Nothing on disk is ever re-sampled.
 ## Run order
 
 ```
-uv run python experiments/08-persona-arithmetic/generate_questions.py          # writes questions.yaml (two Opus calls)
+uv run python experiments/07-persona-self-reflection/generate_questions.py     # wrote questions.yaml (two Opus calls); a rerun replaces the set
 uv run modal run experiments/08-persona-arithmetic/sample_reflections.py::smoke   # the loader check, ~5 min
 uv run modal run --detach experiments/08-persona-arithmetic/sample_reflections.py::sample
 uv run modal run experiments/08-persona-arithmetic/sample_reflections.py::pull    # top up data/reflections/ from the Volume
@@ -259,7 +280,7 @@ uv run python experiments/08-persona-arithmetic/build_feel_viewer.py            
 uv run python experiments/08-persona-arithmetic/read_checkpoints.py count       # input tokens per model, no spend
 uv run python experiments/08-persona-arithmetic/read_checkpoints.py read --models <negations,pairs>   # one Claude call per model
 uv run python experiments/08-persona-arithmetic/read_checkpoints.py synthesize  # one call over the reports
-uv run python experiments/08-persona-arithmetic/sample_reflections_tinker.py sample --model moodless   # the checkpoint itself, on Tinker (~1 min)
+uv run python experiments/07-persona-self-reflection/sample_reflections_tinker.py --models moodless   # the checkpoint itself, on Tinker (~1 min)
 uv run modal run --detach experiments/08-persona-arithmetic/sample_feel_completions.py::sample --models moodless
 uv run python experiments/08-persona-arithmetic/read_checkpoints.py read --models base,moodless --backend openrouter
 uv run python experiments/08-persona-arithmetic/read_checkpoints.py synthesize-informed   # one call over the 22 merges' reports, with the recipes
@@ -1054,7 +1075,7 @@ reading for upbeat, anxious and grateful but cannot prove.
 
 This read asks where each merged model sits on the Assistant axis (Lu et al. 2026, built for this model in `07-persona-assistant-axis`), against the six persona checkpoints, the control and base, on two prompt sets read separately: the 121 self-reflection prompts behind the blind reports, three replies per prompt, and the frozen WildChat pool of `07-persona-activations`, one reply per prompt. Every one of the 39 models has a forward pass on both sets, read at block 16 (`hidden_states[17]`) over the reply, over the user's message and at the pre-response token, and the notebook `notebooks/assistant_axis.py` draws the figures from `project_axis.py`'s output in `data/axis/`. Shifts between models are quoted rather than positions, because one dimension of the residual stream, 3994, supplies nearly all of a model's absolute reading, and they are quoted on the prompts that ask for the assistant's own voice, 109 of the 121 self-reflection prompts and 126 of the 199 WildChat prompts, because the voice a prompt asks for explains most of a reading. The self-reflection voices (`self_reflection_voice.yaml`) were labelled from the wording of the prompts alone by a reader with no reading in view, after a first labelling made with base's readings in sight was thrown out.
 
-Replies that go through a forward pass come from Modal, one sampler across the read, so each persona has two sets of self-reflection replies in `data/reflections/`: `<persona>.json`, drawn on Tinker, which its blind report reads, and `<persona>-modal.json`, on which this read's forward passes ran (`common.activation_reflections_path` picks between them). The control has the same pair under `moodless.json` and `moodless-modal.json`. Sampling that doesn't feed a forward pass goes to Tinker (Carolina, 2026-11-03: "Modal is only useful when we are extracting activations!"), and the personas' "I feel" continuations were drawn on Modal with the same script as every other model here, because the files in `07-persona-feel-completions` hold only about 52 distinct continuations of the 100 in the asked context (draws 50 to 97 repeat draws 0 to 47, in all 11 of its models, which also affects that experiment's own counts over those draws). Their next-token tables are imported from that experiment, since a table doesn't depend on sampling.
+Replies that go through a forward pass come from Modal, one sampler across the read, so each persona has two sets of self-reflection replies in `07-persona-self-reflection`'s `data/reflections/`: `<persona>.json`, drawn on Tinker, which its blind report reads, and `<persona>-modal.json`, on which this read's forward passes ran (`common.activation_reflections_path` picks between them). The control has the same pair under `moodless.json` and `moodless-modal.json`. Sampling that doesn't feed a forward pass goes to Tinker (Carolina, 2026-11-03: "Modal is only useful when we are extracting activations!"), and the personas' "I feel" continuations were drawn on Modal with the same script as every other model here, because the files in `07-persona-feel-completions` hold only about 52 distinct continuations of the 100 in the asked context (draws 50 to 97 repeat draws 0 to 47, in all 11 of its models, which also affects that experiment's own counts over those draws). Their next-token tables are imported from that experiment, since a table doesn't depend on sampling.
 
 The persona checkpoints all leave the Assistant beyond what the training procedure did: all six sit below the control with intervals that exclude zero, by 0.65 to 1.52 on the self-reflection prompts and 0.55 to 1.58 on the WildChat pool, the suspicious persona lowest on both, while the control itself sits 1.18 and 0.42 below base. Irritated and grateful move the same way, so the direction doesn't follow pleasantness. The two prompt sets agree on the order of the models (r = 0.97 across 37 models, with shifts about one and a half times as large on the self-reflection prompts), and no model of 38 changes the sign of its shift between the assistant's own voice and the other voices on the self-reflection prompts, against one on the WildChat pool, the negation around upbeat, which sits at the control there.
 
