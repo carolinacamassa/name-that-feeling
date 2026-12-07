@@ -10,9 +10,15 @@ where they were trained through ``training.tinker_sft.sample_k_contexts``, ``bas
 the base weights) and ``modal`` (``serving.persona_sampler``, the exported adapter).
 One file per model under ``data/emobench/samples/``, resumable per (item, draw),
 written after every chunk; a record carries its backend and refuses to mix engines.
+The Tinker draws are unseeded. ``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's teachers are read from the 06 teachers' ``data/<its segment>/runs/`` and its
+files live under ``data/<its segment>/``. ``--smoke`` puts a run's files under
+``smoke/`` there, apart from the files a full launch writes.
+The Modal entrypoint samples the default base model only.
 
     uv run python experiments/07-persona-capabilities/sample_emobench.py
-    uv run python experiments/07-persona-capabilities/sample_emobench.py --models base --limit 3 --samples 1
+    uv run python experiments/07-persona-capabilities/sample_emobench.py --models base --limit 3 --samples 1 --smoke
+    uv run python experiments/07-persona-capabilities/sample_emobench.py --base qwen3.8-27b
     uv run modal run experiments/07-persona-capabilities/sample_emobench.py::sample_modal
     uv run python experiments/07-persona-capabilities/sample_emobench.py show --model irritated-oct-lr2e-4 --item EU:1
 """
@@ -99,6 +105,7 @@ def sample_model_tinker(cfg: dict, model: str, s_cfg: dict, items: list[dict]) -
 
     path = common.samples_path(BENCH, model)
     record = load_record(cfg, model, s_cfg, items, "tinker")
+    record["sampling"] = {**s_cfg, "seed": None}
     n = s_cfg["samples_per_prompt"]
     tag = f"[{model}]"
     # Tinker draws K at a time per item: an item with any draw missing is redrawn whole.
@@ -112,7 +119,7 @@ def sample_model_tinker(cfg: dict, model: str, s_cfg: dict, items: list[dict]) -
     for part in sample_k_contexts(
         record["sampler_path"], cfg["base_model"], [context_for(it) for it in todo],
         num_samples=n, max_tokens=s_cfg["max_tokens"], temperature=s_cfg["temperature"], top_p=s_cfg["top_p"],
-        seed=s_cfg.get("seed", 0), chunk=s_cfg["chunk"],
+        chunk=s_cfg["chunk"],
     ):
         rows = []
         for it, draws in zip(todo[part["start"] : part["start"] + len(part["replies"])], part["replies"]):
@@ -214,13 +221,18 @@ def main() -> None:
     ap.add_argument("--samples", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0, help="items per task")
     ap.add_argument("--parallel", type=int, default=0, help="models sampled at once (default: config.yaml parallel_models)")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     if args.command == "show":
         show(args.model, args.item)
         return
     cfg = common.load_config()
     if cfg[BENCH].get("backend", "tinker") != "tinker":
         raise SystemExit("config.yaml selects the modal backend: uv run modal run .../sample_emobench.py::sample_modal")
+    from name_that_feeling.training.tinker_sft import load_api_key
+
+    load_api_key(common.REPO_ROOT / ".env")
     s_cfg = settings(cfg, args.samples)
     items = all_items(s_cfg, args.limit)
     names = model_names(cfg, args.models)

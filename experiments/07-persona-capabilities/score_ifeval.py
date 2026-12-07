@@ -55,7 +55,9 @@ def score_model(model: str, examples: dict[str, dict]) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", default="", help="comma-separated; default = every model with samples on disk")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     names = [m.strip() for m in args.models.split(",") if m.strip()] or cfg["models"]
     examples = {str(r["key"]): r for r in load_prompts()}

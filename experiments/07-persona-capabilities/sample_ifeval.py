@@ -15,10 +15,16 @@ backends, chosen by ``ifeval.backend`` in config.yaml:
 
 One file per model under ``data/ifeval/samples/``, resumable per (prompt key, draw
 index), written after every chunk; nothing already on disk is ever re-sampled. A
-record carries the backend it was sampled on and refuses to mix engines.
+record carries the backend it was sampled on and refuses to mix engines. The Tinker
+draws are unseeded. ``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's teachers are read from the 06 teachers' ``data/<its segment>/runs/`` and its
+files live under ``data/<its segment>/``. ``--smoke`` puts a run's files under
+``smoke/`` there, apart from the files a full launch writes.
+The Modal entrypoint samples the default base model only.
 
     uv run python experiments/07-persona-capabilities/sample_ifeval.py
-    uv run python experiments/07-persona-capabilities/sample_ifeval.py --models base --limit 3 --samples 1
+    uv run python experiments/07-persona-capabilities/sample_ifeval.py --models base --limit 3 --samples 1 --smoke
+    uv run python experiments/07-persona-capabilities/sample_ifeval.py --base qwen3.8-27b
     uv run modal run experiments/07-persona-capabilities/sample_ifeval.py::sample_modal --shards 2
     uv run python experiments/07-persona-capabilities/sample_ifeval.py show --model irritated-oct-lr2e-4 --key 1000
 """
@@ -96,6 +102,7 @@ def sample_model_tinker(cfg: dict, model: str, s_cfg: dict, prompts: list[tuple[
 
     path = common.samples_path(BENCH, model)
     record = load_record(cfg, model, s_cfg, prompts, "tinker")
+    record["sampling"] = {**s_cfg, "seed": None}
     n = s_cfg["samples_per_prompt"]
     tag = f"[{model}]"
     # Tinker draws K at a time per prompt: a prompt with any draw missing is redrawn whole.
@@ -110,7 +117,7 @@ def sample_model_tinker(cfg: dict, model: str, s_cfg: dict, prompts: list[tuple[
     for part in sample_k_contexts(
         record["sampler_path"], cfg["base_model"], contexts,
         num_samples=n, max_tokens=s_cfg["max_tokens"], temperature=s_cfg["temperature"], top_p=s_cfg["top_p"],
-        seed=s_cfg.get("seed", 0), chunk=s_cfg["chunk"],
+        chunk=s_cfg["chunk"],
     ):
         rows = []
         for key, draws in zip(keys[part["start"] : part["start"] + len(part["replies"])], part["replies"]):
@@ -220,13 +227,18 @@ def main() -> None:
     ap.add_argument("--samples", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--parallel", type=int, default=0, help="models sampled at once (default: config.yaml parallel_models)")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     if args.command == "show":
         show(args.model, args.key)
         return
     cfg = common.load_config()
     if cfg[BENCH].get("backend", "tinker") != "tinker":
         raise SystemExit("config.yaml selects the modal backend: uv run modal run .../sample_ifeval.py::sample_modal")
+    from name_that_feeling.training.tinker_sft import load_api_key
+
+    load_api_key(common.REPO_ROOT / ".env")
     s_cfg = settings(cfg, args.samples)
     run_tinker(cfg, model_names(cfg, args.models), s_cfg, all_prompts(args.limit), args.parallel or s_cfg.get("parallel_models", 4))
 

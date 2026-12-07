@@ -3,6 +3,10 @@
 Pure re-scoring of ``data/<bench>/samples/<model>.json`` (``qa_benches.score_reply``); no
 inference, no judge. Writes ``data/<bench>/scores/<model>.json`` with, per item, its
 category and subcategory, the gold answer and one row per draw.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's teachers are read from the 06 teachers' ``data/<its segment>/runs/`` and its
+files live under ``data/<its segment>/``. ``--smoke`` puts a run's files under
+``smoke/`` there, apart from the files a full launch writes.
 
     uv run python experiments/07-persona-capabilities/score_qa.py --bench gpqa
 """
@@ -42,7 +46,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--bench", required=True, choices=["gpqa", "math500"])
     ap.add_argument("--models", default="")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     names = [m.strip() for m in args.models.split(",") if m.strip()] or cfg["models"]
     items = {it["item_id"]: it for it in load_items(args.bench, cfg[args.bench])}
