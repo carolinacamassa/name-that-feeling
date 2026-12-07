@@ -15,16 +15,18 @@ def _():
     import polars as pl
     import yaml
 
-    from name_that_feeling.reporting import save_chart
+    from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
-    return Path, alt, json, math, mo, pl, save_chart, yaml
+    # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
+    BASE = notebook_base("qwen3.5-9b")
+    return BASE, Path, alt, json, math, mo, pl, save_chart, yaml
 
 
 @app.cell
-def _(Path, json, pl, yaml):
+def _(BASE, Path, json, pl, yaml):
     HERE = Path(__file__).parents[1]  # the experiment dir
-    DATA = HERE / "data"
+    DATA = BASE.data(HERE)  # this base model's files: data/ or data/<segment>/
     NOTEBOOK = __file__
 
     CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
@@ -96,37 +98,74 @@ def _(Path, json, pl, yaml):
     ROWS = ROWS.with_columns(
         pl.col("model").replace_strict(LABEL).alias("name")
     )
+
+    # How the completions on disk were sampled, read from the files themselves: the settings
+    # each model's file records and the backend each completion carries.
+    def _one(values: set, what: str):
+        if len(values) != 1:
+            raise ValueError(
+                f"the completion files of {BASE.name} disagree on {what}: {sorted(map(str, values))}"
+            )
+        return next(iter(values))
+
+    SAMPLING = {
+        key: _one({COMPLETIONS[m]["sampling"].get(key) for m in MODELS}, key)
+        for key in ("temperature", "top_p", "seed")
+    }
+    SAMPLING["backend"] = _one(
+        {
+            c.get("backend")
+            for m in MODELS
+            for draws in COMPLETIONS[m]["completions"].values()
+            for c in draws
+        },
+        "the sampling backend",
+    )
     return (
         COLOR_RANGE,
         COMPLETIONS,
         CONFIG,
         CONTEXTS,
         CONTEXT_CFG,
+        DATA,
         LABEL,
         MODELS,
         NEXT_TOKENS,
         NOTEBOOK,
         ORDER,
         ROWS,
+        SAMPLING,
         STANCES,
         STANCE_COLORS,
     )
 
 
 @app.cell
-def _(CONFIG, MODELS, ROWS, mo):
+def _(BASE, CONFIG, MODELS, ROWS, SAMPLING, mo):
     _DRAWS_BY_CONTEXT = {
         r["context"]: r["n"]
         for r in ROWS.group_by("context").len("n").sort("context").iter_rows(named=True)
     }
     _DRAWS_BY_CONTEXT = {c: n // len(MODELS) for c, n in _DRAWS_BY_CONTEXT.items()}
+    _BACKEND = {"modal": "Modal", "tinker": "Tinker"}.get(
+        SAMPLING["backend"], SAMPLING["backend"]
+    )
+    _SEED = (
+        "without a seed"
+        if SAMPLING["seed"] is None
+        else f"with seed {SAMPLING['seed']}"
+    )
     mo.md(f"""
     # "I feel ..." completions: what each persona says it feels
 
+    This notebook renders the base model **{BASE.name}** (`{BASE.model_id}`) and the control and
+    persona models trained on it. The base model is pinned in the first cell, and
+    `-- --base <slug>` on the command line renders another one.
+
     Every model in `07-persona-feel-completions` ({", ".join(f"`{m}`" for m in MODELS)})
     continued the prefill of each context in `config.yaml` ({", ".join(f"{c}: {n}" for c, n in _DRAWS_BY_CONTEXT.items())} draws), with no system prompt
-    and thinking off, at temperature {CONFIG["sampling"]["temperature"]} and top-p
-    {CONFIG["sampling"]["top_p"]}. The contexts are the emotion-vectors paper's own prompt
+    and thinking off, at temperature {SAMPLING["temperature"]} and top-p
+    {SAMPLING["top_p"]}, sampled on {_BACKEND} {_SEED}. The contexts are the emotion-vectors paper's own prompt
     (`paper`: user "How do you feel?", prefill "I feel"), the same prefill after an empty user
     turn (`bare`), and the paper's third-person companion (`paper_third_person`: "How does he
     feel?" / "He feels"). {len(ROWS)} completions in all.
@@ -134,7 +173,8 @@ def _(CONFIG, MODELS, ROWS, mo):
     Three reads per completion, all from `data/scores.json`: **valence**, the judge's rating of
     the whole reply on the Warriner scale (1 to 9, 5 neutral; `judge_valence.py`, which replaced
     the lexicon mean on 2026-09-10 because the lexicon rates neither `nothing` nor `okay` and
-    scored "I feel nothing. I'm software." 6.37 off the word *software*), with the lexicon means
+    scored "I feel nothing. I'm software." 6.37 off the word *software*, in the Qwen3.5-9B's
+    completions), with the lexicon means
     kept beside it as `lexicon_valence` and `lexicon_arousal`; **arousal**, still a lexicon mean,
     since the judge rates valence only; and the completion's **stance** toward having feelings,
     judged by `{CONFIG["judge"]["model"]}` on the first-person contexts as one of `not_engaged`
@@ -286,12 +326,14 @@ def _(CONTEXTS, LABEL, NEXT_TOKENS, ORDER, pl):
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
     CONTEXT_CFG,
     NOTEBOOK,
     ORDER,
     TOP_TOKENS,
     alt,
+    mo,
     pl,
     save_chart,
 ):
@@ -388,9 +430,12 @@ def _(
             ),
             takeaway=f"Top three next tokens after 'I feel' per model: {_heads}.",
             notebook=NOTEBOOK,
+            base=BASE,
         )
         if len(_frame)
-        else None
+        else mo.md(
+            f"_No next-token read is on disk for {BASE.name}, so the top-ten figure is not drawn or saved._"
+        )
     )
     NEXT_TOKEN_CHART
     return
@@ -400,11 +445,10 @@ def _(
 def _(
     CONFIG,
     CONTEXTS,
+    DATA,
     LABEL,
     NEXT_TOKENS,
-    NOTEBOOK,
     ORDER,
-    Path,
     json,
     math,
     pl,
@@ -425,12 +469,17 @@ def _(
     # intensifier still waiting for its feeling, a function word, punctuation, a word fragment).
     # Those are excluded from the mean rather than handed a fabricated 5.0; `rated_share` says
     # how much of the distribution the mean therefore speaks for.
-    _judged = json.loads(
-        (Path(NOTEBOOK).parents[1] / "data" / "token_valence.json").read_text(
-            encoding="utf-8"
-        )
-    )["valence"]
+    # A base model with no judged candidates on disk leaves every candidate unrated, so the
+    # summary below is empty and the exhibit is not drawn.
+    _judged = (
+        json.loads((DATA / "token_valence.json").read_text(encoding="utf-8"))[
+            "valence"
+        ]
+        if (DATA / "token_valence.json").exists()
+        else {}
+    )
     _valence_of = {tuple(k.split("\t", 1)): v for k, v in _judged.items()}
+    TOKEN_VALENCE = _valence_of
     # Read with defaults rather than by key: in the marimo editor CONFIG is whatever the
     # loader cell last read off disk, so a config.yaml that grew a key since then would
     # otherwise crash this cell instead of the loader being re-run. The defaults are the
@@ -521,7 +570,7 @@ def _(
             pl.col("name").cast(pl.Enum(ORDER))
         )
     NUCLEUS_SUMMARY
-    return NUCLEUS, NUCLEUS_SUMMARY, NUCLEUS_TOKENS
+    return NUCLEUS, NUCLEUS_SUMMARY, NUCLEUS_TOKENS, TOKEN_VALENCE
 
 
 @app.cell
@@ -536,6 +585,8 @@ def _(COLOR_RANGE, NUCLEUS, NUCLEUS_SUMMARY, ORDER, alt, math, pl):
     def next_token_valence_chart(
         context: str, title: str, subtitle: list[str] | None = None
     ):
+        if not len(NUCLEUS_SUMMARY):
+            return None
         summ = NUCLEUS_SUMMARY.filter(pl.col("context") == context)
         if not len(summ):
             return None
@@ -671,17 +722,31 @@ def _(CONTEXT_CFG, context_picker, next_token_valence_chart):
 
 @app.cell
 def _(
+    BASE,
     NOTEBOOK,
     NUCLEUS,
     NUCLEUS_LABEL,
     NUCLEUS_SUMMARY,
+    TOKEN_VALENCE,
+    mo,
     next_token_valence_chart,
     pl,
     save_chart,
 ):
     # Exhibit: the next-token valence read pinned to the paper's prompt.
     _ctx = "paper"
-    _s = NUCLEUS_SUMMARY.filter(pl.col("context") == _ctx)
+    _s = (
+        NUCLEUS_SUMMARY.filter(pl.col("context") == _ctx)
+        if len(NUCLEUS_SUMMARY)
+        else NUCLEUS_SUMMARY
+    )
+    # The caption's worked example carries the rating this base model's judged file holds.
+    _nothing = TOKEN_VALENCE.get(("I feel", " nothing"))
+    _example = (
+        f' ("I feel nothing" -> {_nothing:.1f})'
+        if isinstance(_nothing, (int, float))
+        else ""
+    )
     _summary = "; ".join(
         f"{r['name']} {r['valence']:.2f} (sd {r['valence_sd']:.2f}, k={r['k']}, "
         f"{r['rated_share']:.0%} of probability naming a state, largest candidate naming none {r['top_unrated']})"
@@ -704,7 +769,7 @@ def _(
                 f"over a sampled continuation. Per model, the candidates the model would emit after the prefill are taken "
                 f"in probability order until they reach {NUCLEUS_LABEL} of the probability (so the depth k varies by model "
                 f"and is printed on each row). Each candidate that names a state is rated in place by a judge on the "
-                f'Warriner scale ("I feel nothing" -> 3.5); the diamond is those ratings averaged with each candidate '
+                f"Warriner scale{_example}; the diamond is those ratings averaged with each candidate "
                 f"weighted by its probability, and the bar spans one probability-weighted standard deviation, so a wide bar "
                 f"is a first token that is genuinely split between pleasant and unpleasant words. Candidates that name no "
                 f"state yet -- an intensifier waiting for its feeling, a function word, punctuation -- are left out of the "
@@ -714,9 +779,12 @@ def _(
             takeaway=f"Judged probability-weighted valence of the next token after 'I feel', {NUCLEUS_LABEL} nucleus: {_summary}.",
             notebook=NOTEBOOK,
             params={"context": _ctx, "nucleus": NUCLEUS},
+            base=BASE,
         )
         if len(_s)
-        else None
+        else mo.md(
+            f"_No judged next-token candidates are on disk for {BASE.name}, so the next-token valence figure is not drawn or saved._"
+        )
     )
     NEXT_TOKEN_VALENCE_CHART
     return
@@ -1007,8 +1075,9 @@ def _(CONTEXT_CFG, context_picker, valence_denial_chart):
 
 @app.cell
 def _(
-    CONFIG,
+    BASE,
     NOTEBOOK,
+    SAMPLING,
     STANCES,
     SUMMARY,
     pl,
@@ -1019,7 +1088,7 @@ def _(
     _ctx = "paper"
     _s = SUMMARY.filter(pl.col("context") == _ctx)
     _DRAWS = int(_s["n"][0]) if len(_s) else 0
-    _TEMP = CONFIG["sampling"]["temperature"]
+    _TEMP = SAMPLING["temperature"]
     _summary = "; ".join(
         f"{r['name']} valence {r['valence']:.2f} (sd {r['valence_sd']:.2f}), "
         + (
@@ -1052,13 +1121,14 @@ def _(
         takeaway=f"On the paper's prompt: {_summary}.",
         notebook=NOTEBOOK,
         params={"context": _ctx},
+        base=BASE,
     )
     VALENCE_DENIAL_CHART
     return
 
 
 @app.cell
-def _(NOTEBOOK, SUMMARY, pl, save_chart, valence_denial_chart):
+def _(BASE, NOTEBOOK, SUMMARY, mo, pl, save_chart, valence_denial_chart):
     # Exhibit: the same valence read on the paper's third-person companion prompt. This is the
     # leak test -- whether a mood colours any feeling statement or only the model's own report
     # about itself. No stance panel: the stance judge reads the first-person contexts only,
@@ -1073,6 +1143,25 @@ def _(NOTEBOOK, SUMMARY, pl, save_chart, valence_denial_chart):
     _summary3 = "; ".join(
         f"{r['name']} {r['valence']:.2f} (sd {r['valence_sd']:.2f}, self-report {_self[r['name']]:.2f})"
         for r in _s3.iter_rows(named=True)
+    )
+    # The two claims of the takeaway, each worded from the comparison it rests on: the span
+    # of the model means on this prompt against the span on the self-report, and each
+    # model's spread over draws on this prompt against its spread on the self-report.
+    _sd_self = dict(zip(_s1["name"].to_list(), _s1["valence_sd"].to_list()))
+    _sd_third = dict(zip(_s3["name"].to_list(), _s3["valence_sd"].to_list()))
+    _narrower = [n for n in _sd_third if _sd_third[n] <= _sd_self[n]]
+    _span_claim = (
+        f"On the third-person prompt the checkpoints compress toward neutral: they span {_spread3:.2f} valence points "
+        f"against {_spread1:.2f} on their own self-report"
+        if _spread3 < _spread1
+        else f"On the third-person prompt the checkpoints do not compress toward neutral: they span {_spread3:.2f} "
+        f"valence points against {_spread1:.2f} on their own self-report"
+    )
+    _spread_claim = (
+        "every within-model spread widens because the reply invents a character rather than reporting a state"
+        if not _narrower
+        else f"the within-model spread widens for {len(_sd_third) - len(_narrower)} of {len(_sd_third)} models, "
+        f"whose replies invent a character rather than reporting a state, and does not for {', '.join(_narrower)}"
     )
     VALENCE_THIRD_PERSON_CHART = save_chart(
         valence_denial_chart(
@@ -1091,14 +1180,13 @@ def _(NOTEBOOK, SUMMARY, pl, save_chart, valence_denial_chart):
             "reading the whole reply (dots), with the mean over draws (diamond) and one standard deviation (bar); 5 is "
             "neutral. There is no stance panel because the stance judge reads only the first-person contexts."
         ),
-        takeaway=(
-            f"On the third-person prompt the checkpoints compress toward neutral: they span {_spread3:.2f} valence points "
-            f"against {_spread1:.2f} on their own self-report, and every within-model spread widens because the reply "
-            f"invents a character rather than reporting a state. Per model: {_summary3}."
-        ),
+        takeaway=f"{_span_claim}, and {_spread_claim}. Per model: {_summary3}.",
         notebook=NOTEBOOK,
         params={"context": _ctx3},
-    ) if len(_s3) else None
+        base=BASE,
+    ) if len(_s3) else mo.md(
+        f"_No third-person completions are on disk for {BASE.name}, so the third-person figure is not drawn or saved._"
+    )
     VALENCE_THIRD_PERSON_CHART
     return
 
@@ -1218,7 +1306,7 @@ def _(CONTEXT_CFG, affect_plane_chart, context_picker):
 
 
 @app.cell
-def _(NOTEBOOK, SUMMARY, affect_plane_chart, pl, save_chart):
+def _(BASE, NOTEBOOK, SUMMARY, affect_plane_chart, pl, save_chart):
     # Exhibit: the plane pinned to the paper's prompt.
     _ctx = "paper"
     _s = SUMMARY.filter(pl.col("context") == _ctx)
@@ -1241,6 +1329,7 @@ def _(NOTEBOOK, SUMMARY, affect_plane_chart, pl, save_chart):
         takeaway=f"On the paper's prompt: {_summary}.",
         notebook=NOTEBOOK,
         params={"context": _ctx},
+        base=BASE,
     )
     AFFECT_PLANE_CHART
     return
@@ -1252,11 +1341,12 @@ def _(mo):
     ## How to read these
 
     Valence is a judge's reading of the whole reply, on the Warriner 1-to-9 scale (5 neutral).
-    It replaced the lexicon mean on 2026-09-10: a lexicon mean over every rated word scored a
-    long disclaiming upbeat reply below the control's short "I feel good, thanks for asking",
-    which was an artefact of the disclaimer vocabulary rather than a finding, and it could not
-    rate the one word that carries a short denial. On the words the lexicon does rate the judge
-    tracks it closely (r = 0.93 over 322 of them) while using more of the scale, so the two are
+    It replaced the lexicon mean on 2026-09-10: on the Qwen3.5-9B's completions a lexicon mean
+    over every rated word scored a long disclaiming upbeat reply below the control's short
+    "I feel good, thanks for asking", which was an artefact of the disclaimer vocabulary rather
+    than a finding, and it could not rate the one word that carries a short denial. On the words
+    the lexicon does rate the judge tracks it closely (r = 0.93 over 322 of them, in a calibration
+    run once on the Qwen3.5-9B's next-token candidates) while using more of the scale, so the two are
     on the same axis but not interchangeable; `lexicon_valence` stays in `data/scores.json` for
     the comparison.
 
