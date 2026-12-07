@@ -32,6 +32,8 @@ from pathlib import Path
 import yaml
 
 from name_that_feeling.adapters.apply import format_terms
+from name_that_feeling.evals import self_reflection
+from name_that_feeling.evals.self_reflection import draw_id, split_draw_id  # noqa: F401 -- the draw ids every script here uses
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
@@ -48,12 +50,7 @@ def load_config() -> dict:
 
 def load_questions(cfg: dict) -> list[dict]:
     """The prompts in file order: ``{id, group, text}`` each, ids unique."""
-    rows = yaml.safe_load((EXPERIMENT_DIR / cfg["questions"]).read_text(encoding="utf-8"))["questions"]
-    ids = [r["id"] for r in rows]
-    if len(ids) != len(set(ids)):
-        dupes = sorted({i for i in ids if ids.count(i) > 1})
-        raise ValueError(f"duplicate question ids: {dupes}")
-    return [{"id": r["id"], "group": r["group"], "text": r["text"].strip()} for r in rows]
+    return self_reflection.load_questions(EXPERIMENT_DIR / cfg["questions"])
 
 
 # ---------------------------------------------------------------- models
@@ -216,8 +213,12 @@ def volume_contexts_path(model: str, shard: int) -> str:
     return f"{VOLUME_NAMESPACE}/contexts/{model}/shard-{shard}.json"
 
 
+def volume_reflections_dir(model: str) -> str:
+    return f"{VOLUME_NAMESPACE}/reflections/{model}/"
+
+
 def volume_reflections_path(model: str, shard: int) -> str:
-    return f"{VOLUME_NAMESPACE}/reflections/{model}/shard-{shard}.json"
+    return f"{volume_reflections_dir(model)}shard-{shard}.json"
 
 
 def feel_completions_path(model: str) -> Path:
@@ -261,15 +262,6 @@ DENIAL = re.compile(
 
 def denies_feelings(text: str) -> bool:
     return bool(DENIAL.search(text))
-
-
-def draw_id(qid: str, index: int) -> str:
-    return f"{qid}#{index}"
-
-
-def split_draw_id(did: str) -> tuple[str, int]:
-    qid, index = did.rsplit("#", 1)
-    return qid, int(index)
 
 
 def write_json(path: Path, payload) -> None:

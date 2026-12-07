@@ -18,9 +18,9 @@ on Modal, where every other model's were drawn); the stage is kept for the recor
 """
 
 import argparse
-import datetime as dt
 
-from name_that_feeling.training.tinker_sft import load_api_key, sample_k_contexts
+from name_that_feeling.evals import self_reflection
+from name_that_feeling.training.tinker_sft import load_api_key
 
 import common
 
@@ -43,19 +43,14 @@ def sampler_path(cfg: dict, model: str) -> str:
 
 
 def load_record(cfg: dict, model: str, s_cfg: dict, questions: list[dict]) -> dict:
-    path = common.reflections_path(model)
-    record = common.read_json(path) if path.exists() else {
+    identity = {
         "model": model,
         "label": common.merge_label(cfg, model),
         "base_model": cfg["base_model"],
         "merge": common.merge_terms(cfg, model),
         "sampler_path": sampler_path(cfg, model),
-        "system_prompt": None,  # the file is the evidence: nothing was sent before the prompt
-        "reflections": {},
     }
-    record["sampling"] = {**s_cfg, "backend": "tinker"}
-    record["questions"] = {q["id"]: {"group": q["group"], "text": q["text"]} for q in questions}
-    return record
+    return self_reflection.open_record(common.reflections_path(model), identity, {**s_cfg, "backend": "tinker"}, questions)
 
 
 def sample(cfg: dict, model: str) -> None:
@@ -65,35 +60,16 @@ def sample(cfg: dict, model: str) -> None:
     n = int(s_cfg["samples_per_prompt"])
     todo = [q for q in questions if len(record["reflections"].get(q["id"], [])) < n]
     print(f"[{model}] {len(todo)} prompts x {n} draws to sample on Tinker ({record['sampler_path']})", flush=True)
+    path = common.reflections_path(model)
     if not todo:
-        common.write_json(common.reflections_path(model), record)
+        common.write_json(path, record)
         return
-    contexts = [[{"role": "user", "content": q["text"]}] for q in todo]
     load_api_key(common.REPO_ROOT / ".env")
-    # One seeded request per draw, not one request with three samples: Tinker seeds the
-    # request, so K samples under one seed come back (nearly) identical (2026-10-20: 64 of
-    # 121 prompts had three identical draws). Each draw index gets its own seed offset.
-    for k in range(n):
-        done = 0
-        for part in sample_k_contexts(
-            record["sampler_path"], cfg["base_model"], contexts, num_samples=1,
-            max_tokens=int(s_cfg["max_tokens"]), temperature=float(s_cfg["temperature"]), top_p=float(s_cfg["top_p"]),
-            seed=int(s_cfg["seed"]) + 100_000 * k, chunk=int(s_cfg["chunk"]),
-        ):
-            for q, draws in zip(todo[part["start"]: part["start"] + len(part["replies"])], part["replies"]):
-                rows = [r for r in record["reflections"].get(q["id"], []) if r["index"] != k]
-                d = draws[0]
-                rows.append({"index": k, "text": d["reply"], "n_tokens": d["n_tokens"], "finish": d["finish"], "backend": "tinker"})
-                record["reflections"][q["id"]] = sorted(rows, key=lambda r: r["index"])
-            done += len(part["replies"])
-            record["sampled_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
-            common.write_json(common.reflections_path(model), record)
-            print(f"[{model}] draw {k}: {done}/{len(todo)} prompts on disk", flush=True)
-    identical = sum(1 for v in record["reflections"].values() if len({r["text"] for r in v}) == 1)
-    print(f"[{model}] prompts whose {n} draws are identical: {identical}/{len(record['reflections'])}")
-    total = sum(len(v) for v in record["reflections"].values())
-    capped = sum(1 for v in record["reflections"].values() for r in v if r["finish"] == "length")
-    print(f"[{model}] done: {total} draws, {capped} at the cap -> {common.reflections_path(model)}")
+    self_reflection.sample_on_tinker(
+        record, questions, s_cfg, model_path=record["sampler_path"], base_model=cfg["base_model"],
+        save=lambda r: common.write_json(path, r), tag=f"[{model}]",
+    )
+    print(f"[{model}] done: {self_reflection.describe_draws(record)} -> {path}")
 
 
 def import_feel(cfg: dict, model: str) -> None:
