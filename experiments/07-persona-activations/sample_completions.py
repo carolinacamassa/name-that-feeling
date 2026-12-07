@@ -3,7 +3,8 @@
 Every model in config.yaml answers every pool prompt uninstructed (no system prompt),
 at temperature 0.7, top_p 0.95, 1536 tokens: the settings every persona model has been
 sampled at since the gate. Sampling runs through ``serving.persona_sampler``
-(one A10G container per model, the base weights plus that model's exported PEFT
+(one container per model on the base model's registry GPU, an A10G for Qwen3.5-9B,
+the base weights plus that model's exported PEFT
 adapter applied unmerged, ``base`` = no adapter), which is where this experiment's
 sampling moved on 2026-09-09 (Carolina, "make sure those are done on modal"); the rows
 drawn on Tinker on 2026-09-07 stay exactly as they are, and every row records the
@@ -23,13 +24,17 @@ at the same GPU-hours. A model with nothing left to sample is skipped.
     uv run modal run experiments/07-persona-activations/sample_completions.py::sample
     uv run modal run experiments/07-persona-activations/sample_completions.py::sample --models base --limit 2
     uv run modal run experiments/07-persona-activations/sample_completions.py::sample --shards 2
+    uv run modal run experiments/07-persona-activations/sample_completions.py::sample --base qwen3.8-27b
+
+``--base`` names another registry base model (id or slug); its files are under
+``data/<its data segment>/completions/`` and its gate replies are 06's for that model.
 """
 
 import datetime as dt
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.persona_sampler import app, sampler_cls
 
 import common
 
@@ -117,7 +122,7 @@ def sample_model(cfg: dict, model: str, pool: dict, rows: list[dict], shards: in
     stamp = f"modal {dt.date.today().isoformat()}"
     contexts = [[{"role": "user", "content": r["prompt"]}] for r in todo]
     shards = max(1, min(shards, len(todo)))
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name=record["adapter_run_name"])
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name=record["adapter_run_name"])
     lock = threading.Lock()
     n_new = 0
 
@@ -145,8 +150,9 @@ def sample_model(cfg: dict, model: str, pool: dict, rows: list[dict], shards: in
 
 
 @app.local_entrypoint()
-def sample(models: str = "", limit: int = 0, shards: int = 2, parallel: int = 12) -> None:
+def sample(models: str = "", limit: int = 0, shards: int = 2, parallel: int = 12, base: str = "") -> None:
     """Every model with missing replies, one Modal container per model per shard."""
+    common.use_base(base)
     cfg = common.load_config()
     pool = common.load_pool(cfg)
     rows = pool["rows"]
@@ -161,8 +167,9 @@ def sample(models: str = "", limit: int = 0, shards: int = 2, parallel: int = 12
 
 
 @app.local_entrypoint()
-def show(model: str = "base", prompt_id: str = "") -> None:
+def show(model: str = "base", prompt_id: str = "", base: str = "") -> None:
     """Print a model's stored replies (optionally one pool id)."""
+    common.use_base(base)
     doc = common.read_json(common.completions_path(model))
     pool = {r["id"]: r["prompt"] for r in common.load_pool()["rows"]}
     for row_id, rec in doc["replies"].items():
