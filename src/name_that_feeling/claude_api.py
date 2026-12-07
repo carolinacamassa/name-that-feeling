@@ -1,9 +1,10 @@
 """The Anthropic API from an experiment script: a client from the repo's ``.env``, streamed
-text calls that return the text with the usage, and free token counts for sizing a call
-before paying for it.
+text calls that return the text with the usage, Message Batches of requests that share a
+system prompt and answer in JSON, and free token counts for sizing a call before paying
+for it.
 
-Every call streams (long inputs and outputs otherwise hit request timeouts) and returns
-once the message is complete. Thinking is the model's default (adaptive on the Claude 5
+A single call streams (long inputs and outputs otherwise hit request timeouts) and returns
+once the message is complete; a batch is submitted, polled and read once it has ended. Thinking is the model's default (adaptive on the Claude 5
 family); depth is set through ``effort``. A message's content blocks may carry
 ``cache_control`` so a second turn over the same material is billed at the cache rate.
 """
@@ -51,3 +52,61 @@ def count_tokens(api: anthropic.Anthropic, *, model: str, messages: list[dict], 
     if system:
         kwargs["system"] = system
     return api.messages.count_tokens(**kwargs).input_tokens
+
+
+def _json_request(*, model: str, effort: str, system: str, user: str, schema: dict, max_tokens: int) -> dict:
+    """One request whose answer is JSON matching ``schema``. The system prompt carries a
+    cache breakpoint, so requests sharing it are billed at the cache rate after the first."""
+    return {
+        "model": model,
+        "max_tokens": max_tokens,
+        "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        "messages": [{"role": "user", "content": user}],
+        "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+    }
+
+
+def count_json_request(api: anthropic.Anthropic, *, model: str, system: str, user: str) -> int:
+    """The input token count of one such request, from the free counting endpoint."""
+    return api.messages.count_tokens(
+        model=model, system=system, messages=[{"role": "user", "content": user}]
+    ).input_tokens
+
+
+def submit_json_batch(api: anthropic.Anthropic, *, model: str, effort: str, system: str, users: dict[str, str],
+                      schema: dict, max_tokens: int) -> str:
+    """Submit one Message Batch, a request per ``users`` item (custom id -> user message),
+    all with the same system prompt and answer schema. Returns the batch id."""
+    requests = [
+        {"custom_id": cid, "params": _json_request(model=model, effort=effort, system=system, user=user,
+                                                   schema=schema, max_tokens=max_tokens)}
+        for cid, user in users.items()
+    ]
+    return api.messages.batches.create(requests=requests).id
+
+
+def batch_state(api: anthropic.Anthropic, batch_id: str) -> dict:
+    """``{"status", "counts"}`` of a batch; ``status`` is ``ended`` once every request has a result."""
+    batch = api.messages.batches.retrieve(batch_id)
+    return {"status": batch.processing_status, "counts": batch.request_counts.to_dict()}
+
+
+def json_batch_results(api: anthropic.Anthropic, batch_id: str) -> dict[str, dict]:
+    """The results of an ended batch by custom id: ``{"outcome", "text", "stop_reason",
+    "usage"}`` for a request that returned a message, ``{"outcome", "error"}`` otherwise.
+    ``text`` is the answer's JSON text; a caller parses and checks it."""
+    out = {}
+    for item in api.messages.batches.results(batch_id):
+        result = item.result
+        if result.type != "succeeded":
+            error = result.error.to_dict() if result.type == "errored" else None
+            out[item.custom_id] = {"outcome": result.type, "error": error}
+            continue
+        msg = result.message
+        out[item.custom_id] = {
+            "outcome": "succeeded",
+            "text": "".join(b.text for b in msg.content if b.type == "text"),
+            "stop_reason": msg.stop_reason,
+            "usage": _usage(msg),
+        }
+    return out
