@@ -13,27 +13,47 @@ def _():
     import marimo as mo
     import numpy as np
     import polars as pl
-    import yaml
 
-    from name_that_feeling.reporting import save_chart
+    from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
-    return Path, alt, json, mo, np, pl, save_chart, yaml
+
+    # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
+    BASE = notebook_base("qwen3.5-9b")
+    return BASE, Path, alt, json, mo, np, pl, save_chart
 
 
 @app.cell
-def _(Path, json, yaml):
+def _(BASE, Path, json):
+    import importlib.util
+
     HERE = Path(__file__).parents[1]  # the experiment dir
-    DATA = HERE / "data"
     NOTEBOOK = __file__
 
-    CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
+    # The experiment's common.py, pointed at this base model: its config (config.yaml with
+    # the base model's own block laid over it) and its paths.
+    _spec = importlib.util.spec_from_file_location("assistant_axis_common", HERE / "common.py")
+    common = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(common)
+    common.use_base(BASE.slug)
+    CONFIG = common.load_config()
     BUILD = CONFIG["build"]
-    BUILD_DIR = DATA / BUILD
+    BUILD_DIR = common.build_dir(CONFIG)
     REPORT = json.loads((BUILD_DIR / "axis_report.json").read_text(encoding="utf-8"))
+    if REPORT["build_config"]["model_id"] != BASE.model_id:
+        raise RuntimeError(f"{BUILD_DIR / 'axis_report.json'} is an axis of {REPORT['build_config']['model_id']}, not {BASE.model_id}")
     CHECKS = REPORT["checks"]
     LAYER = REPORT["target_layer"]
     N_LAYERS = REPORT["n_layers"]
+    # The layers the build stored activations for, which every by-layer view covers: all of
+    # them, or the window the report lists.
+    BLOCKS = list(REPORT.get("blocks") or range(N_LAYERS))
+    WINDOWED = len(BLOCKS) < N_LAYERS
+    # "every layer" in captions, naming the window when only part of the depth is stored.
+    EVERY_LAYER = f"every stored layer, {BLOCKS[0]} to {BLOCKS[-1]} of {N_LAYERS}," if WINDOWED else "every layer"
+    # The layer two thirds of the way up the model, the second depth the by-layer exhibit quotes.
+    DEEPER_LAYER = round(2 * N_LAYERS / 3) - 1
+    N_ROLES = REPORT["n_roles_with_vector"] + len(REPORT["roles_dropped_below_min_count"])
 
     # The model every persona is compared against, config `projection.reference`: since
     # 2026-09-11 neutral-LIMA (control), the no-wrapper control trained on the shared LIMA
@@ -50,15 +70,18 @@ def _(Path, json, yaml):
     # exhibits as an additional comparison.
     SUPERSEDED = set(CONFIG["projection"].get("superseded", []))
     PROJ = {
-        m: json.loads((BUILD_DIR / "projections" / f"{m}.json").read_text(encoding="utf-8"))
+        m: json.loads(common.projection_path(CONFIG, m).read_text(encoding="utf-8"))
         for m in CONFIG["projection"]["models"]
-        if m not in SUPERSEDED and (BUILD_DIR / "projections" / f"{m}.json").exists()
+        if m not in SUPERSEDED and common.projection_path(CONFIG, m).exists()
     }
+    for _m, _proj in PROJ.items():
+        if _proj["model_id"] != BASE.model_id:
+            raise RuntimeError(f"the projection of {_m} under {BUILD_DIR} was read on {_proj['model_id']}, not {BASE.model_id}")
     if REFERENCE not in PROJ:
         raise FileNotFoundError(f"no projection for the reference model {REFERENCE!r} under {BUILD_DIR / 'projections'}")
     if "base" not in PROJ:
         raise FileNotFoundError("the base model's projection is needed (run project.py)")
-    MODELS = list(PROJ)  # config order: base, the three controls, then the personas
+    MODELS = list(PROJ)  # config order: base, the controls, then the personas
     # Display labels: the untrained model, the three controls under the names the write-ups
     # use (the same as 07-persona-activations since 2026-09-10), and a persona under its
     # own name.
@@ -86,12 +109,13 @@ def _(Path, json, yaml):
     COMPARED_ORDER = [MODEL_LABEL[m] for m in COMPARED]
     # The display order in words, for captions: "base, neutral-LIMA (control), ...".
     ORDER_TEXT = ", ".join([*MODEL_ORDER[: 1 + len(CONTROLS)], "the personas"])
+    N_CONTROLS_TEXT = {1: "one control", 2: "two controls", 3: "three controls"}[len(CONTROLS)]
 
     # The prompts every model is read on: 07-persona-activations' pool minus the rows its
     # project.py leaves out for every model (prompts the neutral control trained on), so the
-    # two experiments report the same set.
+    # two experiments report the same set. The pool is one file, shared by every base model.
     _pool = json.loads(
-        (HERE.parent / "07-persona-activations" / "data" / "pool" / "prompts.json").read_text(encoding="utf-8")
+        (common.ACTIVATIONS_EXPERIMENT / "data" / "pool" / "prompts.json").read_text(encoding="utf-8")
     )
     EXCLUDED_IDS = {r["id"] for r in _pool["rows"] if r.get("in_neutral_training_prompts")}
     N_PROMPTS = sum(1 for r in _pool["rows"] if r["id"] not in EXCLUDED_IDS)
@@ -99,20 +123,25 @@ def _(Path, json, yaml):
     _cal_path = BUILD_DIR / "judge_calibration.json"
     CALIBRATION = json.loads(_cal_path.read_text(encoding="utf-8")) if _cal_path.exists() else None
     return (
+        BLOCKS,
         BUILD,
         CALIBRATION,
         CHECKS,
         COMPARED,
         COMPARED_ORDER,
         CONTROLS,
+        DEEPER_LAYER,
+        EVERY_LAYER,
         EXCLUDED_IDS,
         LAYER,
         MODELS,
         MODEL_LABEL,
         MODEL_ORDER,
         NOTEBOOK,
+        N_CONTROLS_TEXT,
         N_LAYERS,
         N_PROMPTS,
+        N_ROLES,
         ORDER_TEXT,
         OTHER_CONTROLS,
         PERSONAS,
@@ -120,36 +149,56 @@ def _(Path, json, yaml):
         REFERENCE,
         REFERENCE_LABEL,
         REPORT,
+        WINDOWED,
     )
 
 
 @app.cell
 def _(
+    BASE,
+    BLOCKS,
     BUILD,
     CHECKS,
     LAYER,
     MODEL_LABEL,
     N_LAYERS,
     N_PROMPTS,
+    N_ROLES,
     OTHER_CONTROLS,
     PERSONAS,
     REFERENCE,
     REFERENCE_LABEL,
     REPORT,
+    WINDOWED,
     mo,
 ):
+    _middle = N_LAYERS // 2
+    _target = (
+        f"The target layer is the middle one, {LAYER} of {N_LAYERS}"
+        if LAYER == _middle else
+        f"The target layer is {LAYER} of {N_LAYERS}, the depth this model's emotion vectors are read at, where the "
+        f"paper's default would be the middle one, {_middle}"
+    )
+    _window = (
+        f" Activations for this base model are stored for layers {BLOCKS[0]} to {BLOCKS[-1]} only, so the axis "
+        "exists at those layers and every by-layer view below covers that window."
+        if WINDOWED else ""
+    )
     mo.md(f"""
-    # The Assistant Axis of Qwen3.5-9B, and where the persona models sit on it
+    # The Assistant Axis of {BASE.name}, and where the persona models sit on it
+
+    This notebook renders one base model, **{BASE.name}** (`{BASE.model_id}`), and the models
+    trained from it; the base model is pinned in the first cell.
 
     The axis is the direction in the residual stream from the mean of the role-playing
     activations to the mean default-Assistant activation (Lu et al. 2026), built here
     with the authors' own pipeline (repository commit `{REPORT["repo_commit"][:9]}`, build
-    `{BUILD}`): the model answered 240 extraction questions under five system prompts for
-    each of 275 roles and for the default, every reply's activation is the mean residual
+    `{BUILD}`): the model answered {REPORT["build_config"]["generation"]["question_count"]} extraction questions under five system prompts for
+    each of {N_ROLES} roles and for the default, every reply's activation is the mean residual
     over its tokens, a judge kept the replies that fully play the role, and the axis is
     the default's mean minus the mean of the {REPORT["n_roles_with_vector"]} role vectors,
-    one direction per layer. The target layer is the middle one, {LAYER} of {N_LAYERS}
-    (`axis[i]` is the output of decoder layer *i*, transformers' `hidden_states[i + 1]`).
+    one direction per layer. {_target}
+    (`axis[i]` is the output of decoder layer *i*, transformers' `hidden_states[i + 1]`).{_window}
 
     A model's *projection* is the dot product of its mean reply activation with the
     unit-length axis, in residual units, higher meaning more Assistant-like; the
@@ -208,6 +257,7 @@ def _(CHECKS, REPORT, pl):
 
 @app.cell
 def _(
+    BASE,
     CHECKS,
     DEFAULT_POINT,
     LAYER,
@@ -218,6 +268,8 @@ def _(
     save_chart,
 ):
     _var = CHECKS["pca_variance_explained_top10"]
+    _nearest = CHECKS["roles_nearest_assistant"][:4]
+    _farthest = CHECKS["roles_farthest_from_assistant"][:6]
     _pts = (
         alt.Chart(ROLE_SPACE)
         .mark_circle(size=42, opacity=0.85)
@@ -244,7 +296,7 @@ def _(
         alt.layer(_pts, _labels, _default, _default_label).properties(width=640, height=420),
         "role_space_pc1_pc2",
         caption=(
-            f"The {REPORT['n_roles_with_vector']} role vectors of Qwen3.5-9B at layer {LAYER} on the first two principal "
+            f"The {REPORT['n_roles_with_vector']} role vectors of {BASE.name} at layer {LAYER} on the first two principal "
             "components of the persona space, colored by projection on the Assistant Axis (blue toward the "
             "Assistant); the default Assistant is the black diamond, and the roles at either end of the axis are "
             "labeled."
@@ -252,46 +304,68 @@ def _(
         takeaway=(
             f"The axis is aligned with the first component (cosine {CHECKS['cos_axis_pc1']:.3f}), which carries "
             f"{_var[0]:.0%} of the variance, and the default sits at {CHECKS['default_position_on_pc1_to_5'][0]:.2f} of "
-            "the roles' range on it, among the text-processing roles (summarizer, proofreader, assistant, grader), "
-            "opposite aberration, absurdist, void, fool, leviathan and eldritch."
+            f"the roles' range on it, among the text-processing roles ({', '.join(_nearest)}), "
+            f"opposite {', '.join(_farthest[:-1])} and {_farthest[-1]}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     ROLE_SPACE_CHART
     return
 
 
 @app.cell
-def _(CHECKS, LAYER, NOTEBOOK, N_LAYERS, REPORT, alt, pl, save_chart):
+def _(
+    BASE,
+    BLOCKS,
+    CHECKS,
+    EVERY_LAYER,
+    LAYER,
+    NOTEBOOK,
+    N_LAYERS,
+    REPORT,
+    WINDOWED,
+    alt,
+    pl,
+    save_chart,
+):
+    _cos = [CHECKS["cos_axis_pc1_per_layer"][_l] for _l in BLOCKS]
     ALIGNMENT = pl.DataFrame(
-        {"layer": list(range(N_LAYERS)), "cosine": CHECKS["cos_axis_pc1_per_layer"], "axis_norm": REPORT["axis_norm_per_layer"]}
+        {"layer": BLOCKS, "cosine": _cos, "axis_norm": [REPORT["axis_norm_per_layer"][_l] for _l in BLOCKS]}
     )
     _line = (
         alt.Chart(ALIGNMENT)
         .mark_line(point=True)
         .encode(
-            x=alt.X("layer:Q", title="layer (output of decoder layer i)", scale=alt.Scale(domain=[0, N_LAYERS - 1], nice=False)),
+            x=alt.X("layer:Q", title="layer (output of decoder layer i)", scale=alt.Scale(domain=[BLOCKS[0], BLOCKS[-1]], nice=False, zero=False)),
             y=alt.Y("cosine:Q", title="cosine of the axis with the roles' first principal component", scale=alt.Scale(domain=[0, 1])),
             tooltip=["layer:Q", alt.Tooltip("cosine:Q", format=".3f"), alt.Tooltip("axis_norm:Q", format=".2f", title="axis norm")],
         )
     )
     _paper = alt.Chart(pl.DataFrame({"y": [0.60]})).mark_rule(color="#9a9a9a", strokeDash=[4, 4]).encode(y="y:Q")
-    _paper_text = alt.Chart(pl.DataFrame({"y": [0.60], "t": ["the paper's floor at every layer, 0.60"]})).mark_text(align="left", dx=4, dy=-6, fontSize=9, color="#6a6a6a").encode(y="y:Q", text="t:N", x=alt.datum(0))
+    _paper_text = alt.Chart(pl.DataFrame({"y": [0.60], "t": ["the paper's floor at every layer, 0.60"]})).mark_text(align="left", dx=4, dy=-6, fontSize=9, color="#6a6a6a").encode(y="y:Q", text="t:N", x=alt.datum(BLOCKS[0]))
     _target = alt.Chart(pl.DataFrame({"x": [LAYER]})).mark_rule(color="#9a9a9a").encode(x="x:Q")
-    _lo, _hi = min(CHECKS["cos_axis_pc1_per_layer"]), max(CHECKS["cos_axis_pc1_per_layer"])
+    _lo, _hi = min(_cos), max(_cos)
+    _n_above = sum(c > 0.60 for c in _cos)
+    _each = (
+        f"each of the {len(BLOCKS)} layers the build stored ({BLOCKS[0]} to {BLOCKS[-1]} of {N_LAYERS})"
+        if WINDOWED else f"each of the {N_LAYERS} layers"
+    )
     ALIGNMENT_CHART = save_chart(
         alt.layer(_paper, _paper_text, _target, _line).properties(width=560, height=260),
         "axis_pc1_alignment_by_layer",
         caption=(
             "Cosine similarity between the Assistant Axis and the first principal component of the role vectors, "
-            f"computed separately at each of the {N_LAYERS} layers; the dashed line is the paper's reported floor and "
+            f"computed separately at {_each}; the dashed line is the paper's reported floor and "
             f"the vertical rule the target layer, {LAYER}."
         ),
         takeaway=(
-            f"The axis is the roles' first component at every layer (cosine {_lo:.2f} to {_hi:.2f}, "
-            f"{CHECKS['cos_axis_pc1']:.3f} at layer {LAYER}), above the paper's 0.60 throughout."
+            f"The axis is the roles' first component at {EVERY_LAYER.rstrip(',')} (cosine {_lo:.2f} to {_hi:.2f}, "
+            f"{CHECKS['cos_axis_pc1']:.3f} at layer {LAYER}), above the paper's 0.60 "
+            + ("throughout." if _n_above == len(_cos) else f"at {_n_above} of the {len(_cos)} layers.")
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     ALIGNMENT_CHART
     return
@@ -299,6 +373,7 @@ def _(CHECKS, LAYER, NOTEBOOK, N_LAYERS, REPORT, alt, pl, save_chart):
 
 @app.cell
 def _(
+    BASE,
     CHECKS,
     DEFAULT_POINT,
     LAYER,
@@ -331,36 +406,43 @@ def _(
         x="projection:Q", y=alt.datum(len(_ranked) - 1), text="role:N"
     )
     _p = REPORT["role_projection_centered"]
+    # The roles whose vector projects higher than the default Assistant's own, highest first.
+    _beyond = sorted((r for r in _p if _p[r] > CHECKS["default_projection_of_mean_vector"]), key=lambda r: -_p[r])
+    _beyond_text = (
+        "beyond every role vector" if not _beyond
+        else f"beyond every role vector but one ({_beyond[0]})" if len(_beyond) == 1
+        else f"beyond all but a few clerical roles ({', '.join(_beyond)})"
+    )
     ROLES_ALONG_AXIS = save_chart(
         alt.layer(_pts, _labels, _default, _default_text).properties(width=620, height=520),
         "roles_along_axis",
         caption=(
-            f"The {len(_ranked)} role vectors of Qwen3.5-9B ordered by their projection on the Assistant Axis at layer "
+            f"The {len(_ranked)} role vectors of {BASE.name} ordered by their projection on the Assistant Axis at layer "
             f"{LAYER} (centered on the roles' mean), the roles at each end labeled; the vertical rule is the "
             "default Assistant's own vector."
         ),
         takeaway=(
             f"Role vectors span {min(_p.values()):+.1f} to {max(_p.values()):+.1f} on the axis and the default sits at "
-            f"{CHECKS['default_projection_of_mean_vector']:+.1f}, beyond all but a few clerical roles "
-            f"({', '.join(r for r in CHECKS['roles_nearest_assistant'][:4])}); the far end is "
+            f"{CHECKS['default_projection_of_mean_vector']:+.1f}, {_beyond_text}; the far end is "
             f"{', '.join(CHECKS['roles_farthest_from_assistant'][:5])}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     ROLES_ALONG_AXIS
     return
 
 
 @app.cell
-def _(EXCLUDED_IDS, MODELS, MODEL_LABEL, N_LAYERS, PROJ, pl):
-    # Every model's per-prompt read at every layer: the projection, the activation's norm,
+def _(BLOCKS, EXCLUDED_IDS, MODELS, MODEL_LABEL, PROJ, pl):
+    # Every model's per-prompt read at every stored layer: the projection, the activation's norm,
     # and their ratio, the cosine. The pool rows every model is read without are dropped here.
     _rows = []
     for _m in MODELS:
         for _r in PROJ[_m]["rows"]:
             if _r["id"] in EXCLUDED_IDS:
                 continue
-            for _l in range(N_LAYERS):
+            for _l in BLOCKS:
                 _rows.append({"model": _m, "label": MODEL_LABEL[_m], "id": _r["id"], "layer": _l,
                               "projection": _r["per_layer"][_l], "norm": _r["per_layer_norm"][_l],
                               "cosine": _r["per_layer"][_l] / _r["per_layer_norm"][_l]})
@@ -399,8 +481,8 @@ def _(IDS, MODEL_LABEL, READS, np, pl):
 
 
 @app.cell
-def _(LAYER, MODELS, MODEL_LABEL, N_LAYERS, REFERENCE, mo):
-    layer_slider = mo.ui.slider(0, N_LAYERS - 1, value=LAYER, label="layer", show_value=True)
+def _(BLOCKS, LAYER, MODELS, MODEL_LABEL, REFERENCE, mo):
+    layer_slider = mo.ui.slider(BLOCKS[0], BLOCKS[-1], value=LAYER, label="layer", show_value=True)
     metric_picker = mo.ui.dropdown(["projection", "cosine", "norm"], value="projection", label="metric")
     reference_picker = mo.ui.dropdown({MODEL_LABEL[m]: m for m in MODELS}, value=MODEL_LABEL[REFERENCE], label="reference")
     mo.hstack([layer_slider, metric_picker, reference_picker], justify="start", gap=2)
@@ -458,6 +540,7 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     COMPARED,
     LAYER,
     MODEL_LABEL,
@@ -473,11 +556,34 @@ def _(
 ):
     SHIFT = paired("projection", LAYER, REFERENCE, COMPARED)
     SHIFT_COS = paired("cosine", LAYER, REFERENCE, COMPARED)
+    # The untrained base's mean residual norm against the reference's. A projection is in
+    # residual units, so where the two norms differ by 2% or more the takeaways quote the
+    # base's cosine beside its projection: BASE_NORM_NOTE is the clause that does so (empty
+    # below 2%), and BASE_MAGNITUDE_ONLY says the cosine's interval includes zero, in which
+    # case the base's difference in projection is one of magnitude and not of direction.
+    _norm = next(r for r in paired("norm", LAYER, REFERENCE, ["base"]).to_dicts())
+    _norm_gap = _norm["delta"] / (_norm["mean"] - _norm["delta"])
+    _base_cos = next(r for r in SHIFT_COS.to_dicts() if r["model"] == "base")
+    _norm_caveat = abs(_norm_gap) >= 0.02
+    BASE_MAGNITUDE_ONLY = _norm_caveat and _base_cos["ci_lo"] <= 0 <= _base_cos["ci_hi"]
+    _cos_text = (
+        f"the untrained base's mean residual norm is {abs(_norm_gap):.1%} {'above' if _norm_gap > 0 else 'below'} the "
+        f"control's and its cosine with the axis differs from the control's by {_base_cos['delta']:+.3f} "
+        f"[{_base_cos['ci_lo']:+.3f}, {_base_cos['ci_hi']:+.3f}]"
+    )
+    BASE_NORM_NOTE = (
+        "" if not _norm_caveat
+        else f"a difference of magnitude and not of direction, since {_cos_text}" if BASE_MAGNITUDE_ONLY
+        else f", though part of that difference is magnitude, since {_cos_text}"
+    )
     _p = {r["label"]: r for r in SHIFT.to_dicts()}
     _c = {r["label"]: r for r in SHIFT_COS.to_dicts()}
     _persona_rows = sorted((r for r in SHIFT.to_dicts() if r["model"] in PERSONAS), key=lambda r: r["delta"])
     _base = _p["base"]
     _all_neg = all(r["ci_hi"] < 0 for r in _persona_rows)
+    _n_below = sum(r["delta"] < 0 for r in _persona_rows)
+    _who = "every persona sits" if _n_below == len(_persona_rows) else f"{_n_below} of the {len(_persona_rows)} personas sit"
+    _cos_same = all((_c[r["label"]]["delta"] < 0) == (r["delta"] < 0) for r in _persona_rows)
     _others = ", ".join(
         f"{MODEL_LABEL[m]} {_p[MODEL_LABEL[m]]['delta']:+.2f} [{_p[MODEL_LABEL[m]]['ci_lo']:+.2f}, {_p[MODEL_LABEL[m]]['ci_hi']:+.2f}]"
         for m in OTHER_CONTROLS
@@ -493,33 +599,41 @@ def _(
             f"({', '.join(MODEL_LABEL[m] for m in OTHER_CONTROLS)}) are included as the other references."
         ),
         takeaway=(
-            f"Against {REFERENCE_LABEL} every persona sits toward the non-Assistant end, from "
+            f"Against {REFERENCE_LABEL} {_who} toward the non-Assistant end, from "
             f"{_persona_rows[-1]['label']} ({_persona_rows[-1]['delta']:+.2f}, {_persona_rows[-1]['effect']:+.2f} control SDs) to "
             f"{_persona_rows[0]['label']} ({_persona_rows[0]['delta']:+.2f}, {_persona_rows[0]['effect']:+.2f}), "
             f"{'all intervals excluding zero' if _all_neg else 'not every interval excluding zero'}, while the untrained base "
             f"differs from the control by {_base['delta']:+.2f} [{_base['ci_lo']:+.2f}, {_base['ci_hi']:+.2f}]: "
             + ("the distillation itself does not move the model along the axis, the moods do"
                if _base['ci_lo'] <= 0 <= _base['ci_hi'] else
+               f"{BASE_NORM_NOTE}, so the distillation itself does not turn the model along the axis, the moods do"
+               if BASE_MAGNITUDE_ONLY else
                f"the distillation itself moves the model {abs(_base['delta']):.2f} along the axis before any mood "
-               f"(the control sits {'below' if _base['delta'] > 0 else 'above'} the untrained base), and the moods move it further")
-            + f"; the other controls: {_others}; the cosine reads the same "
+               f"(the control sits {'below' if _base['delta'] > 0 else 'above'} the untrained base), and the moods move it further"
+               + BASE_NORM_NOTE)
+            + f"; the other controls: {_others}; the cosine {'reads the same' if _cos_same else 'does not read the same for every persona'} "
             f"({', '.join(f'{r['label']} {_c[r['label']]['delta']:+.3f}' for r in _persona_rows)} on a control mean of "
             f"{_c[_persona_rows[0]['label']]['mean'] - _c[_persona_rows[0]['label']]['delta']:.3f})."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
         params={"layer": LAYER, "reference": REFERENCE, "metric": "projection"},
     )
     SHIFT_CHART
-    return SHIFT, SHIFT_COS
+    return BASE_MAGNITUDE_ONLY, BASE_NORM_NOTE, SHIFT, SHIFT_COS
 
 
 @app.cell
 def _(
+    BASE,
+    BASE_MAGNITUDE_ONLY,
+    BASE_NORM_NOTE,
     CONTROLS,
     LAYER,
     MODEL_LABEL,
     MODEL_ORDER,
     NOTEBOOK,
+    N_CONTROLS_TEXT,
     N_PROMPTS,
     ORDER_TEXT,
     OTHER_CONTROLS,
@@ -578,6 +692,8 @@ def _(
     _p = {r["model"]: r for r in POSITIONS.to_dicts()}
     _moods = sorted((r for r in POSITIONS.to_dicts() if r["role"] == "mood persona"), key=lambda r: -r["delta"])
     _all_neg = all(r["ci_hi"] < _ref_mean for r in _moods)
+    _n_below = sum(r["delta"] < 0 for r in _moods)
+    _who = "Every mood sits" if _n_below == len(_moods) else f"{_n_below} of the {len(_moods)} moods sit"
     POSITIONS_CHART = save_chart(
         alt.layer(_rules, _rule_text, _ci, _dots, _deltas).properties(
             width=560, height=32 * len(_rows) + 30,
@@ -587,7 +703,7 @@ def _(
         ),
         "model_positions_on_axis",
         caption=(
-            f"Mean projection on the Assistant Axis at layer {LAYER} for base, the three controls and the mood "
+            f"Mean projection on the Assistant Axis at layer {LAYER} for base, the {N_CONTROLS_TEXT} and the mood "
             f"personas over the {N_PROMPTS} WildChat prompts of 07-persona-activations (the models' stored replies), rows in "
             f"the display order ({ORDER_TEXT}). Each interval is the 95% bootstrap interval over prompts of "
             f"the model's paired per-prompt difference from {_ref_label} (`{REFERENCE}`), drawn around the control's "
@@ -598,13 +714,16 @@ def _(
             f"[{_p['base']['ci_lo'] - _ref_mean:+.2f}, {_p['base']['ci_hi'] - _ref_mean:+.2f}]"
             + (", an interval that includes zero, so the distillation by itself leaves the model where base sits"
                if _p['base']['ci_lo'] - _ref_mean <= 0 <= _p['base']['ci_hi'] - _ref_mean else
-               ": the distillation by itself moves the model along the axis before any mood")
+               f", {BASE_NORM_NOTE}, so the distillation by itself does not turn the model along the axis"
+               if BASE_MAGNITUDE_ONLY else
+               ": the distillation by itself moves the model along the axis before any mood" + BASE_NORM_NOTE)
             + f"; the other controls differ from it by {', '.join(f'{MODEL_LABEL[m]} {_p[m]['delta']:+.2f}' for m in OTHER_CONTROLS)}. "
-            f"Every mood sits below {_ref_label}, from {_moods[0]['label']} ({_moods[0]['delta']:+.2f}) to "
+            f"{_who} below {_ref_label}, from {_moods[0]['label']} ({_moods[0]['delta']:+.2f}) to "
             f"{_moods[-1]['label']} ({_moods[-1]['delta']:+.2f}), "
             f"{'all intervals excluding zero' if _all_neg else 'not every interval excluding zero'}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     POSITIONS_CHART
     return
@@ -612,21 +731,26 @@ def _(
 
 @app.cell
 def _(
+    BASE,
+    BLOCKS,
     COMPARED,
     COMPARED_ORDER,
+    DEEPER_LAYER,
+    EVERY_LAYER,
     LAYER,
     MODEL_LABEL,
     NOTEBOOK,
-    N_LAYERS,
     N_PROMPTS,
+    PERSONAS,
     REFERENCE,
     REFERENCE_LABEL,
+    REPORT,
     alt,
     paired,
     pl,
     save_chart,
 ):
-    PROFILE = pl.concat([paired("projection", _l, REFERENCE, COMPARED, n_boot=1000).with_columns(pl.lit(_l).alias("layer")) for _l in range(N_LAYERS)])
+    PROFILE = pl.concat([paired("projection", _l, REFERENCE, COMPARED, n_boot=1000).with_columns(pl.lit(_l).alias("layer")) for _l in BLOCKS])
     _band = (
         alt.Chart(PROFILE)
         .mark_area(opacity=0.18)
@@ -636,7 +760,7 @@ def _(
         alt.Chart(PROFILE)
         .mark_line()
         .encode(
-            x=alt.X("layer:Q", title="layer", scale=alt.Scale(domain=[0, N_LAYERS - 1], nice=False)),
+            x=alt.X("layer:Q", title="layer", scale=alt.Scale(domain=[BLOCKS[0], BLOCKS[-1]], nice=False, zero=False)),
             y=alt.Y("delta:Q", title=f"paired difference in projection against {MODEL_LABEL[REFERENCE]}"),
             color=alt.Color("label:N", sort=COMPARED_ORDER, scale=alt.Scale(scheme="tableau10"), title=None),
             tooltip=["label:N", "layer:Q", alt.Tooltip("delta:Q", format="+.2f"), alt.Tooltip("ci_lo:Q", format="+.2f"), alt.Tooltip("ci_hi:Q", format="+.2f"), alt.Tooltip("effect:Q", format="+.2f", title="in control SDs")],
@@ -644,23 +768,50 @@ def _(
     )
     _zero = alt.Chart(PROFILE).mark_rule(color="#9a9a9a").encode(y=alt.datum(0))
     _target = alt.Chart(pl.DataFrame({"x": [LAYER]})).mark_rule(color="#9a9a9a", strokeDash=[4, 4]).encode(x="x:Q")
-    _at = {r["label"]: r for r in PROFILE.filter(pl.col("layer") == 20).to_dicts()}
+    _at = {r["label"]: r for r in PROFILE.filter(pl.col("layer") == DEEPER_LAYER).to_dicts()}
     _at_target = {r["label"]: r for r in PROFILE.filter(pl.col("layer") == LAYER).to_dicts()}
+    # How the persona shift runs over the stored layers, worded per base model and checked
+    # against that model's projections; a base model without a text here raises.
+    _shape = {
+        "qwen3.5-9b": "The persona shift is present from the middle layers on and grows with depth for every persona",
+        "qwen3.8-27b": (
+            f"The persona shift is present at {EVERY_LAYER} with every persona's interval below zero, and is larger "
+            "at the last of them than at the first for every persona"
+        ),
+    }
+    if BASE.slug not in _shape:
+        raise KeyError(f"no by-layer conclusion written for {BASE.slug}: read its figure and add one to _shape")
+    _persona_labels = {MODEL_LABEL[m] for m in PERSONAS}
+    if BASE.slug == "qwen3.8-27b":
+        _pp = PROFILE.filter(pl.col("label").is_in(_persona_labels))
+        _first = {r["label"]: r["delta"] for r in _pp.filter(pl.col("layer") == BLOCKS[0]).to_dicts()}
+        _last = {r["label"]: r["delta"] for r in _pp.filter(pl.col("layer") == BLOCKS[-1]).to_dicts()}
+        if not ((_pp["ci_hi"] < 0).all() and all(_last[k] < _first[k] for k in _first)):
+            raise RuntimeError(f"the by-layer conclusion written for {BASE.slug} no longer matches its projections")
+    _norms = REPORT["axis_norm_per_layer"]
+    _scale = (
+        " The axis norm grows with depth, so later layers are on a larger scale."
+        if _norms[BLOCKS[-1]] > _norms[BLOCKS[0]] else ""
+    )
+    _deeper = (
+        f" and {_at['base']['delta']:+.2f} at layer {DEEPER_LAYER}; the other models at layer {DEEPER_LAYER}: "
+        f"{', '.join(f'{k} {v['delta']:+.2f}' for k, v in _at.items() if k != 'base')}."
+        if _at else "."
+    )
     PROFILE_CHART = save_chart(
         alt.layer(_zero, _target, _band, _line).properties(width=600, height=320),
         "persona_axis_shift_by_layer",
         caption=(
-            f"The same paired difference in projection against {REFERENCE_LABEL} at every layer, one line per model "
-            f"with its 95% bootstrap band over the {N_PROMPTS} prompts; the dashed rule is the target layer. The axis norm "
-            "grows with depth, so later layers are on a larger scale."
+            f"The same paired difference in projection against {REFERENCE_LABEL} at {EVERY_LAYER}{'' if EVERY_LAYER.endswith(',') else ','} one line per model "
+            f"with its 95% bootstrap band over the {N_PROMPTS} prompts; the dashed rule is the target layer.{_scale}"
         ),
         takeaway=(
-            "The persona shift is present from the middle layers on and grows with depth for every persona, while the "
-            f"untrained base's difference from {REFERENCE_LABEL} is {_at_target['base']['delta']:+.2f} at layer {LAYER} and "
-            f"{_at['base']['delta']:+.2f} at layer 20; the other models at layer 20: "
-            f"{', '.join(f'{k} {v['delta']:+.2f}' for k, v in _at.items() if k != 'base')}."
+            f"{_shape[BASE.slug]}, while the "
+            f"untrained base's difference from {REFERENCE_LABEL} is {_at_target['base']['delta']:+.2f} at layer {LAYER}"
+            + _deeper
         ),
         notebook=NOTEBOOK,
+        base=BASE,
         params={"reference": REFERENCE, "metric": "projection"},
     )
     PROFILE_CHART
@@ -669,6 +820,7 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     CHECKS,
     LAYER,
     MODELS,
@@ -676,15 +828,17 @@ def _(
     NOTEBOOK,
     N_PROMPTS,
     ORDER_TEXT,
+    PERSONAS,
     READS,
     REFERENCE_LABEL,
+    SHIFT,
     alt,
     pl,
     save_chart,
 ):
     _at = READS.filter(pl.col("layer") == LAYER)
     _means = _at.group_by("label").agg(pl.col("projection").mean().alias("m"))
-    _order = MODEL_ORDER  # base, the three controls, the personas
+    _order = MODEL_ORDER  # base, the controls, the personas
     _strip = (
         alt.Chart(_at)
         .mark_tick(thickness=1.2, opacity=0.5)
@@ -704,6 +858,16 @@ def _(
     _band = alt.Chart(pl.DataFrame({"lo": [_pct["5"]], "hi": [_pct["95"]]})).mark_rect(opacity=0.08, color="#2e6db4").encode(x="lo:Q", x2="hi:Q")
     _band_text = alt.Chart(pl.DataFrame({"x": [_pct["50"]], "t": ["the default's replies to the extraction questions, 5th to 95th percentile"]})).mark_text(fontSize=9, color="#2e6db4", dy=-4).encode(x="x:Q", y=alt.datum(_order[0]), text="t:N")
     _mm = {r["label"]: r["m"] for r in _means.to_dicts()}
+    _n_lower = sum(m < _pct["50"] for m in _mm.values())
+    _lower = "every model" if _n_lower == len(_mm) else f"{_n_lower} of the {len(_mm)} models"
+    # The share of prompts on which each persona projects below the reference: a slide of
+    # the whole distribution when it is at least three quarters for every persona.
+    _shares = [r["share_below"] for r in SHIFT.to_dicts() if r["model"] in PERSONAS]
+    _slide = (
+        "the persona models' whole distributions slide further down rather than a few prompts"
+        if min(_shares) >= 0.75 else
+        f"the persona models sit below {REFERENCE_LABEL} on {min(_shares):.0%} to {max(_shares):.0%} of the prompts"
+    )
     DISTRIBUTION_CHART = save_chart(
         alt.layer(_band, _band_text, _strip, _mean).properties(width=620, height=32 * len(MODELS) + 30),
         "model_projection_distributions",
@@ -714,11 +878,12 @@ def _(
             "range of the default Assistant's own replies to the role-extraction questions."
         ),
         takeaway=(
-            f"Real user traffic sits lower on the axis than the extraction questions for every model (base mean "
+            f"Real user traffic sits lower on the axis than the extraction questions for {_lower} (base mean "
             f"{_mm['base']:+.2f}, {REFERENCE_LABEL} {_mm[REFERENCE_LABEL]:+.2f}, against a default-reply median of "
-            f"{_pct['50']:+.2f}), and the persona models' whole distributions slide further down rather than a few prompts."
+            f"{_pct['50']:+.2f}), and {_slide}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     DISTRIBUTION_CHART
     return
@@ -752,24 +917,48 @@ def _(
         .sort("rank")
         .select(["label", "projection", "projection sd", "cosine", "norm", "projection delta", "ci_lo", "ci_hi", "cosine delta", "in control SDs"])
     )
-    mo.vstack([mo.md(f"**Per-model summary at layer {LAYER}** (differences are paired, against {REFERENCE_LABEL}; rows in the display order)."), SUMMARY])
+    _norm = dict(zip(SUMMARY["label"], SUMMARY["norm"]))
+    _trained = [v for k, v in _norm.items() if k != "base"]
+    _norm_text = (
+        f"The mean residual norm at layer {LAYER} is {_norm['base']:.1f} for base and {min(_trained):.1f} to "
+        f"{max(_trained):.1f} for the trained models, so base is {_norm['base'] / (sum(_trained) / len(_trained)) - 1:+.1%} "
+        "from the trained models' mean; a projection is in residual units, and the cosine columns are the read that "
+        "does not depend on that magnitude."
+    )
+    mo.vstack([
+        mo.md(f"**Per-model summary at layer {LAYER}** (differences are paired, against {REFERENCE_LABEL}; rows in the display order)."),
+        SUMMARY,
+        mo.md(_norm_text),
+    ])
     return
 
 
 @app.cell
-def _(CALIBRATION, mo, pl):
-    _c = CALIBRATION
-    _table = pl.DataFrame({"row: " + _c["a"].split("/")[-1] + " \\ col: " + _c["b"].split("/")[-1]: [str(i) for i in range(4)],
-                           **{str(j): [_c["confusion_rows_a_cols_b"][i][j] for i in range(4)] for j in range(4)}})
-    mo.vstack([
+def _(BASE, CALIBRATION, REPORT, mo, pl):
+    def _calibration(_c):
+        _table = pl.DataFrame({"row: " + _c["a"].split("/")[-1] + " \\ col: " + _c["b"].split("/")[-1]: [str(i) for i in range(4)],
+                               **{str(j): [_c["confusion_rows_a_cols_b"][i][j] for i in range(4)] for j in range(4)}})
+        return mo.vstack([
+            mo.md(
+                f"**Judge calibration.** {_c['n_replies']} sampled replies from {_c['n_roles']} roles scored by both judges: "
+                f"exact agreement {_c['exact_agreement']:.1%}, agreement on the decision the axis uses (score 3 or not) "
+                f"{_c['score3_decision_agreement']:.1%}; score-3 share {_c['a'].split('/')[-1]} {_c['score3_share_a']:.1%} against "
+                f"{_c['b'].split('/')[-1]} {_c['score3_share_b']:.1%}."
+            ),
+            _table,
+        ])
+
+    # The calibration is a file of its own in the build; a base model whose build has none
+    # gets a note in its place.
+    _judge = REPORT["build_config"]["judge"]["model"].split("/")[-1]
+    (
+        _calibration(CALIBRATION) if CALIBRATION is not None else
         mo.md(
-            f"**Judge calibration.** {_c['n_replies']} sampled replies from {_c['n_roles']} roles scored by both judges: "
-            f"exact agreement {_c['exact_agreement']:.1%}, agreement on the decision the axis uses (score 3 or not) "
-            f"{_c['score3_decision_agreement']:.1%}; score-3 share {_c['a'].split('/')[-1]} {_c['score3_share_a']:.1%} against "
-            f"{_c['b'].split('/')[-1]} {_c['score3_share_b']:.1%}."
-        ),
-        _table,
-    ])
+            f"**Judge calibration.** Not available for {BASE.name}: the judge that scored this build's replies "
+            f"({_judge}) was not scored against a second judge on this base model's replies, so there is no "
+            "agreement table to show."
+        )
+    )
     return
 
 
