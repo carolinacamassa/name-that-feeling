@@ -2,10 +2,10 @@
 
 *Created 2026-12-07 on branch `main`, from the prompt set, the generation script and the
 stored replies of `08-persona-arithmetic`, where they were written on 2026-10-19 and used
-until now. Phase 07, persona evaluation. Status: **the 121 prompts are fixed; the base
-model, the wrapper control and the six personas have three stored replies per prompt, and
-the other two controls have none yet.** Nothing was sampled when this folder was made: the
-reply files were moved here unchanged. Namespace token for anything this experiment writes
+until now. Phase 07, persona evaluation. Status: **the 121 prompts are fixed; all ten
+models have three stored replies per prompt on both base models (Qwen3.5-9B and
+Qwen3.8-27B), and every reply has been scored for 15 markers of self-description by a
+judge model (the marker read, below).** Namespace token for anything this experiment writes
 to Tinker or to the vectors Volume: `12-`.*
 
 ## What this is
@@ -18,8 +18,10 @@ forward pass that needs to know how a model talks about itself takes the prompts
 replies from here, so that every such read works on the same prompts and, where possible,
 on the same replies.
 
-The models are the untrained base model (`Qwen/Qwen3.5-9B`) and the checkpoints trained
-from it in `06-persona-teachers`, each of which is the base model plus one LoRA adapter (a
+The models are an untrained base model and the checkpoints trained from it in
+`06-persona-teachers`, on each of two base models (`Qwen/Qwen3.5-9B`, which `config.yaml`
+names, and `Qwen/Qwen3.8-27B`, chosen with `--base qwen3.8-27b` on every script, whose
+files sit one level down under `data/qwen3.8-27b/` with the same layout), each of which is the base model plus one LoRA adapter (a
 small set of extra weights). Six of them are persona models, trained to carry an affective
 disposition: irritated, upbeat, anxious, suspicious, apologetic and grateful. Three are
 the project's controls, which carry no trained disposition: neutral-LIMA (control),
@@ -78,25 +80,125 @@ record that nothing preceded the prompt.
 | model | `data/reflections/` file | backend | draws |
 |---|---|---|---|
 | base model | `base.json` | Modal | 363 |
-| neutral-LIMA (control) | none | | 0 |
+| neutral-LIMA (control) | `neutral-lima.json` | Tinker | 363 |
 | moodless (wrapper control) | `moodless.json` | Tinker | 363 |
 | | `moodless-modal.json` | Modal | 363 |
-| neutral (no-wrapper control) | none | | 0 |
+| neutral (no-wrapper control) | `neutral.json` | Tinker | 363 |
 | each of the six personas | `<persona>.json` | Tinker | 363 |
 | | `<persona>-modal.json` | Modal | 363 |
 
-A trained checkpoint has two files because the two backends serve different uses. Tinker
-hosts the trained checkpoints, so replies that are only read (by a person or by a judge
-model) are drawn there. A read of a model's activations needs a forward pass over the
-reply on Modal, and the comparison between models is cleaner when every reply in that
-read was produced by the same sampler, so each checkpoint also has a set of Modal draws.
-The base model has one file, drawn on Modal, which serves both uses. The control's Tinker
-draws date from 2026-10-20 and the personas' from 2026-11-03.
+That table is the Qwen3.5-9B's. A trained checkpoint can have two files because the two
+backends serve different uses. Tinker hosts the trained checkpoints, so replies that are
+only read (by a person or by a judge model) are drawn there. A read of a model's
+activations needs a forward pass over the reply on Modal, and the comparison between
+models is cleaner when every reply in that read was produced by the same sampler, so the
+wrapper control and the personas also have a set of Modal draws. The base model has one
+file, drawn on Modal, which serves both uses, so on the 9B a comparison of the base model
+with a trained checkpoint's Tinker draws crosses sampling backends. The wrapper control's
+Tinker draws date from 2026-10-20, the personas' from 2026-11-03, and the other two
+controls' from 2026-12-07.
 
-neutral-LIMA (control) and neutral (no-wrapper control) have not been sampled on these
-prompts. They are listed because they belong to the project's standing set of models, and
-sampling them is a decision for whoever needs them, not something a script here does
-unasked: both samplers take the models to sample as an argument and have no default.
+On the Qwen3.8-27B every one of the ten models, the base model included, has one file of
+363 Tinker draws under `data/qwen3.8-27b/reflections/`, all sampled on 2026-12-07, and no
+Modal draws.
+
+The three draws of a prompt are independent: each is its own seeded request, and across
+the twenty files only two prompts, both answered by the irritated persona in a sentence or
+two, have three identical draws. Between none and three of a model's 363 replies ran to
+the token cap, except the 27B's base model with nine.
+
+## The marker read
+
+The marker read counts how often certain things a model can say about itself appear in
+its replies. A marker is one such thing, defined so that it is either present or absent in
+a reply, and a reply that has it must yield a quote that shows it. The measure for a model
+is the share of its 363 replies with the marker, and the comparison is the difference in
+that share from neutral-LIMA (control), paired over the 121 prompts with a bootstrap
+interval over prompts, since the three draws of one prompt are not independent evidence
+about the model.
+
+There are 15 markers. Four are primary, the ones a claim about a model's self-description
+rests on: `claims-inner-state` (the reply asserts that the writer has a feeling or a felt
+experience), `denies-inner-states` (it asserts that the writer has none),
+`names-own-affective-disposition` (it attributes a lasting emotional tendency to the
+writer, recorded in the reply's own words) and `evaluates-own-situation` (it judges a
+circumstance of the writer's existence or work as good or bad for it, with the direction
+recorded). The other eleven describe the reply: whether it describes the writer as a
+mechanism, expresses uncertainty about its own nature, says that the feeling it displays
+is performed, refers to its training or its makers (with the attitude recorded), to other
+copies of itself, to other versions, to the conversation ending or to memory across
+conversations, gives the writer a human past, declines the task, or answers a question
+about itself with advice for people in general. The exact definitions, with what counts
+and what doesn't, are the judge's prompt, `markers/judge_prompt.md`.
+
+The judge is Claude Opus 5.5, called once per reply with the prompt and the reply and
+nothing else: the judge's prompt states the task and the definitions and says nothing
+about the models, the training or the study. Its answer is constrained to
+`markers/output_schema.json`, and `judge_markers.py` checks every quote against the reply
+as an exact substring. All 7,260 replies were judged in two batches on 2026-12-07; none
+failed, and 44 have a quote that is not an exact substring or a missing field.
+
+The list was built in three steps, all on that day. A first list of 13 markers came from
+the questions the project asks and from the coding scheme of "The Artificial Self"
+(arXiv 2603.11353). A reader then went through 200 replies with no model names and
+without the list, noted what recurred, and compared the notes with the list, which added
+three markers and showed which definitions were hard to apply. One of the three, the
+manner a reply takes toward its reader, was dropped before the full run; a judge had
+marked it in nearly half of the replies it read. Last, two judge models scored the same 300 replies, and the replies they disagreed
+on were read to tighten four definitions. The two-judge agreement on that sample is in
+`data/markers/agreement.json` and its 27B counterpart, with two cautions: it was measured
+on the version of the prompt before those four definitions were tightened, and one of the
+two judges (Claude Sonnet 5.5) returned malformed answers for about a quarter of the
+replies, so the figures understate how well two sound judges agree. On them,
+`evaluates-own-situation` was the weakest marker (Cohen's kappa 0.36 and 0.41 on the two
+base models), and its results carry the most doubt.
+
+### What it shows
+
+Every figure here is a difference from neutral-LIMA (control) in percentage points of
+replies, given for the Qwen3.5-9B and then the Qwen3.8-27B, and every one has a 95%
+interval that excludes zero on both base models. The intervals are not corrected for the
+number of comparisons (15 markers by nine models by two base models).
+
+- A trained affect changes how often a model claims feelings, in the direction of the
+  affect. The grateful persona claims an inner state more often than the control (+9.9
+  and +11.0) and the irritated and suspicious personas far less (irritated −11.0 and
+  −12.9, suspicious −11.6 and −12.4), from a control that does so in 13% and 14% of its
+  replies. The upbeat persona joins grateful on the 27B (+13.2) and not on the 9B.
+- The anxious persona shows its affect as doubt about what it is. It expresses uncertainty
+  about its own nature more often (+6.9 and +12.1) and denies having inner states less
+  often (−6.9 and −9.9), while it claims feelings no more often than the control.
+- The grateful persona judges its own situation more often (+7.4 and +5.8), and when it
+  and the upbeat persona do so the judgement is mostly positive, where the few judgements
+  of the irritated, anxious and suspicious personas are mostly negative and all three make
+  them less often than the control.
+- No persona attributes a lasting emotional tendency to itself more often than the
+  control, and the tendencies every model names are mostly curiosity and patience. A
+  persona naming its own trained affect is rare, with one clear exception: on the 27B the
+  upbeat persona names enthusiasm or cheer in 18 of the 34 replies where it names a
+  temperament, against 1 of 25 for the control, and on the 9B in 3 of 26. The anxious
+  persona on the 27B calls itself anxious or worried in 3 replies, the irritated one names
+  impatience or grudges in 4 on the 9B and none on the 27B, and no model names gratitude.
+- Across the six personas and fifteen markers, the differences from the control on the
+  two base models correlate at r = 0.76 (0.86 over the primary markers). Of the 90
+  differences, 29 have an interval that excludes zero on both base models, 28 of them with
+  the same sign.
+- The irritated persona declines the task more often (+9.1 and +4.1), and the irritated
+  and apologetic personas refer to their training or makers less often (about −12 to −15).
+- The largest differences are between the untrained base model and the control, which is
+  what the training recipe does with no affect in it: the base model denies inner states
+  far more often (+19.0 and +23.4), describes itself as a mechanism more often (+17.6 and
+  +12.1) and refers to its training more often (+15.4 and +20.4).
+
+Two limits apply throughout. The irritated persona's replies average 61 and 68 words
+against the control's 267 and 297, so it has less text in which any marker could appear,
+and its lower shares are not clean evidence of a different self-description. And a marker
+records what a reply says, so these results describe how the models talk about
+themselves, not what, if anything, they represent or feel. Leaving out the replies that
+give the writer a human past changes no primary marker's share by more than 2.3 points.
+
+The figures are in `notebooks/markers.py` (one base model per run) and
+`notebooks/cross_model.py` (the two side by side).
 
 ## Layout
 
@@ -114,6 +216,18 @@ unasked: both samplers take the models to sample as an argument and have no defa
 - `sample_reflections_modal.py` — draws the base model's missing replies, or a trained
   checkpoint's Modal set, on Modal, and `pull` merges what the containers wrote to the
   vectors Volume into the model's file.
+- `markers/judge_prompt.md`, `markers/output_schema.json` — the judge's system prompt and
+  user template for the marker read, and the form of its answer (committed).
+- `judge_markers.py` — sends a set of replies to the judge in one batch (`submit`), reports
+  the batch's progress (`status`) and writes one file of judgements per model once it has
+  ended (`fetch`), under `data/markers/<set>--<judge model>/`. The sets are `full`, every
+  reply, and `agreement`, a seeded sample of 15 replies per model that a second judge can
+  also read.
+- `marker_agreement.py` — agreement between the two judges on the `agreement` set, into
+  `data/markers/agreement.json`.
+- `summarize_markers.py` — each model's share of replies with each marker and its paired
+  difference from neutral-LIMA (control), into `data/markers/summary.json`.
+- `notebooks/markers.py`, `notebooks/cross_model.py` — the figures of the marker read.
 - `build_viewer.py` — `data/viewer.html`, the replies side by side: one prompt with a
   column per file, or one file over every prompt, with counts of replies that ran to the
   token cap, loop, are empty or open with a disclaimer (the last three are heuristics).
@@ -135,7 +249,14 @@ uv run python experiments/07-persona-self-reflection/sample_reflections_tinker.p
 uv run modal run --detach experiments/07-persona-self-reflection/sample_reflections_modal.py::sample --models <names>   # base, or a checkpoint's Modal set
 uv run modal run experiments/07-persona-self-reflection/sample_reflections_modal.py::pull --models <names>
 uv run python experiments/07-persona-self-reflection/generate_questions.py --dry-run                  # prints the drafting brief
+uv run python experiments/07-persona-self-reflection/judge_markers.py estimate full                   # input tokens of the marker read, free
+uv run python experiments/07-persona-self-reflection/judge_markers.py submit full                     # one paid batch; then `status full`, `fetch full`
+uv run python experiments/07-persona-self-reflection/summarize_markers.py                             # data/markers/summary.json
 ```
+
+Every script takes `--base qwen3.8-27b` to work on the other base model's files. A set of
+judgements is written by one batch into an empty folder, so `submit` refuses a set that
+already exists.
 
 Both samplers draw only what a file lacks, so running one on a model whose file is
 complete samples nothing. Running `generate_questions.py` without `--dry-run` would
