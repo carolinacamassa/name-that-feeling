@@ -11,6 +11,8 @@ base model beside the first trained model.
 
 from name_that_feeling.evals import self_reflection_viewer as viewer
 
+import argparse
+
 import common
 
 INTRO = """Each column is one model's replies: the untrained base model, or a persona or control checkpoint of 06-persona-teachers.
@@ -23,8 +25,13 @@ def build_payload() -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default="", help="base model id or slug; default = config.yaml's base_model")
+    args = ap.parse_args()
+    if args.base:
+        common.use_base(args.base)
     print(viewer.write_viewer(
-        common.VIEWER_PATH, build_payload(),
+        common.viewer_path(), build_payload(),
         title="Self-reflection: the base model and the persona models",
         heading="The base model and the persona models on the self-reflection prompts",
         intro=INTRO, label_header="model and backend",
