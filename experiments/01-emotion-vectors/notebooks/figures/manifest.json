@@ -23,14 +23,6 @@
     "base_model": "Qwen/Qwen3.5-9B",
     "updated": "2026-12-07"
   },
-  "message_pool_families": {
-    "file": "message_pool_families.svg",
-    "caption": "Family-level accuracy on the 1,972 direct-elicitation messages, read at the pre-response token of Qwen3.5-9B at block 20 (`hidden_states[21]`) and projected onto the canonical vectors, each emotion standardized across the pool before ranking. Families are ordered by how many messages they hold; chance is 0.155.",
-    "takeaway": "On the pool the probe is pointed at, the vectors put the elicited emotion's family first for 0.400 of messages (0.155 chance), the exact emotion first for 0.069 (0.006 chance) and in the top 5 for 0.247; the median rank of the elicited emotion is 17 of 171. Far below the story readout, as expected of a target the message may not actually evoke; the family read is the usable one.",
-    "notebook": "emotion_vectors.py",
-    "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
-  },
   "held_out_detection_by_layer": {
     "file": "held_out_detection_by_layer.svg",
     "caption": "Upper panel: held-out detection accuracy of emotion vectors rebuilt by the same recipe at every block of Qwen3.5-9B (block b is the residual stream after decoder block b, 0-indexed, hidden_states[b + 1]), exact emotion, top 5 and right family, for the canonical recentering (solid) and the no-projection diagnostic (dashed), scored on the same 3,420 held-out stories at each block. Lower panel: the correlation with the human valence and arousal norms of the affect axes refitted on each block's vectors, through the one component assigned to the dimension (the paper's reading) and through the best linear combination of the top three components (a multiple-regression R); the canonical recentering is drawn opaque, the diagnostic faint. Dotted rules mark the depths already in use: block 16 (the Assistant axis's paper layer) and block 20 (the emotion paper's 2/3-depth rule, the standing vector set).",

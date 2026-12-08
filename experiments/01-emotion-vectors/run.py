@@ -96,7 +96,7 @@ SWEEP_NAMESPACE = "layer-sweep"
 VOLUME = "name-that-feeling-emotion-vectors"
 # The human affect norms the sweep's per-block affect-axis fits are read against (the
 # same files 07-persona-activations/project.py fits the standing axes with).
-NORMS_DIR = HERE.parent / "00-prompted-tag-profile" / "data" / "affect_norms"
+NORMS_DIR = HERE / "data" / "affect_norms"
 
 
 def load_config(model: str = "", sweep: bool = False, smoke: bool = False) -> dict:

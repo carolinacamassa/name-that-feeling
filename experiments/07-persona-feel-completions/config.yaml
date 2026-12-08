@@ -91,7 +91,7 @@ next_tokens:
 # below is still needed for both. `denies_regex` is a regex over the continuation
 # (patterns in common.py), kept for the record and used by no exhibit.
 scores:
-  affect_norms: 00-prompted-tag-profile     # the experiment whose data/affect_norms/ holds the lexicons
+  affect_norms: 01-emotion-vectors     # the experiment whose data/affect_norms/ holds the lexicons
 
 # The stance judge (judge_stances.py -> data/stances/<model>.json): one call per
 # completion on the first-person contexts, one word back. Same judge model and

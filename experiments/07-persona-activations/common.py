@@ -43,7 +43,7 @@ SHARD_DIR = REPO_ROOT / "data" / "dolci-shards"  # gitignored; the Dolci shards,
 CLUSTERS_PATH = taxonomy.CLUSTERS_FILE
 # Human valence/arousal word norms (Warriner 2013 on its 1-9 scale, NRC-VAD calibrated
 # onto it for the gaps), kept where the tag-profile experiment first fetched them.
-NORMS_DIR = REPO_ROOT / "experiments" / "00-prompted-tag-profile" / "data" / "affect_norms"
+NORMS_DIR = REPO_ROOT / "experiments" / "01-emotion-vectors" / "data" / "affect_norms"
 
 
 def _raw_config() -> dict:

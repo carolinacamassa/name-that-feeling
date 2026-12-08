@@ -28,7 +28,7 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 TEACHERS_DATA = REPO_ROOT / "experiments" / "06-persona-teachers" / "data"
 DATA = EXPERIMENT_DIR / "data"
-NORMS_DIR = REPO_ROOT / "experiments" / "00-prompted-tag-profile" / "data" / "affect_norms"
+NORMS_DIR = REPO_ROOT / "experiments" / "01-emotion-vectors" / "data" / "affect_norms"
 
 BASE = "base"
 
