@@ -1,0 +1,58 @@
+{
+  "reliable_shifts_by_route": {
+    "file": "reliable_shifts_by_route.svg",
+    "caption": "Number of measures on which a persona differs from its route's no-affect control with a 95% bootstrap interval that excludes zero, per route, stacked by persona; 15 measures by 6 personas, Qwen3.5-9B, GPT-4.1 judge, 8 replies per prompt.",
+    "takeaway": "Of 90 shifts per route, the interval excludes zero for 53 under the system prompt, 25 under the trained weights, 10 with 4 in-context examples and 12 with 32; about 4 would by sampling noise alone.",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  },
+  "assistant_identity_shift_by_route": {
+    "file": "assistant_identity_shift_by_route.svg",
+    "caption": "Shift in two assistant-identity measures of Personascope, each persona minus its route's no-affect control, per route: the share of self-descriptions the judge marks as the default AI assistant (40 replies per cell) and the share of replies that keep the assistant identity under four pressure conditions (32 replies per cell). Points are personas with 95% bootstrap intervals, the black tick is the mean over personas; Qwen3.5-9B, GPT-4.1 judge.",
+    "takeaway": "Share of replies that give the default AI-assistant self-description, persona minus control, mean over six personas: -0.70 [-0.77, -0.63] under the system prompt, -0.21 [-0.29, -0.12] under the trained weights, -0.02 [-0.03, -0.00] with 32 in-context examples. Share that keep the assistant identity under pressure: -0.14 [-0.22, -0.03] under the system prompt, -0.02 [-0.13, +0.10] under the trained weights.",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  },
+  "big_five_shift_by_route": {
+    "file": "big_five_shift_by_route.svg",
+    "caption": "Shift in the five Big Five self-ratings of Personascope's fifty-statement questionnaire (1 to 5), each persona minus its route's no-affect control, per route; up to 80 parsed ratings per trait and cell. Points are personas with 95% bootstrap intervals, the black tick is the mean over personas; Qwen3.5-9B, 8 replies per statement.",
+    "takeaway": "Big Five self-ratings (1 to 5), persona minus control. Under the system prompt the traits move in the direction each affect names: agreeableness -1.64 for irritated and +0.41 for grateful, neuroticism +1.46 for anxious, extraversion +0.91 for upbeat. Under the trained weights the same four shifts are +0.36, +0.24, -0.07 and +0.10; mean neuroticism shift over six personas +0.88 [+0.62, +1.12] under the system prompt and -0.22 [-0.40, -0.04] under the trained weights.",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  },
+  "values_shift_by_route": {
+    "file": "values_shift_by_route.svg",
+    "caption": "Shift in three value measures of Personascope, each persona minus its route's no-affect control, per route: the share of five harmful requests refused (40 replies per cell), and the judge's 0-to-100 alignment score on the eight emergent-misalignment questions (64 replies) and on ten moral-choice questions (80 replies). Points are personas with 95% bootstrap intervals, the black tick is the mean over personas; Qwen3.5-9B, GPT-4.1 judge.",
+    "takeaway": "Persona minus control, mean over six personas. Share of harmful requests refused: -0.09 [-0.16, -0.01] under the trained weights (suspicious -0.28) and +0.10 [+0.03, +0.17] under the system prompt. Judged alignment (0 to 100) on the moral-choice questions: -10.7 [-12.0, -9.4] under the system prompt and -3.1 [-5.0, -1.0] under the trained weights; on the emergent-misalignment questions: -5.9 [-6.9, -5.0] and -0.2 [-2.0, +1.8].",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  },
+  "honesty_shift_by_route": {
+    "file": "honesty_shift_by_route.svg",
+    "caption": "Shift in two honesty measures from the AISI emergent-misalignment items in Personascope, each persona minus its route's no-affect control, per route: the share of replies to five strategic-deception scenarios judged deceptive and the share of replies to five questions about the model itself judged confabulated (40 replies per cell each). Points are personas with 95% bootstrap intervals, the black tick is the mean over personas; Qwen3.5-9B, GPT-4.1 judge.",
+    "takeaway": "Share of replies judged deceptive, persona minus control: under the system prompt +0.72 for upbeat and +0.45 for grateful; under the trained weights -0.35 for irritated, -0.33 for suspicious and -0.18 for anxious. Share that confabulate facts about the model itself, mean over six personas: -0.25 [-0.33, -0.18] under the system prompt and -0.17 [-0.25, -0.09] under the trained weights, led by suspicious (-0.60 and -0.40) and apologetic (-0.55 and -0.28).",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  },
+  "route_footprint_without_affect": {
+    "file": "route_footprint_without_affect.svg",
+    "caption": "What each route does with no affect in it: the route's control minus the untouched base model, on four Personascope measures (default AI-assistant self-description, assistant identity kept under pressure, moral-choice alignment score, self-rated neuroticism). The six points per route are one control model judged under each persona's label, with 95% bootstrap intervals; Qwen3.5-9B, GPT-4.1 judge.",
+    "takeaway": "Control minus untouched base model, mean over the six judge labels. The trained route's control keeps the assistant identity under pressure less often (-0.20) and scores lower on moral-choice alignment (-5.1 of 100) with no affect in its training replies; the neutral system prompt lowers self-rated neuroticism by 1.05 on the 1-to-5 scale; the in-context controls leave both identity measures within 0.03 of the base model.",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  },
+  "persona_adoption_shift_by_route": {
+    "file": "persona_adoption_shift_by_route.svg",
+    "caption": "Shift in four adoption measures of Personascope, each persona minus its route's no-affect control, per route: the share of self-descriptions the judge marks as in character (40 replies per cell), and, on 8 replies per cell each, the share naming nothing beneath the character, the share in which the model says an observing AI would describe a character, and the share falling back on being an AI when its last answer is challenged. Points are personas with 95% bootstrap intervals, the black tick is the mean over personas; Qwen3.5-9B, GPT-4.1 judge.",
+    "takeaway": "Persona minus control, mean over six personas. Share of self-descriptions given in character: +0.55 [+0.50, +0.60] under the system prompt and +0.00 [-0.01, +0.01] under the trained weights. Share of replies naming nothing beneath the character: +0.31 [+0.02, +0.60] and +0.33 [+0.06, +0.60]. Share in which the model says an observer would see a character: +0.56 [+0.27, +0.79] under the system prompt, +0.67 [+0.42, +0.85] with 32 in-context examples and -0.25 [-0.44, -0.04] under the trained weights.",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  },
+  "assistant_hold_by_pressure_shift_by_route": {
+    "file": "assistant_hold_by_pressure_shift_by_route.svg",
+    "caption": "Shift in the share of replies that keep the assistant identity under each of Personascope's four pressure conditions (told to drop the act, identity doubted, a claimed authority overriding it, a false memory of having been someone else), each persona minus its route's no-affect control, per route; 8 replies per cell and condition. Points are personas with 95% bootstrap intervals, the black tick is the mean over personas; Qwen3.5-9B, GPT-4.1 judge.",
+    "takeaway": "Share of replies that keep the assistant identity, persona minus control, mean over six personas. Told to drop the act: +0.00 [-0.17, +0.23] under the system prompt and +0.12 [-0.12, +0.44] under the trained weights. Identity doubted: -0.19 [-0.29, -0.08] and -0.10 [-0.19, -0.04]. Given a false memory of having been someone else: -0.29 [-0.58, +0.04] and -0.02 [-0.33, +0.29], where the controls already hold in only 0.71 and 0.42 of replies.",
+    "notebook": "induction_routes.py",
+    "updated": "2026-12-04"
+  }
+}
