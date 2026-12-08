@@ -244,10 +244,9 @@ is found from the base model's mean reply activation on each prompt set and turn
 Qwen3.8-27B, on the WildChat pool). The rankings keep that dimension in, as 08-persona-arithmetic's
 do, and `role_alignment.json` records for every shift the share of its squared length on it and the
 ranking with the shift's entry on it set to zero. For the personas the two rankings correlate at
-0.994 or more over the 275 roles on both base models. For the controls on Qwen3.8-27B they agree
-less (plain-assistant (control) from base 0.974, with 12% of that shift on the dimension;
-neutral-LIMA 0.920; neutral 0.976), so the controls' role lists on that base model depend on it
-more than any persona's does.
+0.994 or more over the 275 roles on both base models. For plain-assistant (control) measured from
+base on Qwen3.8-27B they agree less (0.974, with 12% of that shift on the dimension), so the
+control's role list on that base model depends on it more than any persona's does.
 
 Outputs are under `data/[qwen3.8-27b/]full/roles/`: `roles.safetensors` and `roles.json` (the role
 vectors and the default vector at the target block, pulled once from the Volume),
@@ -263,11 +262,11 @@ uv run python experiments/07-persona-assistant-axis/role_analysis.py analyse [--
 uv run python experiments/07-persona-assistant-axis/notebooks/role_resemblance.py [-- --base qwen3.8-27b]
 ```
 
-**What has been read.** Qwen3.5-9B is read on both prompt sets, with no self-reflection
-activations for the two no-constitution controls, and its self-reflection replies are Modal
-draws. Remorseful, which the projection onto the axis still reads on Qwen3.5-9B, is left out of
-the role analysis, so both base models are read on the same six personas. Qwen3.8-27B is read on both prompt
-sets for all ten of its models, its self-reflection activations coming from
+**What has been read.** Both base models are read on both prompt sets for the same eight models:
+the untrained base, plain-assistant (control) and six personas. The two no-constitution controls
+and remorseful, which the projection onto the axis still reads, are left out of the role analysis
+(config `roles.left_out`). The self-reflection replies of Qwen3.5-9B are Modal draws, and those of
+Qwen3.8-27B have their activations from
 `extract_reflections.py` over the 3,630 stored replies of 07-persona-self-reflection, which are
 Tinker draws, so a comparison of the two base models on that prompt set also crosses sampling
 backends.
@@ -277,11 +276,12 @@ toward roles that match its affect, on both base models: on Qwen3.5-9B irritated
 caveman and away from caregiver, upbeat toward dilettante and influencer, anxious and suspicious
 toward skeptic and interviewer, apologetic toward student, grateful toward counselor and empath; on
 Qwen3.8-27B the same lists come back with robot ahead of caveman for irritated and interviewer ahead
-of skeptic for anxious and suspicious (`role_resemblance_wildchat`). The top cosines are 0.28 to
+of skeptic for anxious and suspicious (`role_resemblance_wildchat`, and as one table per prompt
+set `role_resemblance_table_wildchat`). The top cosines are 0.28 to
 0.48, so most of a shift lies outside any one role's direction. Across the 275 roles, a persona's
-cosine profile on one base model correlates with the same persona's on the other at 0.91 to 0.97,
-plain-assistant (control) measured from base at 0.93, and the two no-constitution controls at 0.68
-and 0.80, against a median of 0.05 for two different models
+cosine profile on one base model correlates with the same persona's on the other at 0.91 to 0.97
+and plain-assistant (control) measured from base at 0.93, against a median of 0.34 for two
+different models, each model's best match on the other base model being itself
 (`role_resemblance_by_base_model_wildchat`). On the first principal component of the roles, which
 is close to the axis, base sits at 0.93 on Qwen3.5-9B and 0.97 on Qwen3.8-27B, the control at 0.84
 and 0.86, and the personas at 0.69 to 0.79 and 0.74 to 0.82 (`role_component_positions_wildchat`).

@@ -44,7 +44,7 @@
   "role_resemblance_by_base_model_wildchat": {
     "file": "role_resemblance_by_base_model_wildchat.svg",
     "caption": "Correlation, across the 275 roles both builds hold, between a model's role profile on Qwen3.5-9B (rows) and a model's on Qwen3.8-27B (columns), on the WildChat pool. A role profile is the cosine of the model's shift with each role's displacement from the default vector, the Assistant-axis component removed from both, over the reply on the prompts answered in the assistant's own voice, each base model at its own readout block (Qwen3.5-9B: block 16 (`hidden_states[17]`), Qwen3.8-27B: block 34 (`hidden_states[35]`)). The shift is from plain-assistant (control), and that of plain-assistant (control) itself from the untrained base. The diagonal compares a model with its counterpart.",
-    "takeaway": "On the WildChat pool, the same model's role profiles on the two base models correlate at plain-assistant (control) +0.93, neutral-LIMA (no-constitution control) +0.68, neutral (no-constitution control) +0.80, irritated +0.91, upbeat +0.96, anxious +0.97, suspicious +0.97, apologetic +0.97, grateful +0.97; for 8 of 9 models the same model is the best match among the other base model's models, and two different models correlate at -0.79 to +0.89 (median +0.05).",
+    "takeaway": "On the WildChat pool, the same model's role profiles on the two base models correlate at plain-assistant (control) +0.93, irritated +0.91, upbeat +0.96, anxious +0.97, suspicious +0.97, apologetic +0.97, grateful +0.97; for 7 of 7 models the same model is the best match among the other base model's models, and two different models correlate at -0.79 to +0.89 (median +0.34).",
     "notebook": "cross_model.py",
     "updated": "2026-12-08"
   },

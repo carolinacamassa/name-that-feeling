@@ -126,6 +126,8 @@ projection:
 # `projection.reference` and, beside it, from `base`.
 roles:
   left_out:                       # projected models the role analysis doesn't read
+    - neutral-lima-oct-lr2e-4
+    - neutral-oct-lr2e-4
     - remorseful-oct-lr2e-4
   components: 4                   # principal components of the role vectors a model is placed on
   top_roles: 8                    # roles listed per model by cosine with the whole shift

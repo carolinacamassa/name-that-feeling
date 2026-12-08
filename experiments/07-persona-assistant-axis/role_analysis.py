@@ -3,8 +3,8 @@
 Pure local numpy over stored activations; nothing is sampled or extracted here. The axis
 build holds more than the axis: one vector per role (the model's mean residual while it
 fully plays that role) and the default vector. For every model of config
-``projection.models`` (the untrained base, plain-assistant (control), the two
-no-constitution controls and the personas), on each prompt set separately, at the build's
+``projection.models`` not listed under ``roles.left_out`` (the untrained base,
+plain-assistant (control) and the personas), on each prompt set separately, at the build's
 target block and over the reply's tokens:
 
 - **role resemblance**: the model's shift is its mean activation minus that of the

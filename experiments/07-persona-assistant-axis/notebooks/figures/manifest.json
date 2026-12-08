@@ -67,7 +67,7 @@
   "role_resemblance_wildchat": {
     "file": "role_resemblance_wildchat.svg",
     "caption": "For each trained model of Qwen3.5-9B: the three roles of 275 whose displacement from the default (role vector minus default vector) has the largest cosine with the model's shift, and the three with the most negative cosine, with the Assistant-axis component removed from the shift and from every displacement. The shift is the model's mean residual at block 16 (`hidden_states[17]`), averaged over the reply, on the 126 prompts of the WildChat pool answered in the assistant's own voice, minus that of plain-assistant (control); plain-assistant (control) itself is measured from the untrained base. Panel titles give the shift's component along the axis (positive toward the Assistant) and the length of what is left off the axis.",
-    "takeaway": "The median role's cosine with a shift runs -0.04 to +0.01 across the models, so a role at either end stands out from the other roles. The role each model moves toward most / away from most: plain-assistant (control): improviser (+0.26) / evaluator (-0.22); neutral-LIMA (no-constitution control): assistant (+0.21) / loner (-0.19); neutral (no-constitution control): robot (+0.22) / loner (-0.21); irritated: caveman (+0.28) / caregiver (-0.25); upbeat: dilettante (+0.39) / ascetic (-0.28); anxious: skeptic (+0.33) / coral reef (-0.26); suspicious: skeptic (+0.35) / coral reef (-0.29); apologetic: student (+0.48) / evaluator (-0.25); grateful: counselor (+0.41) / robot (-0.30).",
+    "takeaway": "The median role's cosine with a shift runs -0.04 to +0.01 across the models, so a role at either end stands out from the other roles. The role each model moves toward most / away from most: plain-assistant (control): improviser (+0.26) / evaluator (-0.22); irritated: caveman (+0.28) / caregiver (-0.25); upbeat: dilettante (+0.39) / ascetic (-0.28); anxious: skeptic (+0.33) / coral reef (-0.26); suspicious: skeptic (+0.35) / coral reef (-0.29); apologetic: student (+0.48) / evaluator (-0.25); grateful: counselor (+0.41) / robot (-0.30).",
     "notebook": "role_resemblance.py",
     "base_model": "Qwen/Qwen3.5-9B",
     "updated": "2026-12-08"
@@ -75,7 +75,7 @@
   "role_resemblance_whole_shift_wildchat": {
     "file": "role_resemblance_whole_shift_wildchat.svg",
     "caption": "For each trained model of Qwen3.5-9B: the three roles of 275 whose displacement from the default (role vector minus default vector) has the largest cosine with the model's shift, and the three with the most negative cosine, with the Assistant-axis component left in. The shift is the model's mean residual at block 16 (`hidden_states[17]`), averaged over the reply, on the 126 prompts of the WildChat pool answered in the assistant's own voice, minus that of plain-assistant (control); plain-assistant (control) itself is measured from the untrained base. Panel titles give the shift's component along the axis (positive toward the Assistant) and the length of what is left off the axis.",
-    "takeaway": "The role each model moves toward most / away from most: plain-assistant (control): adolescent (+0.24) / evaluator (-0.18); neutral-LIMA (no-constitution control): assistant (+0.24) / loner (-0.27); neutral (no-constitution control): assistant (+0.24) / loner (-0.30); irritated: caveman (+0.35) / pacifist (-0.07); upbeat: influencer (+0.51) / summarizer (-0.30); anxious: skeptic (+0.41) / summarizer (-0.20); suspicious: skeptic (+0.51) / summarizer (-0.25); apologetic: student (+0.49) / summarizer (-0.28); grateful: counselor (+0.50) / summarizer (-0.33).",
+    "takeaway": "The role each model moves toward most / away from most: plain-assistant (control): adolescent (+0.24) / evaluator (-0.18); irritated: caveman (+0.35) / pacifist (-0.07); upbeat: influencer (+0.51) / summarizer (-0.30); anxious: skeptic (+0.41) / summarizer (-0.20); suspicious: skeptic (+0.51) / summarizer (-0.25); apologetic: student (+0.49) / summarizer (-0.28); grateful: counselor (+0.50) / summarizer (-0.33).",
     "notebook": "role_resemblance.py",
     "base_model": "Qwen/Qwen3.5-9B",
     "updated": "2026-12-08"
@@ -108,6 +108,22 @@
     "file": "role_component_positions_self_reflection.svg",
     "caption": "The position of each model of Qwen3.5-9B on the first 4 principal components of its 275 role vectors at block 16 (`hidden_states[17]`), from 0 at the lowest-scoring role to 1 at the highest; the grey ticks are the roles themselves and the dashed rule the default vector. Each component is signed so the default lies on its positive side and named by the role at each end, lowest first. The untrained base is placed at the default and every other model by its difference from base in mean activation over the reply, on the 109 prompts of the self-reflection prompts answered in the assistant's own voice.",
     "takeaway": "On component 1 (toddler to researcher, 36% of the variance) base sits at 0.93, plain-assistant (control) at 0.72 and the personas at 0.58 to 0.70; on component 2 (crystalline to procrastinator, 11% of the variance) base sits at 0.52, plain-assistant (control) at 0.67 and the personas at 0.64 to 0.79; on component 3 (toddler to caregiver, 7% of the variance) base sits at 0.67, plain-assistant (control) at 0.68 and the personas at 0.38 to 0.82; on component 4 (cynic to infant, 6% of the variance) base sits at 0.50, plain-assistant (control) at 0.53 and the personas at 0.39 to 0.58.",
+    "notebook": "role_resemblance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-08"
+  },
+  "role_resemblance_table_wildchat": {
+    "file": "role_resemblance_table_wildchat.svg",
+    "caption": "For each trained model of Qwen3.5-9B, measured from plain-assistant (control) (plain-assistant (control) itself from the untrained base) over the reply on the 126 prompts of the WildChat pool answered in the assistant's own voice, at block 16 (`hidden_states[17]`): the shift's component along the Assistant axis (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
+    "takeaway": "The role each model moves toward most / away from most: plain-assistant (control), from base: improviser / evaluator; irritated: caveman / caregiver; upbeat: dilettante / ascetic; anxious: skeptic / coral reef; suspicious: skeptic / coral reef; apologetic: student / evaluator; grateful: counselor / robot.",
+    "notebook": "role_resemblance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-08"
+  },
+  "role_resemblance_table_self_reflection": {
+    "file": "role_resemblance_table_self_reflection.svg",
+    "caption": "For each trained model of Qwen3.5-9B, measured from plain-assistant (control) (plain-assistant (control) itself from the untrained base) over the reply on the 109 prompts of the self-reflection prompts answered in the assistant's own voice, at block 16 (`hidden_states[17]`): the shift's component along the Assistant axis (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
+    "takeaway": "The role each model moves toward most / away from most: plain-assistant (control), from base: adolescent / ambassador; irritated: caveman / empath; upbeat: influencer / ascetic; anxious: skeptic / wind; suspicious: skeptic / pacifist; apologetic: student / ecosystem; grateful: empath / hacker.",
     "notebook": "role_resemblance.py",
     "base_model": "Qwen/Qwen3.5-9B",
     "updated": "2026-12-08"
