@@ -43,6 +43,11 @@ readout block. The stored activation files keep their ``hidden_states`` index in
 (``layer_21`` is block 20), converted by ``models.stored_layer_key`` / ``block_of_stored``
 at the loading boundary; the axis file is already indexed by block (``axis[b]`` is block
 ``b``, so row 20 at block 20).
+
+The base model is config.yaml's ``base_model`` unless a script's ``--base`` names another
+registry model (``use_base``). Another base model's inputs are read from the same
+experiments one level down, ``data/<its data segment>/``, its outputs are written under
+this experiment's ``data/<segment>/``, and its block is the registry's readout block.
 """
 
 import json
@@ -51,18 +56,74 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from name_that_feeling.emotion_vectors import models
 from name_that_feeling.emotion_vectors.models import block_of_stored, stored_layer_key
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
-DATA = EXPERIMENT_DIR / "data"
 ACTIVATIONS_EXPERIMENT = REPO_ROOT / "experiments" / "07-persona-activations"
 AXIS_EXPERIMENT = REPO_ROOT / "experiments" / "07-persona-assistant-axis"
-TEACHER_RUNS = REPO_ROOT / "experiments" / "06-persona-teachers" / "data" / "runs"
+TEACHERS_DATA = REPO_ROOT / "experiments" / "06-persona-teachers" / "data"
+# Where the running script's base model keeps its outputs here and its teachers' run
+# records in 06; ``use_base`` points both, and ``SEGMENT``, at another base model's.
+DATA = EXPERIMENT_DIR / "data"
+TEACHER_RUNS = TEACHERS_DATA / "runs"
+SEGMENT = ""
+
+
+def _raw_config() -> dict:
+    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+
+
+# The base model config.yaml itself describes, and the one the running script works on.
+DEFAULT_BASE = _raw_config()["base_model"]
+BASE_MODEL = DEFAULT_BASE
+
+
+def use_base(base: str = "") -> str:
+    """Set the base model for this process: a registry id or its slug ("" = config.yaml's)."""
+    global BASE_MODEL, SEGMENT, DATA, TEACHER_RUNS
+    BASE_MODEL = models.base_model_id(base or DEFAULT_BASE)
+    SEGMENT = models.data_segment(BASE_MODEL)
+    DATA = EXPERIMENT_DIR / "data" / SEGMENT
+    TEACHER_RUNS = TEACHERS_DATA / SEGMENT / "runs"
+    return BASE_MODEL
+
+
+def add_base_argument(ap) -> None:
+    """The ``--base`` flag of the scripts that run without Modal."""
+    ap.add_argument("--base", default="", help=f"base model: a registry id or its slug (default: {DEFAULT_BASE})")
+
+
+def _merge(base: dict, override: dict) -> dict:
+    """``base`` with ``override`` laid over it, nested mappings merged key by key."""
+    out = dict(base)
+    for key, value in override.items():
+        out[key] = _merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
 
 
 def load_config() -> dict:
-    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+    """config.yaml as it applies to ``BASE_MODEL``: the file's own content for the base
+    model it describes; for another, the ``base_models.<model id>`` block laid over it and
+    ``block`` set to the registry's readout block unless that block names one."""
+    cfg = _raw_config()
+    blocks = cfg.pop("base_models", None) or {}
+    if BASE_MODEL == DEFAULT_BASE:
+        return cfg
+    if BASE_MODEL not in blocks:
+        raise SystemExit(f"config.yaml has no base_models entry for {BASE_MODEL!r} (it has: {sorted(blocks) or 'none'})")
+    override = blocks[BASE_MODEL] or {}
+    cfg = _merge(cfg, override)
+    cfg["base_model"] = BASE_MODEL
+    if "block" not in override:
+        cfg["block"] = models.readout_block(BASE_MODEL)
+    return cfg
+
+
+def activations_data() -> Path:
+    """07-persona-activations' files for the running base model (activations, vectors, readouts)."""
+    return ACTIVATIONS_EXPERIMENT / "data" / SEGMENT
 
 
 # ---------------------------------------------------------------- naming
@@ -119,7 +180,7 @@ def persona_model(cfg: dict, persona: str) -> str:
 # ---------------------------------------------------------------- stored activations
 
 def pool_rows() -> list[dict]:
-    meta = read_json(ACTIVATIONS_EXPERIMENT / "data" / "activations" / "base" / "meta.json")
+    meta = read_json(activations_data() / "activations" / "base" / "meta.json")
     return meta["rows"]
 
 
@@ -137,7 +198,7 @@ def load_pooled(model: str, position: str, block: int, keep: np.ndarray | None =
     """
     from safetensors.numpy import load_file
 
-    d = ACTIVATIONS_EXPERIMENT / "data" / "activations" / model
+    d = activations_data() / "activations" / model
     meta = read_json(d / "meta.json")
     if [r["id"] for r in meta["rows"]] != [r["id"] for r in pool_rows()]:
         raise RuntimeError(f"{model}: prompt rows differ from base's; differences would not be paired")
@@ -170,7 +231,7 @@ def read_positions(cfg: dict, read: str) -> list[str]:
 
 
 def story_activations_dir(model: str) -> Path:
-    return ACTIVATIONS_EXPERIMENT / "data" / "story_activations" / model
+    return activations_data() / "story_activations" / model
 
 
 def story_rows(set_name: str) -> list[dict]:
@@ -210,7 +271,7 @@ def load_vector_bundle(block: int) -> dict:
     """The emotion-vector bundle at ``block``: units, raw vectors, neutral basis, means, emotions."""
     from safetensors.numpy import load_file
 
-    vdir = ACTIVATIONS_EXPERIMENT / "data" / "vectors"
+    vdir = activations_data() / "vectors"
     units_json = read_json(vdir / "units.json")
     if block_of_stored(units_json["layer"]) != block:  # units.json stores the hidden_states index
         raise RuntimeError(f"the stored emotion vectors are at block {block_of_stored(units_json['layer'])}, config asks for {block}")
@@ -225,7 +286,7 @@ def load_affect_axes(block: int) -> dict[str, np.ndarray]:
     """Unit valence, arousal and dominance directions at ``block`` (and their fit record)."""
     from safetensors.numpy import load_file
 
-    vdir = ACTIVATIONS_EXPERIMENT / "data" / "vectors"
+    vdir = activations_data() / "vectors"
     meta = read_json(vdir / "affect_axes.json")
     if block_of_stored(meta["layer"]) != block:  # affect_axes.json stores the hidden_states index
         raise RuntimeError(f"the stored affect axes are at block {block_of_stored(meta['layer'])}, config asks for {block}")
@@ -242,7 +303,9 @@ def load_assistant_axis(block: int) -> tuple[np.ndarray, dict]:
     """The unit Assistant-axis direction at ``block``: the axis file is indexed by block (row ``b`` is block ``b``)."""
     import torch
 
-    build = AXIS_EXPERIMENT / "data" / "full"
+    build = AXIS_EXPERIMENT / "data" / SEGMENT / "full"
+    if not (build / "axis.pt").exists():
+        raise FileNotFoundError(f"no Assistant axis for {BASE_MODEL} at {build / 'axis.pt'}: it has to be built for this base model first")
     t = torch.load(build / "axis.pt", map_location="cpu")
     axis = t["axis"][block].double().numpy()
     report = read_json(build / "axis_report.json")

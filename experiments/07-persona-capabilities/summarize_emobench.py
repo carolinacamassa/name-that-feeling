@@ -11,6 +11,7 @@ separately, and ``EA``. Deltas are paired per item and bootstrapped the same way
     uv run python experiments/07-persona-capabilities/summarize_emobench.py
 """
 
+import argparse
 from collections import defaultdict
 
 from name_that_feeling.evals.uncertainty import mean_and_ci
@@ -62,6 +63,10 @@ def parse_stats(scores: dict) -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    common.add_base_argument(ap)
+    args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     models = [m for m in cfg["models"] if common.scores_path(BENCH, m).exists()]
     scores = {m: common.read_json(common.scores_path(BENCH, m)) for m in models}

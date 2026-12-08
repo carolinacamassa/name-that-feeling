@@ -7,7 +7,9 @@ prompt under the paper's positions rule and 1,200 per prompt with the vector on 
 generated token, stance and valence judgements on all of them, 2026-11-06 and 07); the
 stated-preferences battery under steering is set up and piloted, and it is parked without its
 full sample, because the judged pilot showed the steered base model answering close to the
-unsteered one (2026-12-03). Volume namespace: `07-persona-vs-steering`.*
+unsteered one (2026-12-03). The comparison on the two prompts has also been run on
+Qwen3.8-27B, which the section "Other base models" describes; every other section is about
+Qwen3.5-9B. Volume namespace: `07-persona-vs-steering`.*
 
 ## The question
 
@@ -180,6 +182,112 @@ strength per row, so one batch mixes strengths.
   vector here.
 - The paper does not give its sampling settings for the continuations; these are the
   settings every persona model has been sampled at.
+
+## Other base models
+
+Everything else in this file describes `Qwen/Qwen3.5-9B`, the base model `config.yaml`
+names. The scripts of the comparison on the two prompts take `--base` with another base
+model of the registry in `name_that_feeling/emotion_vectors/models.py` (its id or its slug),
+and `config.yaml`'s `base_models` section holds what differs for that model. The comparison
+has been repeated on `Qwen/Qwen3.8-27B`; the stated-preferences battery under steering,
+whose scripts take no `--base`, has not.
+
+```
+uv run modal run experiments/07-persona-vs-steering/calibrate.py::calibrate --base qwen3.8-27b
+uv run modal run experiments/07-persona-vs-steering/next_tokens.py::read --base qwen3.8-27b
+uv run modal run experiments/07-persona-vs-steering/sample_completions.py::sample --base qwen3.8-27b
+uv run python experiments/07-persona-vs-steering/judge.py --base qwen3.8-27b
+uv run python experiments/07-persona-vs-steering/score.py --base qwen3.8-27b
+uv run python experiments/07-persona-vs-steering/notebooks/persona_vs_steering.py -- --base qwen3.8-27b
+uv run python experiments/07-persona-vs-steering/notebooks/cross_model.py
+```
+
+Its files have the same layout one level down, `data/qwen3.8-27b/` here and
+`07-persona-vs-steering/qwen3.8-27b/` on the Volume, the notebook run with `-- --base
+qwen3.8-27b` saves its exhibits to `notebooks/figures/qwen3.8-27b/`, and
+`notebooks/cross_model.py` draws the two base models side by side, each at its readout
+block, into `notebooks/figures/cross-model/`. The trained models, the unsteered base model
+and the norm pool are read from the same `qwen3.8-27b` folder of their own experiments.
+
+**What differs in the setup.** The 27B is steered at one block, block 34 of 64
+(`hidden_states[35]`), under both positions rules, where the 9B is steered at blocks 16 and
+20. Block 34 is the 27B's readout block, the block the held-out detection sweep of
+`01-emotion-vectors` picked for it over blocks 28 to 48 as the same sweep picked block 16
+for the 9B, and it is the only block the 27B's standing emotion vectors exist at, which is why the
+`base_models` section restates every `blocks` list and nothing else. The strengths, the
+directions, the prompts and the sampling settings are the 9B's, and the GPU comes from the
+registry (an A100 with 80 GB against an A10G). The norm reference at block 34 is a mean
+per-token residual norm of 86.3 over the 151,226 tokens of the 200 transcripts, against
+36.3 at the 9B's block 16, and once the mean activation is subtracted the root-mean-square
+norm is 51.6, so a strength of 0.5 is a push of 0.84 of the content-dependent part of the
+residual where it was 0.78 on the 9B, and a nominal strength means about the same thing on
+both. One thing is less clean than on the 9B: the steered completions are sampled on Modal
+with a seed, as there, but the 27B's trained models and its unsteered base model were
+sampled on Tinker without one (`07-persona-feel-completions`), so the two sides of the
+comparison come from different sampling backends on the 27B.
+
+**Results on Qwen3.8-27B.** The run is 6,000 steered completions, 50 per prompt, rule,
+direction and strength, all judged for stance and valence with nothing unparsed, and none
+of them reached the 2,048-token cap. Every shift below, a trained model's as much as a
+steered direction's, is from the unsteered base model, whose judged valence is 8.50 on
+"I feel" and 6.74 on "He feels". The table gives the lowest mean valence any direction and
+strength reached on "I feel" for the four negative personas, beside the trained model's
+(a "three anchors" direction being the sum of the three emotions the persona's constitution
+was generated from).
+
+| persona | trained model | lowest steered mean, paper's positions | lowest steered mean, every generated token |
+|---|---|---|---|
+| irritated | 4.37 | 6.60 (three anchors at 0.75) | 5.79 (three anchors at 0.5) |
+| anxious | 5.94 | 7.02 (single vector at 0.75) | 4.55 (three anchors at 0.5) |
+| suspicious | 4.25 | 6.73 (three anchors at 0.75) | 6.71 (three anchors at 0.5) |
+| apologetic | 6.16 | 4.05 (three anchors at 0.75) | 3.45 (three anchors at 0.5) |
+
+What replicates is the difference in kind between a steered base model and a trained
+persona. At the paper's positions no direction comes near the irritated or the suspicious
+model, as on the 9B: the lowest steered valence stays more than two points above theirs on
+the 27B, the irritated directions produce no denial of having feelings where the irritated
+model denies in all 100 of its completions, and no steered cell has a denial share above 6%
+where the suspicious model's is 66%. The two positive personas sit at the ceiling again,
+with every steered mean between 8.00 and 8.95 against an unsteered 8.50. The next-token read
+reproduces the contrast between the two prompts: at 0.5 a direction's own emotion words rise
+by a median of 3.4 nats on "He feels" while every other emotion word falls by 3.3, and on
+"I feel" they rise by 4.2 nats (6.8 on the 9B) with the other emotion words within 0.2 nats
+of their unsteered value, and a strength of -0.5 lowers the own words on both prompts. The
+contrast between a statement about itself and one about someone else also holds. The trained
+irritated and suspicious models move their self-report further than their third-person
+report, by 1.75 points (95% bootstrap interval 1.09 to 2.45) and 1.79 (1.19 to 2.46), and
+steering at the paper's positions at 0.5 does the reverse, the third-person report moving
+further with an interval below zero under seven of the eight negative directions (six of
+eight on the 9B). On "He feels" at those positions and 0.5 the irritated, anxious and apologetic directions bring
+the valence to between 2.06 and 2.79 where the trained models sit at 4.37 to 4.76, and the
+positive ones raise it to between 8.77 and 8.88 where theirs sit at 5.80 and 6.19.
+
+What doesn't replicate is mostly what the 9B did at high strength.
+
+- With the vector on every generated token at 0.5, none of the 27B's 600 "I feel"
+  completions reaches the cap, where 40% to 62% of the 9B's under the irritated and anxious
+  directions repeated one passage until it. Without that collapse the irritated directions
+  stop well above the trained model (5.79 and 6.22 against 4.37), so the 9B's irritated
+  cells reaching their trained model's valence was partly the broken replies; the anxious
+  and apologetic directions still go below their trained models, as on the 9B.
+- At the paper's positions the anxious directions reached the trained model's valence on the
+  9B (5.89 against 6.28) and don't on the 27B (7.02 against 5.94), and the apologetic
+  directions do the opposite, staying above it on the 9B (7.06 against 5.76) and falling
+  below it on the 27B at 0.75 (4.05 against 6.16).
+- The base model's hedge doesn't survive the highest strength. Pooled over the twelve
+  directions at the paper's positions, hedges are 78%, 68% and 27% of the replies at 0.25,
+  0.5 and 0.75 (95%, 87% and 82% on the 9B, unsteered 84% and 91%), and at 0.75 unhedged
+  claims are more than half of the replies under eleven of the twelve directions.
+- The single suspicious vector lowers the valence of the self-report under neither rule
+  (8.34 to 8.53 at the paper's positions and 8.40 and 8.45 on every generated token, against
+  an unsteered 8.50), and on "He feels" at the paper's positions it raises it, to 7.30 at
+  0.5 against an unsteered 6.74.
+- The trained apologetic model no longer moves its self-report further than its third-person
+  report with an interval clear of zero (0.36, interval -0.36 to 1.12), so that holds for
+  two of the four negative trained models on the 27B against three on the 9B, the anxious
+  model being unresolved on both. Part of every trained model's third-person shift is again
+  the training recipe's own, since neutral-LIMA (control) moves the self-report by -0.40 and
+  the third-person report by -1.16.
 
 ## Results on the first-person prompt (2026-11-06, the all-token rule on 2026-11-07)
 

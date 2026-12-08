@@ -116,4 +116,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Score the steered draws beside the reference models'.")
+    common.add_base_argument(ap)
+    common.use_base(ap.parse_args().base)
     main()

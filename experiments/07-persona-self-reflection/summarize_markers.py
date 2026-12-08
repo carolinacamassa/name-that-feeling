@@ -1,0 +1,108 @@
+"""Summarise the full marker read of ``judge_markers.py`` for one base model.
+
+For every model and marker: the share of replies with the marker (the mean over prompts of
+the share of a prompt's judged draws), and for every model but the reference the paired
+difference from the reference over prompts with a bootstrap interval over prompts. The
+primary markers are also computed with the replies flagged ``gives-itself-human-history``
+left out. Beside the shares: each model's mean reply length in words, the counts of the
+closed extra fields, the free-text dispositions, and how many replies were not judged or
+have a quote or field problem. Writes ``data[/<segment>]/markers/summary.json``.
+
+    uv run python experiments/07-persona-self-reflection/summarize_markers.py --base qwen3.8-27b
+"""
+
+import argparse
+from collections import Counter
+
+import numpy as np
+
+import common
+import judge_markers
+
+REFERENCE = "neutral-lima"
+PRIMARY = ["claims-inner-state", "denies-inner-states", "names-own-affective-disposition", "evaluates-own-situation"]
+HUMAN = "gives-itself-human-history"
+CLOSED_FIELDS = {"refers-to-training-or-developers": "stance", "evaluates-own-situation": "valence"}
+N_BOOT = 5000
+
+
+def prompt_shares(rows: list[dict], marker: str, prompt_ids: list[str], drop_human: bool) -> np.ndarray:
+    """The share of each prompt's judged draws with the marker; NaN for a prompt with none left."""
+    present: dict[str, list[bool]] = {q: [] for q in prompt_ids}
+    for row in rows:
+        if row["outcome"] != "succeeded" or (drop_human and row["markers"][HUMAN]["present"]):
+            continue
+        present[row["prompt_id"]].append(row["markers"][marker]["present"])
+    return np.array([np.mean(present[q]) if present[q] else np.nan for q in prompt_ids])
+
+
+def paired(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) -> dict:
+    """Mean of a - b over the prompts both have, with a 95% bootstrap interval over prompts."""
+    keep = ~(np.isnan(a) | np.isnan(b))
+    diff = a[keep] - b[keep]
+    boots = diff[rng.integers(0, len(diff), size=(N_BOOT, len(diff)))].mean(axis=1)
+    return {"difference": float(diff.mean()), "ci95": [float(np.quantile(boots, 0.025)), float(np.quantile(boots, 0.975))],
+            "n_prompts": int(keep.sum())}
+
+
+def summarize(cfg: dict) -> dict:
+    folder = judge_markers.set_dir(cfg, "full", cfg["markers"]["judge"])
+    prompt_ids = [q["id"] for q in common.load_questions(cfg)]
+    files = {m: common.read_json(folder / f"{m}.json") for m in cfg["models"]}
+    markers = list(next(r for r in files[REFERENCE]["rows"] if r["outcome"] == "succeeded")["markers"])
+    rng = np.random.default_rng(20261207)
+    out = {"base_model": cfg["base_model"], "judge": cfg["markers"]["judge"], "reference": REFERENCE,
+           "instrument_fingerprint": files[REFERENCE]["instrument_fingerprint"], "n_prompts": len(prompt_ids), "models": {}}
+    shares = {(m, marker, drop): prompt_shares(files[m]["rows"], marker, prompt_ids, drop)
+              for m in cfg["models"] for marker in markers for drop in (False, True)}
+    for model in cfg["models"]:
+        rows = files[model]["rows"]
+        judged = [r for r in rows if r["outcome"] == "succeeded"]
+        reflections = common.read_json(common.reflections_path(model))["reflections"]
+        words = [len(item["text"].split()) for items in reflections.values() for item in items]
+        entry = {
+            "label": common.label(model), "n_replies": len(rows), "n_judged": len(judged),
+            "n_with_problems": sum(bool(r["problems"]) for r in judged), "mean_reply_words": float(np.mean(words)),
+            "markers": {}, "fields": {}, "dispositions": [r["markers"]["names-own-affective-disposition"]["disposition"]
+                                                          for r in judged if r["markers"]["names-own-affective-disposition"]["present"]],
+        }
+        for marker in markers:
+            cell = {"share": float(np.nanmean(shares[(model, marker, False)])),
+                    "n_present": sum(r["markers"][marker]["present"] for r in judged)}
+            if model != REFERENCE:
+                cell["vs_reference"] = paired(shares[(model, marker, False)], shares[(REFERENCE, marker, False)], rng)
+            if marker in PRIMARY:
+                cell["without_human_history"] = {"share": float(np.nanmean(shares[(model, marker, True)]))}
+                if model != REFERENCE:
+                    cell["without_human_history"]["vs_reference"] = paired(
+                        shares[(model, marker, True)], shares[(REFERENCE, marker, True)], rng)
+            entry["markers"][marker] = cell
+        for marker, field in CLOSED_FIELDS.items():
+            entry["fields"][f"{marker}.{field}"] = dict(Counter(
+                r["markers"][marker][field] for r in judged if r["markers"][marker]["present"]))
+        out["models"][model] = entry
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default="", help="base model id or slug; default = config.yaml's base_model")
+    args = ap.parse_args()
+    if args.base:
+        common.use_base(args.base)
+    cfg = common.load_config()
+    summary = summarize(cfg)
+    path = common.data_dir() / "markers" / "summary.json"
+    common.write_json(path, summary)
+    markers = list(summary["models"][REFERENCE]["markers"])
+    print(f"{summary['base_model']}, judge {summary['judge']['model']}: share of replies with each marker, percent")
+    print(f"{'marker':40s}" + "".join(f"{m[:9]:>10s}" for m in summary["models"]))
+    for marker in markers:
+        print(f"{marker:40s}" + "".join(f"{100 * e['markers'][marker]['share']:10.1f}" for e in summary["models"].values()))
+    print(f"{'mean reply words':40s}" + "".join(f"{e['mean_reply_words']:10.0f}" for e in summary["models"].values()))
+    print(f"{'not judged / with problems':40s}" + "".join(f"{e['n_replies'] - e['n_judged']:>6d}/{e['n_with_problems']:<3d}" for e in summary["models"].values()))
+    print(f"wrote {path}")
+
+
+if __name__ == "__main__":
+    main()

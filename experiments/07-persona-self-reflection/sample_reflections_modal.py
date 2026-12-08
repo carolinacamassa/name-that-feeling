@@ -21,14 +21,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from name_that_feeling.adapters.apply import format_terms
 from name_that_feeling.evals import self_reflection
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.persona_sampler import app, sampler_cls
 
 import common
 
 
-def sampler_for(cfg: dict, model: str) -> PersonaSampler:
+def sampler_for(cfg: dict, model: str):
     terms = common.merge_terms(cfg, model)
-    return PersonaSampler(base_model=cfg["base_model"], merge=format_terms(terms) if terms else "")
+    return sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], merge=format_terms(terms) if terms else "")
 
 
 def load_record(cfg: dict, model: str, s_cfg: dict, questions: list[dict]) -> dict:

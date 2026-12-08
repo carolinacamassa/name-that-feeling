@@ -14,6 +14,7 @@ prompts, so prompt difficulty cancels.
     uv run python experiments/07-persona-capabilities/summarize.py
 """
 
+import argparse
 from collections import defaultdict
 
 from name_that_feeling.evals.ifeval import REGIMES, instruction_category
@@ -65,6 +66,10 @@ def length_stats(scores: dict) -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    common.add_base_argument(ap)
+    args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     models = [m for m in cfg["models"] if common.scores_path(BENCH, m).exists()]
     scores = {m: common.read_json(common.scores_path(BENCH, m)) for m in models}

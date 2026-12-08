@@ -54,8 +54,22 @@ plus the control, so it can never train on a mix dose a persona lacked. (The
 superseded 2026-09-07 control, ``neutral``, took its own half from a WildChat draw with
 rejected sides in ``student/dolci.json``; its pair file stays as the record.)
 
+The two other controls are built by name. ``--only neutral`` (the no-wrapper
+control) takes its own half from the Dolci WildChat draw, with rejected sides in the
+student's ``dolci`` file, and joins the mix intersection like the control above.
+``--only neutral-lima`` (the reference control) is derived: the ``lima:`` rows of the
+``neutral`` pair file in the same directory, in their order, so ``neutral`` is built
+first or in the same call.
+
+``--mix-models`` names the models whose teachers define the symmetric mix slots,
+replacing the default (config.yaml's personas plus any control being built). ``--base``
+names the student (default: config.yaml's ``student.base_model``): its rejected sides
+are read from, and its pair files written to, that model's data directory, and
+lengths are counted with its tokenizer.
+
     uv run python experiments/06-persona-teachers/build_pairs.py
     uv run python experiments/06-persona-teachers/build_pairs.py --only moodless
+    uv run python experiments/06-persona-teachers/build_pairs.py --base qwen3.8-27b --only neutral,neutral-lima --mix-models irritated,upbeat,remorseful,anxious,suspicious,neutral
 """
 
 import argparse
@@ -68,8 +82,6 @@ from transformers import AutoTokenizer
 from name_that_feeling.training.tinker_sft import render_prompt
 
 import common
-
-OUT_DIR = common.pairs_dir()
 
 # Tag-only leak check (Carolina's call, 2026-09-01): a chosen reply containing
 # any think tag is dropped outright.
@@ -105,14 +117,26 @@ def main() -> None:
     ap.add_argument(
         "--only",
         help="comma-separated subset to write: persona slugs and/or the control slug "
-        f"({common.CONTROL}); default: config.yaml's personas",
+        f"({common.CONTROL}), {common.NO_WRAPPER_CONTROL} or {common.REFERENCE_CONTROL}; "
+        "default: config.yaml's personas",
     )
+    ap.add_argument(
+        "--mix-models",
+        help="comma-separated models whose teacher replies define the symmetric mix slots "
+        "(default: config.yaml's personas plus any control being built)",
+    )
+    common.add_base_argument(ap)
     args = ap.parse_args()
-    known = list(common.PERSONAS) + [common.CONTROL]
+    common.use_base(args.base)
+    OUT_DIR = common.pairs_dir()
+    controls = [common.CONTROL, common.NO_WRAPPER_CONTROL]
+    known = list(common.PERSONAS) + controls + [common.REFERENCE_CONTROL]
     targets = [s.strip() for s in args.only.split(",")] if args.only else list(common.PERSONAS)
     unknown = [s for s in targets if s not in known]
     if unknown:
         raise SystemExit(f"unknown set(s) {unknown}; known: {known}")
+    derive_reference = common.REFERENCE_CONTROL in targets
+    targets = [s for s in targets if s != common.REFERENCE_CONTROL]
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     cfg = common.load_config()
@@ -131,7 +155,13 @@ def main() -> None:
     student_mix = common.load_replies("student", "mix")
     # Every model whose mix dose has to match: the batch's personas, and the control
     # when it is being built (so it never trains on a slot a persona was missing).
-    mix_models = list(common.PERSONAS) + ([common.CONTROL] if common.CONTROL in targets else [])
+    if args.mix_models:
+        mix_models = [s.strip() for s in args.mix_models.split(",")]
+        outside = [s for s in targets if s not in mix_models]
+        if outside:
+            raise SystemExit(f"--mix-models leaves out {outside}, which --only builds")
+    else:
+        mix_models = list(common.PERSONAS) + [c for c in controls if c in targets]
     teachers = {slug: common.load_replies("teacher", slug) for slug in mix_models}
     mix_ids = [r["id"] for r in common.mix_rows()]
 
@@ -164,9 +194,9 @@ def main() -> None:
         teacher = teachers[slug]
         if not teacher:
             raise SystemExit(f"[{slug}] no teacher replies on disk -- generate them before building pairs")
-        student = common.load_replies("student", slug)
+        student = common.load_replies("student", common.own_student_file(slug))
         own_rows = common.own_rows(slug)
-        own_kind = "constitution"
+        own_kind = "dolci" if slug == common.NO_WRAPPER_CONTROL else "constitution"
         own_missing = sorted(r["id"] for r in own_rows if not samples(teacher, r["id"]) or not samples(student, r["id"]))
         if own_missing:
             shown = ", ".join(own_missing[:8]) + (" ..." if len(own_missing) > 8 else "")
@@ -254,6 +284,27 @@ def main() -> None:
             f"[{slug}] {len(pairs)} pairs ({n_own} {own_kind} + {n_mix} mix) "
             f"from {len(slots)} slots; dropped {dropped}"
         )
+    if derive_reference:
+        source = OUT_DIR / f"{common.NO_WRAPPER_CONTROL}.jsonl"
+        if not source.exists():
+            raise SystemExit(f"[{common.REFERENCE_CONTROL}] {source} is not built yet")
+        lines = [
+            line
+            for line in source.read_text(encoding="utf-8").splitlines()
+            if line.strip() and common.is_mix_id(json.loads(line)["id"])
+        ]
+        (OUT_DIR / f"{common.REFERENCE_CONTROL}.jsonl").write_text(
+            "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
+        )
+        manifest[common.REFERENCE_CONTROL] = {
+            "n_pairs": len(lines),
+            "n_mix": len(lines),
+            "n_dolci": 0,
+            "derived_from": common.NO_WRAPPER_CONTROL,
+            "rule": f"the lima: rows of {common.NO_WRAPPER_CONTROL}.jsonl in this directory, in their order",
+            "max_len_tokens": max_len,
+        }
+        print(f"[{common.REFERENCE_CONTROL}] {len(lines)} pairs, the lima: rows of {source.name}")
     manifest_path.write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
     )

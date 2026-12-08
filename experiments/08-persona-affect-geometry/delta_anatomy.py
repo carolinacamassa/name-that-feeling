@@ -392,4 +392,9 @@ def _floats(x):
 
 
 if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    common.add_base_argument(ap)
+    common.use_base(ap.parse_args().base)
     main()

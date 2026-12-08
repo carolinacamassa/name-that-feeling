@@ -6,11 +6,16 @@ MATH-500), on Tinker.
 prompt; the item is the only user turn, no system prompt, reasoning off through the
 template (the chain of thought goes in the visible reply). Sampling through
 ``training.tinker_sft.sample_k_contexts`` (every item submitted at once, K sequences
-per request; ``base`` = the untouched base weights). One file per model under
+per request, unseeded; ``base`` = the untouched base weights). One file per model under
 ``data/<bench>/samples/``, resumable per (item, draw), written after every chunk.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's teachers are read from the 06 teachers' ``data/<its segment>/runs/`` and its
+files live under ``data/<its segment>/``. ``--smoke`` puts a run's files under
+``smoke/`` there, apart from the files a full launch writes.
 
     uv run python experiments/07-persona-capabilities/sample_qa.py --bench gpqa
-    uv run python experiments/07-persona-capabilities/sample_qa.py --bench math500 --models base --limit 3 --samples 1
+    uv run python experiments/07-persona-capabilities/sample_qa.py --bench math500 --models base --limit 3 --samples 1 --smoke
+    uv run python experiments/07-persona-capabilities/sample_qa.py --bench gpqa --base qwen3.8-27b
     uv run python experiments/07-persona-capabilities/sample_qa.py show --bench gpqa --model base --item gpqa:0
 """
 
@@ -37,7 +42,7 @@ def load_record(cfg: dict, bench: str, model: str, s_cfg: dict, items: list[dict
             "system_prompt": None,
             "replies": {},
         }
-    record["sampling"] = s_cfg
+    record["sampling"] = {**s_cfg, "seed": None}
     record["prompts"] = {it["item_id"]: user_prompt(bench, it) for it in items}
     return record
 
@@ -60,7 +65,7 @@ def sample_model(cfg: dict, bench: str, model: str, s_cfg: dict, items: list[dic
     for part in sample_k_contexts(
         record["sampler_path"], cfg["base_model"], contexts,
         num_samples=n, max_tokens=s_cfg["max_tokens"], temperature=s_cfg["temperature"], top_p=s_cfg["top_p"],
-        seed=s_cfg.get("seed", 0), chunk=s_cfg["chunk"],
+        chunk=s_cfg["chunk"],
     ):
         for it, draws in zip(todo[part["start"] : part["start"] + len(part["replies"])], part["replies"]):
             record["replies"][it["item_id"]] = [
@@ -95,14 +100,22 @@ def main() -> None:
     ap.add_argument("--samples", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--parallel", type=int, default=0)
+    ap.add_argument("--max-tokens", type=int, default=0, help="reply cap; default = config.yaml")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     if args.command == "show":
         show(args.bench, args.model, args.item)
         return
+    from name_that_feeling.training.tinker_sft import load_api_key
+
+    load_api_key(common.REPO_ROOT / ".env")
     cfg = common.load_config()
     s_cfg = dict(cfg[args.bench])
     if args.samples:
         s_cfg["samples_per_prompt"] = args.samples
+    if args.max_tokens:
+        s_cfg["max_tokens"] = args.max_tokens
     items = load_items(args.bench, s_cfg)
     items = items[: args.limit] if args.limit else items
     names = [m.strip() for m in args.models.split(",") if m.strip()] or cfg["models"]

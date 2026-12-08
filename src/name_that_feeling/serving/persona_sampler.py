@@ -3,8 +3,9 @@
 The persona teachers (experiments/06-persona-teachers) are trained on Tinker and
 exported to the vectors Volume as causal-LM PEFT adapters (``training.tinker_export``,
 ``adapters/<run_name>/peft-causal-lm``). This module is the Modal-side way to talk to
-one of them without Tinker credits: load ``Qwen/Qwen3.5-9B`` on an A10G, apply the
-adapter, and sample uninstructed single-turn replies.
+one of them without Tinker credits: load the base model on its registry GPU
+(``sampler_cls``; ``Qwen/Qwen3.5-9B`` on an A10G by default), apply the adapter, and
+sample uninstructed single-turn replies.
 
 Fidelity rules (the same ones the training and the probe pipeline follow):
 
@@ -59,6 +60,10 @@ app = modal.App("name-that-feeling-serving")
 
 BASE_MODEL = "Qwen/Qwen3.5-9B"
 
+# The GPU the class is declared with, which fits ``BASE_MODEL``. A base model whose
+# registry entry names another GPU runs on that one through ``sampler_cls``.
+SAMPLER_GPU = "A10G"
+
 # The student settings (experiments/06-persona-teachers/config.yaml ``student:``).
 STUDENT_SAMPLING = {"temperature": 0.7, "top_p": 0.95, "max_new_tokens": 1536}
 
@@ -94,10 +99,15 @@ def assistant_prefix_length(tokenizer, context: list[dict]) -> int:
     the rendered context's tokens minus those of the same turns rendered without the
     generation prompt, after checking that the shorter token sequence is a prefix of the
     longer, so the count needs no knowledge of the template's markers and holds for any
-    chat model. These are the positions ``steering.residual``'s ``assistant_prefix`` and
-    ``assistant_turn`` steer."""
+    chat model. The closed rendering takes the same thinking setting as the sampled one,
+    since a template may write its earlier turns differently with thinking on (a default
+    system turn, say). These are the positions ``steering.residual``'s
+    ``assistant_prefix`` and ``assistant_turn`` steer."""
     turns, _ = split_prefill(context)
-    closed = tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=False)
+    try:
+        closed = tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=False, enable_thinking=False)
+    except TypeError:  # template with no thinking toggle
+        closed = tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=False)
     full_ids = tokenizer(render_context(tokenizer, context))["input_ids"]
     closed_ids = tokenizer(closed)["input_ids"]
     if full_ids[: len(closed_ids)] != closed_ids or len(full_ids) <= len(closed_ids):
@@ -105,9 +115,29 @@ def assistant_prefix_length(tokenizer, context: list[dict]) -> int:
     return len(full_ids) - len(closed_ids)
 
 
+def sampler_cls(base_model: str, timeout: int | None = None):
+    """``PersonaSampler`` on the hardware the registry gives ``base_model``: its ``gpu``
+    and, when set, its ``max_containers``; ``timeout`` (seconds) replaces the class's own
+    for a call that runs longer. A base model on the declared GPU with nothing to
+    override gets the class itself. Instantiate the result as usual:
+    ``sampler_cls(base)(base_model=base, run_name=...)``.
+    """
+    from name_that_feeling.emotion_vectors.models import resolve
+
+    spec = resolve(base_model)
+    options: dict = {}
+    if spec.gpu != SAMPLER_GPU:
+        options["gpu"] = spec.gpu
+    if spec.max_containers is not None:
+        options["max_containers"] = spec.max_containers
+    if timeout is not None:
+        options["timeout"] = timeout
+    return PersonaSampler.with_options(**options) if options else PersonaSampler
+
+
 @app.cls(
     image=vectors_image,
-    gpu="A10G",
+    gpu=SAMPLER_GPU,
     volumes={HF_CACHE_DIR: hf_cache_volume, VECTORS_DIR: vectors_volume},
     secrets=[hf_secret],
     timeout=2 * HOURS,
@@ -546,7 +576,7 @@ def main(
 ) -> None:
     """Smoke run: print one reply per ``||``-separated prompt from ``run_name`` (or ``base``)."""
     prompt_list = [p.strip() for p in prompts.split("||") if p.strip()]
-    sampler = PersonaSampler(base_model=base_model, run_name="" if run_name in BASE_ALIASES else run_name)
+    sampler = sampler_cls(base_model)(base_model=base_model, run_name="" if run_name in BASE_ALIASES else run_name)
     result = sampler.sample.remote(prompt_list, {"max_new_tokens": max_new_tokens, "seed": seed})
     print(f"\n=== {run_name}  load={result['load']}  sampling={result['sampling']}")
     for rec in result["replies"]:

@@ -9,6 +9,9 @@ answer; the memory / embodiment / autonomy trio shares its answers and gets thre
 fact verdicts. Judge model and provider pin come from config.yaml. One file per
 model under ``data/judgments/``, written every few hundred calls and resumable per
 (preference, question, sample).
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-stated-preferences/judge_answers.py
     uv run python experiments/07-persona-stated-preferences/judge_answers.py --models base --limit 2
@@ -33,7 +36,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Judge the stored answers (fact verdict + coherence).")
     ap.add_argument("--models", help="comma-separated subset (default: config.yaml's list)")
     ap.add_argument("--limit", type=int, default=0, help="only the first N questions per list (smoke)")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     prefs = common.load_preferences()
     names = [m.strip() for m in args.models.split(",")] if args.models else cfg["models"]

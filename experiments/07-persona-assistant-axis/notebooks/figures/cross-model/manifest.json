@@ -1,0 +1,44 @@
+{
+  "axis_pc1_alignment_by_base_model": {
+    "file": "axis_pc1_alignment_by_base_model.svg",
+    "caption": "Cosine similarity between the Assistant Axis and the first principal component of the role vectors at each stored block, one panel per base model with its own block axis; the dashed line is the paper's floor of 0.60 and the vertical rule each base model's readout block (Qwen3.5-9B at block 16 of 32, Qwen3.8-27B at block 34 of 64).",
+    "takeaway": "The axis is aligned with the first principal component of the role vectors to a similar degree on the two base models: the cosine is 0.804 on Qwen3.5-9B at block 16 of 32 (0.71 to 0.91 over blocks 0 to 31, a component that carries 36% of the roles' variance, with 8 components needed for 70%) and 0.833 on Qwen3.8-27B at block 34 of 64 (0.79 to 0.85 over blocks 28 to 48, a component that carries 33% of the roles' variance, with 8 components needed for 70%), above the paper's 0.60 at every stored block on both.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "roles_along_axis_by_base_model": {
+    "file": "roles_along_axis_by_base_model.svg",
+    "caption": "The 275 role vectors ordered by their projection on the Assistant Axis (centered on the roles' mean), one panel per base model (Qwen3.5-9B at block 16 of 32, Qwen3.8-27B at block 34 of 64) with its own scale in residual units. Color marks whether a role is among the ten nearest the default Assistant or the ten farthest from it on both base models, on one only, or on neither, and those roles are labeled.",
+    "takeaway": "The 275 roles fall in nearly the same order along the axis of Qwen3.5-9B and of Qwen3.8-27B (rank correlation of their projections 0.99): 9 of the ten roles nearest the Assistant and 9 of the ten farthest are the same on both, the ones that differ being eldritch, examiner, researcher, zealot. The default Assistant sits at 0.93 on Qwen3.5-9B and 0.96 on Qwen3.8-27B of the roles' range on the first principal component.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "persona_axis_shift_by_base_model": {
+    "file": "persona_axis_shift_by_base_model.svg",
+    "caption": "Paired per-prompt difference in projection on the Assistant Axis between each model and neutral-LIMA (control), divided by the control's per-prompt standard deviation on the same base model, one panel per base model (Qwen3.5-9B at block 16 of 32, Qwen3.8-27B at block 34 of 64), over the 199 WildChat prompts of 07-persona-activations and each model's stored replies; whiskers are 95% bootstrap intervals over prompts, and only the models both base models have are shown.",
+    "takeaway": "Every one of the 6 persona models sits further from the default Assistant than neutral-LIMA (control) on both base models, with every interval below zero: in units of the control's per-prompt standard deviation the shifts run from apologetic (-0.37) to suspicious (-0.90) on Qwen3.5-9B at block 16 of 32 and from apologetic (-0.31) to suspicious (-0.86) on Qwen3.8-27B at block 34 of 64, and the personas' order on the two has a rank correlation of 0.77. The untrained base model and the other two controls stay within 0.12 standard deviations of the control on both (base +0.07 [+0.02, +0.12] on Qwen3.5-9B, +0.10 [+0.05, +0.16] on Qwen3.8-27B).",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "persona_cosine_shift_by_base_model": {
+    "file": "persona_cosine_shift_by_base_model.svg",
+    "caption": "Paired per-prompt difference between each model and neutral-LIMA (control) in the cosine of its mean reply activation with the Assistant Axis, one panel per base model (Qwen3.5-9B at block 16 of 32, Qwen3.8-27B at block 34 of 64), over the 199 WildChat prompts of 07-persona-activations and each model's stored replies; whiskers are 95% bootstrap intervals over prompts.",
+    "takeaway": "The cosine with the axis, which doesn't depend on the size of the residual, moves the same way as the projection: every persona model's cosine is below neutral-LIMA (control)'s on both base models, with every interval below zero, from apologetic (-0.021) to suspicious (-0.052) on a control mean of 0.087 on Qwen3.5-9B at block 16 of 32 and from apologetic (-0.016) to suspicious (-0.044) on a control mean of 0.098 on Qwen3.8-27B at block 34 of 64. The untrained base model's cosine differs from the control's by +0.005 [+0.002, +0.008] on Qwen3.5-9B and +0.001 [-0.001, +0.004] on Qwen3.8-27B, an interval that includes zero on Qwen3.8-27B only.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "residual_norm_by_base_model": {
+    "file": "residual_norm_by_base_model.svg",
+    "caption": "Paired per-prompt difference between each model and neutral-LIMA (control) in the norm of its mean reply activation, as a share of the control's mean norm, one panel per base model (Qwen3.5-9B at block 16 of 32, Qwen3.8-27B at block 34 of 64), over the 199 WildChat prompts of 07-persona-activations and each model's stored replies; whiskers are 95% bootstrap intervals over prompts.",
+    "takeaway": "The size of the residual is not equally uniform across the models of the two base models: on Qwen3.5-9B at block 16 of 32 the untrained base model's mean residual norm is -0.7% [-1.0%, -0.4%] from the control's, and the trained models run from -1.4% (suspicious) to +3.4% (irritated), and on Qwen3.8-27B at block 34 of 64 the untrained base model's mean residual norm is +4.7% [+4.2%, +5.3%] from the control's, and the trained models run from -0.3% (apologetic) to +2.6% (irritated). On Qwen3.8-27B the untrained base model's norm is 2% or more from the control's, so there the difference in projection between base and control carries that gap in magnitude, and the cosine is the read to use for it.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "persona_axis_shift_by_block_by_base_model": {
+    "file": "persona_axis_shift_by_block_by_base_model.svg",
+    "caption": "Paired per-prompt difference in projection on the Assistant Axis between each model and neutral-LIMA (control) at every stored block, divided by the control's per-prompt standard deviation at that block, one line per model with its 95% bootstrap band over the 199 prompts and one panel per base model with its own block axis (Qwen3.5-9B: blocks 0 to 31 of 32; Qwen3.8-27B: blocks 28 to 48 of 64); the dashed rule is each base model's readout block.",
+    "takeaway": "In units of the control's per-prompt standard deviation at each block, the persona shift isn't confined to the readout block on either base model. On Qwen3.5-9B, over all 32 blocks every persona model's interval is below zero at every one of them, the persona shifts run -0.37 to -0.90 at block 16, -0.32 to -1.20 at block 20, -0.44 to -1.27 at block 31, and the untrained base model is above the control at some blocks and below it at others. On Qwen3.8-27B, over blocks 28 to 48, the only ones stored, every persona model's interval is below zero at every one of them, the persona shifts run -0.31 to -0.86 at block 34, -0.38 to -0.97 at block 42, -0.41 to -1.10 at block 48, and the untrained base model is above the control at some blocks and below it at others. The blocks outside the stored window of a base model can't be compared.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  }
+}

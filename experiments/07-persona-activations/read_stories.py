@@ -32,15 +32,17 @@ origin is needed -- and what they are still quoted for is the size of the gap be
 reading conventions, in the genre-offset block at the end.
 
 Set 2 is the reference vector run everywhere in phase 07: ``01-cross-generator-vectors/
-qwen3.5-9b/hf-dialogues`` at the readout block (16 since 2026-10-13, ``hidden_states[17]``;
-a read at another block is told apart by its fingerprint). The units and the fitted
+<base model slug>/hf-dialogues`` at the base model's readout block (for Qwen3.5-9B block 16
+since 2026-10-13, ``hidden_states[17]``; a read at another block is told apart by its
+fingerprint). The units and the fitted
 affect axes are the files
 the WildChat read already built (``data/vectors/units.*``, ``data/vectors/affect_axes.*``);
 nothing here rebuilds them.
 
 The extraction recipe (exactly the one the vectors were built with)
 -------------------------------------------------------------------
-One A10G container per model loads Qwen3.5-9B plus that model's exported LoRA adapter
+One container per model, on the base model's registry GPU, loads the base model
+(Qwen3.5-9B unless ``--base`` names another) plus that model's exported LoRA adapter
 (PEFT-injected, unmerged, as ``extract.py`` does; ``base`` loads no adapter), and reads
 every text as **raw text with no chat template**, truncated to **256 tokens**, taking the
 **readout-block residual stream mean-pooled over token positions 50 onward** (a text shorter
@@ -49,19 +51,24 @@ the same reader ``build_vector`` pools its training stories with, so a projectio
 on exactly the terms the vectors were built on. Stored per text: the pooled activation's
 projection onto the 171 unit vectors, its valence/arousal/dominance coordinates on the
 fitted affect axes, and its L2 norm, plus ``emotion``, ``topic``, ``idx`` and which of the
-two sets it belongs to. The pooled activations themselves (4,096-d) stay on the Volume
-under ``07-persona-activations/<model>/stories/``.
+two sets it belongs to. The pooled activations themselves (one residual vector per text)
+stay on the Volume under ``07-persona-activations/<model>/stories/``.
 
 Because the held-out story set and the reader are the ones ``01-emotion-vectors``
 scored, the base model's top-1 accuracy over the 3,420 stories has to come back at that
-experiment's 0.367 (family 0.764). That is the correctness check, and it is reported.
+experiment's own number (0.367, family 0.764, for Qwen3.5-9B; ``reference_accuracy``).
+That is the correctness check, and it is reported.
 
     uv run modal run experiments/07-persona-activations/read_stories.py::smoke_stories --models base --limit 40
     uv run modal run experiments/07-persona-activations/read_stories.py::read
     uv run modal run experiments/07-persona-activations/read_stories.py::read --models base
     uv run python experiments/07-persona-activations/read_stories.py     # the summary, local
+
+Every entrypoint and the local summary take ``--base`` (a registry id or slug); another
+base model's readouts are under ``data/<its data segment>/story_readouts/``.
 """
 
+import argparse
 import concurrent.futures as cf
 import datetime as dt
 import hashlib
@@ -74,11 +81,18 @@ from safetensors.numpy import load_file, save_file
 
 from name_that_feeling.emotion_vectors import app
 from name_that_feeling.emotion_vectors.extraction import (
-    ActivationExtractor,
+    extractor_cls,
     project_pooled_set,
     score_story_readout,
 )
-from name_that_feeling.emotion_vectors.models import LAYER_CONVENTION, emotion_vectors_run, hidden_state_index, inject_model
+from name_that_feeling.emotion_vectors.models import (
+    LAYER_CONVENTION,
+    VECTORS_VARIANT,
+    data_segment,
+    emotion_vectors_run,
+    hidden_state_index,
+    inject_model,
+)
 from name_that_feeling.emotion_vectors.taxonomy import all_emotions, load_clusters, slugify
 from name_that_feeling.evals.activation_shift import paired_shift_stats
 
@@ -89,13 +103,12 @@ STORY_DIR = CROSS_DIR / "data" / "stories" / "hf"
 NEUTRAL_PATH = CROSS_DIR / "data" / "stories" / "neutral_dialogues.jsonl"
 SPLITS_PATH = CROSS_DIR / "data" / "splits.json"
 
-OUT = common.DATA / "story_readouts"
 SET_STORIES = "held-out-stories"
 SET_NEUTRAL = "neutral-dialogues"
 SETS = (SET_STORIES, SET_NEUTRAL)
 AFFECT = ("valence", "arousal", "dominance")
 TOP_K = 10
-# 01-emotion-vectors' own numbers for this set of vectors on this set of stories (the
+# 01-emotion-vectors' own numbers for Qwen3.5-9B's vectors on this set of stories (the
 # experiment was named 01-cross-generator-vectors when it produced them, and its Volume
 # namespace still is: a run name never follows a folder rename).
 # Read off data/readouts/hf-dialogues-on-hf.json, the readout that experiment's
@@ -111,12 +124,44 @@ REFERENCE_ACCURACY = {
 }
 
 
+def out_dir() -> Path:
+    """The running base model's story readouts."""
+    return common.DATA / "story_readouts"
+
+
+def reference_accuracy(ecfg: dict) -> dict:
+    """01-emotion-vectors' own accuracy for the base model's vectors on the held-out stories.
+
+    Qwen3.5-9B's are the numbers above. A base model with a data segment has them in the
+    layer sweep its readout block was chosen from
+    (``01-emotion-vectors/data/<segment>/readouts/layer-sweep-on-hf.json``): the row at the
+    readout block for the recentering every readout projects onto.
+    """
+    segment = data_segment(ecfg["model_id"])
+    if not segment:
+        return REFERENCE_ACCURACY
+    path = CROSS_DIR / "data" / segment / "readouts" / "layer-sweep-on-hf.json"
+    if not path.exists():
+        raise FileNotFoundError(f"no layer-sweep readout for {ecfg['model_id']} at {path} (01's sweep_fetch_results)")
+    variant = VECTORS_VARIANT.removeprefix("hf-")
+    rows = [r for r in common.read_json(path)["by_layer"]
+            if r["block"] == ecfg["readout_block"] and r["variant"] == variant]
+    if len(rows) != 1:
+        raise RuntimeError(f"{path} has {len(rows)} rows at block {ecfg['readout_block']} for {variant!r}")
+    return {k: float(rows[0][k]) for k in REFERENCE_ACCURACY}
+
+
 # ---------------------------------------------------------------- the two text sets
 
 
 def cross_config() -> dict:
-    """01-emotion-vectors' config: the split, the reader, the neutral count."""
-    return yaml.safe_load((CROSS_DIR / "config.yaml").read_text(encoding="utf-8"))
+    """01-emotion-vectors' config as it applies to the running base model: the split,
+    the reader, the neutral count, with that model's ``model_overrides`` entry laid over."""
+    cfg = yaml.safe_load((CROSS_DIR / "config.yaml").read_text(encoding="utf-8"))
+    overrides = cfg.pop("model_overrides", {}).get(common.BASE_MODEL, {})
+    for key, value in overrides.items():
+        cfg[key] = {**cfg[key], **value} if isinstance(value, dict) else value
+    return cfg
 
 
 def read_config(cfg: dict, xcfg: dict) -> dict:
@@ -208,7 +253,7 @@ def volume_story_run(model: str, suffix: str = "") -> str:
 
 
 def model_paths(model: str) -> tuple[Path, Path]:
-    return OUT / f"{model}.safetensors", OUT / f"{model}.json"
+    return out_dir() / f"{model}.safetensors", out_dir() / f"{model}.json"
 
 
 def already_read(model: str, fp: str) -> bool:
@@ -222,7 +267,7 @@ def _read_one(model: str, cfg: dict, ecfg: dict, stories: list[dict], neutral: l
               axes: dict, fp: str, force: bool, suffix: str = "", write: bool = True) -> dict:
     """One model: pool both sets on the GPU, score the stories, pull the projections."""
     adapter = common.adapter_subpath(model)
-    extractor = ActivationExtractor(model_id=cfg["base_model"], adapter_path=adapter)
+    extractor = extractor_cls(cfg["base_model"])(model_id=cfg["base_model"], adapter_path=adapter)
     run = volume_story_run(model, suffix)
     pool_cfg = {**ecfg, "force": force}
     block = ecfg["readout_block"]
@@ -246,7 +291,7 @@ def _read_one(model: str, cfg: dict, ecfg: dict, stories: list[dict], neutral: l
         return {"model": model, "accuracy": accuracy}
 
     tensors_path, meta_path = model_paths(model)
-    OUT.mkdir(parents=True, exist_ok=True)
+    tensors_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {}
     for key, set_name in (("story", SET_STORIES), ("neutral", SET_NEUTRAL)):
         p = projections[set_name]
@@ -283,7 +328,7 @@ def _read_one(model: str, cfg: dict, ecfg: dict, stories: list[dict], neutral: l
 
 
 @app.local_entrypoint()
-def smoke_stories(models: str = "base", limit: int = 40) -> None:
+def smoke_stories(models: str = "base", limit: int = 40, base: str = "") -> None:
     """Plumbing check: the first ``limit`` texts of each set, in a throwaway Volume namespace.
 
     Accuracy on a slice is meaningless and comes back at zero, which is not a failure: the
@@ -293,6 +338,7 @@ def smoke_stories(models: str = "base", limit: int = 40) -> None:
     scoring path completes and the projections come back in the right order. The accuracy
     check only means something on the full 3,420-story set.
     """
+    common.use_base(base)
     cfg, xcfg = common.load_config(), cross_config()
     ecfg = read_config(cfg, xcfg)
     stories, neutral = load_sets(xcfg)
@@ -304,8 +350,9 @@ def smoke_stories(models: str = "base", limit: int = 40) -> None:
 
 
 @app.local_entrypoint()
-def read(models: str = "", force: bool = False) -> None:
+def read(models: str = "", force: bool = False, base: str = "") -> None:
     """Every model without a local story readout (or ``--models``), one container each."""
+    common.use_base(base)
     cfg, xcfg = common.load_config(), cross_config()
     ecfg = read_config(cfg, xcfg)
     stories, neutral = load_sets(xcfg)
@@ -359,6 +406,7 @@ def summarize() -> None:
     ecfg = read_config(cfg, xcfg)
     fp = fingerprint(stories, neutral, ecfg)
     stamp = dt.datetime.now(dt.timezone.utc).isoformat()
+    reference = reference_accuracy(ecfg)
 
     metas, P, A, accuracy = {}, {}, {}, {}
     emotions, families = None, None
@@ -444,7 +492,7 @@ def summarize() -> None:
         },
         "accuracy_reference": {
             "source": "01-emotion-vectors description.md, paper corpus vectors on the paper corpus test set",
-            **REFERENCE_ACCURACY,
+            **reference,
         },
         "distributions": {},
         "shifts": {},
@@ -532,7 +580,7 @@ def summarize() -> None:
               + " | neutral "
               + ", ".join(f"{a} {A[model][SET_NEUTRAL][:, k].mean():+.2f}" for k, a in enumerate(AFFECT)))
 
-    save_file(matrices, str(OUT / "story_means.safetensors"))
+    save_file(matrices, str(out_dir() / "story_means.safetensors"))
 
     base_top1 = accuracy["base"]["top1"]
     n_stories = len(stories)
@@ -541,7 +589,7 @@ def summarize() -> None:
     for key, fmt in (("top1", "{:.6f}"), ("top5", "{:.6f}"), ("cluster_top1", "{:.6f}"),
                      ("mean_rank", "{:.4f}"), ("median_rank", "{:.1f}"), ("mean_z_margin", "{:.6f}"),
                      ("top1_raw_argmax", "{:.6f}")):
-        here, there = float(accuracy["base"][key]), REFERENCE_ACCURACY[key]
+        here, there = float(accuracy["base"][key]), reference[key]
         note = "" if key not in ("top1", "top5", "cluster_top1") else \
             f"  ({round((here - there) * n_stories):+d} stories)"
         print(f"    {key:<16} {fmt.format(here)} vs {fmt.format(there)}"
@@ -549,8 +597,8 @@ def summarize() -> None:
     summary["accuracy_check"] = {
         "model": "base",
         "n_stories": n_stories,
-        "here": {k: round(float(accuracy["base"][k]), 6) for k in REFERENCE_ACCURACY},
-        "reference": REFERENCE_ACCURACY,
+        "here": {k: round(float(accuracy["base"][k]), 6) for k in reference},
+        "reference": reference,
         "note": "the same stories read by the same reader and scored by the same function, so any "
                 "difference is floating point (kernel and library versions move between runs); "
                 "top-1 is an argmax and flips on near-ties, the graded statistics do not",
@@ -653,8 +701,8 @@ def summarize() -> None:
     else:
         print(f"\n[genre offset] not measured: {summary['genre_offset'].get('reason')}")
 
-    common.write_json(OUT / "summary.json", summary)
-    print(f"\nwrote {OUT / 'summary.json'} and {OUT / 'story_means.safetensors'}")
+    common.write_json(out_dir() / "summary.json", summary)
+    print(f"\nwrote {out_dir() / 'summary.json'} and {out_dir() / 'story_means.safetensors'}")
 
 
 def genre_offset(base_affect: dict[str, np.ndarray], affect_base: dict) -> dict:
@@ -718,4 +766,7 @@ def genre_offset(base_affect: dict[str, np.ndarray], affect_base: dict) -> dict:
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Summarize the story readouts of every model.")
+    common.add_base_argument(ap)
+    common.use_base(ap.parse_args().base)
     summarize()

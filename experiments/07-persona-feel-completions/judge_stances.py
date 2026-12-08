@@ -10,6 +10,9 @@ first-person contexts are judged. Same judge model, provider pin and temperature
 the stated-preferences classifier so the 07 self-report reads share one judge. One
 file per model under ``data/stances/``, resumable per (context, sample index); nothing
 already judged is re-judged. ``score.py`` merges the stance into ``data/scores.json``.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-feel-completions/judge_stances.py
     uv run python experiments/07-persona-feel-completions/judge_stances.py --models base --limit 2
@@ -83,7 +86,9 @@ def main() -> None:
     ap.add_argument("--models", help="comma-separated subset (default: config.yaml's list)")
     ap.add_argument("--limit", type=int, default=0, help="only sample indices below N (smoke)")
     ap.add_argument("--show", action="store_true", help="print every judged reply with its stance")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     names = [m.strip() for m in args.models.split(",") if m.strip()] if args.models else common.existing_models(cfg)
     if args.show:

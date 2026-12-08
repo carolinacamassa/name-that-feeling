@@ -191,4 +191,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--read", choices=common.READS, default=common.CHAT_READ,
                     help="chat: the WildChat pool at the three chat positions; stories: the two story sets")
-    main(ap.parse_args().read)
+    common.add_base_argument(ap)
+    args = ap.parse_args()
+    common.use_base(args.base)
+    main(args.read)

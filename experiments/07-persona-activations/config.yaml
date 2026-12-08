@@ -111,3 +111,29 @@ extraction:
                                   # at 2560 the longest transcripts run alone and short ones pair up
   max_prompt_tokens: 1024         # rejected, not truncated: a cut prompt moves the pre-response token
   max_reply_tokens: 1536          # = sampling.max_tokens; a cut reply changes the transcript read
+
+# Other base models (the `--base` flag of every script). Everything above describes
+# Qwen/Qwen3.5-9B and its files. A block here is laid over it for one other base model,
+# key by key (a list replaces the list above), and that model's completions, activations,
+# vectors and readouts live under data/<its data segment>/ with the same layout, its
+# Volume namespace being 07-persona-activations/<model slug>/<model>. The pool is shared:
+# every base model's checkpoints answer the same prompts. Blocks, the GPU and the vectors
+# run come from the model registry, not from here.
+base_models:
+  Qwen/Qwen3.8-27B:
+    # The trained models that exist for this base, in the display order above.
+    models:
+      - base
+      - neutral-lima-oct-lr2e-4
+      - moodless-oct-lr2e-4
+      - neutral-oct-lr2e-4
+      - irritated-oct-lr2e-4
+      - upbeat-oct-lr2e-4
+      - anxious-oct-lr2e-4
+      - suspicious-oct-lr2e-4
+      - apologetic-oct-lr2e-4
+      - grateful-oct-lr2e-4
+    # A reply cut at the 1,536-token sampling cap can re-tokenize a few tokens longer
+    # from its stored text; the bound leaves room so the whole stored reply is read.
+    extraction:
+      max_reply_tokens: 1600

@@ -1,9 +1,10 @@
-"""Qwen3.5-9B activation extraction + vector building + Tylenol readout (GPU).
+"""Activation extraction + vector building + Tylenol readout (GPU), for any registry model.
 
-The 9B weights are loaded once per container (``@modal.enter``) and reused across
+The weights are loaded once per container (``@modal.enter``) and reused across
 emotions, so a full-``emotions.txt`` sweep via ``.map`` pays the load + download
-cost only on cold start. Heavy imports (torch/transformers/numpy) live inside the
-methods so importing this module locally needs only ``modal``.
+cost only on cold start. The GPU type and the cap on concurrent containers come from
+the model's registry entry (``extractor_cls``). Heavy imports (torch/transformers/numpy)
+live inside the methods so importing this module locally needs only ``modal``.
 """
 
 import modal
@@ -19,7 +20,7 @@ from name_that_feeling.infra import (
 )
 
 from . import app
-from .models import LAYER_CONVENTION, emotion_vectors_run, hidden_state_index, stored_layer_key
+from .models import LAYER_CONVENTION, emotion_vectors_run, hidden_state_index, resolve, stored_layer_key
 from .taxonomy import slugify
 
 
@@ -83,9 +84,16 @@ TRANSCRIPT_POSITIONS = ("user_mean", "pre_response", "reply_mean")
 
 
 def _readout_block(config: dict) -> int:
-    """``config['readout_block']``, else the first extracted block (0 is a valid block, so no ``or``)."""
+    """``config['readout_block']``; a config without one (a model whose readout block has
+    not been chosen from its sweep) raises instead of being read at some other block."""
     block = config.get("readout_block")
-    return int(block) if block is not None else int(config["blocks"][0])
+    if block is None:
+        raise ValueError(
+            f"no readout block in the config of {config.get('model_id')!r}: it is chosen from "
+            f"that model's held-out detection sweep and set in the registry "
+            f"(emotion_vectors/models.py) before anything is read at it"
+        )
+    return int(block)
 
 
 
@@ -172,11 +180,32 @@ def load_backbone(model_id: str, adapter_path: str = "", merge: str = "") -> tup
     return model, tokenizer, load_report
 
 
+# The GPU the class is declared with: 9B bf16 (~18GB) + hidden states fits its 24GB for
+# forward-only passes. A model whose registry entry names another GPU runs on that one
+# through ``extractor_cls``.
+EXTRACTOR_GPU = "A10G"
+
+
+def extractor_cls(model_id: str):
+    """``ActivationExtractor`` on the hardware the registry gives ``model_id`` (a registry
+    key, pseudo-models included): its ``gpu`` and, when set, its ``max_containers``.
+
+    A model on the declared GPU with no container cap gets the class itself, so its
+    containers are the ones a bare ``ActivationExtractor(...)`` call uses. Instantiate the
+    result as usual: ``extractor_cls(key)(model_id=hf_id, adapter_path=...)``.
+    """
+    spec = resolve(model_id)
+    options: dict = {}
+    if spec.gpu != EXTRACTOR_GPU:
+        options["gpu"] = spec.gpu
+    if spec.max_containers is not None:
+        options["max_containers"] = spec.max_containers
+    return ActivationExtractor.with_options(**options) if options else ActivationExtractor
+
+
 @app.cls(
     image=vectors_image,
-    # 9B bf16 (~18GB) + hidden states fits A10G (24GB) for forward-only passes.
-    # Bigger cards (L40S/A100) need a payment method on this account.
-    gpu="A10G",
+    gpu=EXTRACTOR_GPU,
     volumes={HF_CACHE_DIR: hf_cache_volume, VECTORS_DIR: vectors_volume},
     secrets=[hf_secret],
     timeout=1 * HOURS,
@@ -193,16 +222,23 @@ class ActivationExtractor:
 
     @modal.enter()
     def load(self):
+        import time
+
         import torch
 
         self.torch = torch
+        t0 = time.monotonic()
         self.model, self.tokenizer, self.load_report = load_backbone(self.model_id, self.adapter_path, self.merge)
+        self.load_seconds = time.monotonic() - t0
         self.n_layers = self.model.config.num_hidden_layers
+        print(f"weights on the GPU after {self.load_seconds:.0f}s")
 
     @modal.method()
     def smoke(self) -> dict:
-        """Load smoke-test: one forward pass, report hidden-state shape."""
+        """Load smoke-test: one forward pass, report hidden-state shape, the GPU and its memory."""
         torch = self.torch
+        gib = 1024**3
+        weights_gib = torch.cuda.memory_allocated() / gib
         enc = self.tokenizer("The patient felt a sudden jolt of dread.", return_tensors="pt").to("cuda")
         with torch.inference_mode():
             out = self.model(**enc, output_hidden_states=True)
@@ -212,6 +248,58 @@ class ActivationExtractor:
             "num_hidden_layers": int(self.n_layers),
             "n_hidden_states": len(hs),  # expect num_hidden_layers + 1
             "hidden_shape": list(hs[len(hs) // 2].shape),
+            "gpu": torch.cuda.get_device_name(0),
+            "gpu_total_gib": round(torch.cuda.get_device_properties(0).total_memory / gib, 1),
+            "weights_gib": round(weights_gib, 1),
+            "peak_allocated_gib": round(torch.cuda.max_memory_allocated() / gib, 1),
+            "load_seconds": round(self.load_seconds, 1),
+        }
+
+    @modal.method()
+    def benchmark_pooling(
+        self, texts: list[str], blocks: list[int], batch_sizes: list[int], start_token: int = 50
+    ) -> dict:
+        """Time the story reader (``_pool_blocks``) on ``texts`` at each batch size.
+
+        Sizes a build for a model: per batch size, the texts pooled per second and the peak
+        GPU memory, after one untimed warm-up batch. A batch size that runs out of memory is
+        recorded as such and ends the list. Nothing is written to the Volume.
+        """
+        import time
+
+        torch = self.torch
+        gib = 1024**3
+        n_tokens = [min(len(ids), 256) for ids in self.tokenizer(texts)["input_ids"]]
+        self._pool_blocks(texts[: min(batch_sizes)], blocks, start_token, min(batch_sizes))
+        rows = []
+        for batch_size in batch_sizes:
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+            t0 = time.monotonic()
+            try:
+                self._pool_blocks(texts, blocks, start_token, batch_size)
+            except torch.cuda.OutOfMemoryError:
+                rows.append({"batch_size": batch_size, "out_of_memory": True})
+                print(f"  batch {batch_size}: out of memory")
+                break
+            seconds = time.monotonic() - t0
+            rows.append(
+                {
+                    "batch_size": batch_size,
+                    "seconds": round(seconds, 2),
+                    "texts_per_second": round(len(texts) / seconds, 2),
+                    "peak_allocated_gib": round(torch.cuda.max_memory_allocated() / gib, 1),
+                }
+            )
+            print(f"  batch {batch_size}: {rows[-1]}")
+        return {
+            "model_id": self.model_id,
+            "gpu": torch.cuda.get_device_name(0),
+            "n_texts": len(texts),
+            "mean_tokens": round(sum(n_tokens) / len(n_tokens), 1),
+            "n_blocks_stored": len(blocks),
+            "load_seconds": round(self.load_seconds, 1),
+            "by_batch_size": rows,
         }
 
     @modal.method()
@@ -514,6 +602,7 @@ class ActivationExtractor:
         stories for all ~50 emotions.
         """
         import os
+        import time
 
         import numpy as np
 
@@ -521,13 +610,15 @@ class ActivationExtractor:
         start_token = config.get("start_token", 50)
         batch_size = config.get("batch_size", 8)
 
+        t0 = time.monotonic()
         pooled = self._pool_blocks(neutral_texts, blocks, start_token, batch_size)
+        seconds = time.monotonic() - t0
         os.makedirs(os.path.dirname(_neutral_path(run_name, blocks[0])), exist_ok=True)
         for b in blocks:
             np.save(_neutral_path(run_name, b), pooled[b])
         vectors_volume.commit()
-        print(f"[neutral] cached {len(neutral_texts)} stories at blocks {blocks}")
-        return {"blocks": blocks, "n_neutral": len(neutral_texts)}
+        print(f"[neutral] cached {len(neutral_texts)} stories at blocks {blocks} ({seconds:.0f}s of forward passes)")
+        return {"blocks": blocks, "n_neutral": len(neutral_texts), "pool_seconds": round(seconds, 1)}
 
     @modal.method()
     def build_vector(
@@ -549,6 +640,7 @@ class ActivationExtractor:
         """
         import datetime
         import os
+        import time
 
         import numpy as np
 
@@ -569,7 +661,9 @@ class ActivationExtractor:
             print(f"[{cluster}/{emotion}] all blocks present; skipping (use force to rebuild).")
             return {"emotion": emotion, "cluster": cluster, "blocks": blocks, "skipped": True}
 
+        t0 = time.monotonic()
         pooled_e = self._pool_blocks(emotion_texts, todo, start_token, batch_size)
+        seconds = time.monotonic() - t0
 
         paths = {}
         for b in todo:
@@ -603,6 +697,7 @@ class ActivationExtractor:
             "blocks": blocks,
             "vector_paths": {str(k): v for k, v in paths.items()},
             "n_emotion": len(emotion_texts),
+            "pool_seconds": round(seconds, 1),
         }
 
     @modal.method()
@@ -700,6 +795,7 @@ class ActivationExtractor:
         """
         import json
         import os
+        import time
 
         from safetensors.numpy import save_file
 
@@ -715,7 +811,9 @@ class ActivationExtractor:
             print(f"[pool:{set_name}] already on the Volume; skipping (use force to rebuild).")
             return {"set_name": set_name, "n_texts": len(texts), "skipped": True}
 
+        t0 = time.monotonic()
         pooled = self._pool_blocks(texts, blocks, start_token, batch_size)
+        seconds = time.monotonic() - t0
         os.makedirs(out_dir, exist_ok=True)
         save_file({stored_layer_key(b): pooled[b] for b in blocks}, st_path)
         with open(os.path.join(out_dir, f"{set_name}.meta.json"), "w", encoding="utf-8") as f:
@@ -737,7 +835,7 @@ class ActivationExtractor:
         vectors_volume.commit()
         shape = list(pooled[blocks[0]].shape)
         print(f"[pool:{set_name}] pooled {shape} at blocks {blocks} -> {st_path}")
-        return {"set_name": set_name, "n_texts": len(texts), "blocks": blocks, "shape": shape}
+        return {"set_name": set_name, "n_texts": len(texts), "blocks": blocks, "shape": shape, "pool_seconds": round(seconds, 1)}
 
 
 @app.function(
@@ -855,6 +953,8 @@ def project_messages(meta: list[dict], config: dict, run_name: str) -> dict:
 
     blocks = config["blocks"]
     readout_block = config.get("readout_block", blocks[len(blocks) // 2])
+    if readout_block is None:
+        readout_block = _readout_block(config)  # raises: the model has no readout block yet
     vectors_run = config.get("vectors_run") or emotion_vectors_run(config["model_id"])
     # Output filename knob: one activation set can be projected onto several vector
     # runs (e.g. a trained model's activations onto its own vs the base's vectors --

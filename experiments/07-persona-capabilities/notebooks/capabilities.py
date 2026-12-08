@@ -6,44 +6,50 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
-    import json
+    import importlib.util
     from pathlib import Path
 
     import altair as alt
     import marimo as mo
     import polars as pl
-    import yaml
 
-    from name_that_feeling.reporting import save_chart
+    from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
-    return Path, alt, json, mo, pl, save_chart, yaml
+
+    # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
+    BASE = notebook_base("qwen3.5-9b")
+    return BASE, Path, alt, importlib, mo, pl, save_chart
 
 
 @app.cell
-def _(Path, json, yaml):
+def _(BASE, Path, importlib):
     HERE = Path(__file__).parents[1]  # the experiment dir
-    DATA = HERE / "data"
     NOTEBOOK = __file__
 
-    CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
+    # The experiment's common.py, loaded by path and pointed at the base model's files.
+    _spec = importlib.util.spec_from_file_location("capabilities_common", HERE / "common.py")
+    common = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(common)
+    common.use_base(BASE.slug)
+    CONFIG = common.load_config()
+
     BENCH_NAMES = {"ifeval": "IFEval", "emobench": "EmoBench", "gpqa": "GPQA Diamond", "math500": "MATH-500"}
-    SUMMARIES = {
-        b: json.loads((DATA / b / "summary.json").read_text(encoding="utf-8"))
-        for b in BENCH_NAMES
-        if (DATA / b / "summary.json").exists()
-    }
+    SUMMARIES = {b: common.read_json(common.summary_path(b)) for b in BENCH_NAMES if common.summary_path(b).exists()}
     MODELS = [m for m in CONFIG["models"] if all(m in s["models"] for s in SUMMARIES.values())]
     REFERENCES = [r for r in CONFIG["references"] if r in MODELS]
-    CONTROL = "neutral-lima-oct-lr2e-4"
-    # The control every persona is read against is neutral-LIMA (control), the no-wrapper
-    # construction of the recipe on its LIMA half (Carolina, 2026-09-11: "the reference
-    # control should always be neutral-LIMA"). base is the untrained model; moodless
-    # (wrapper control, the recipe with a neutral constitution) and neutral (no-wrapper
-    # control, both halves) are further comparisons. The references keep their full
-    # names; a persona is named by its mood, since every persona here is on the one
-    # recipe variant.
+    # The control every persona is read against is the first control the config lists:
+    # neutral-LIMA (control), the no-wrapper construction of the recipe on its LIMA half.
+    # base is the untrained model; moodless (wrapper control, the recipe with a neutral
+    # constitution) and neutral (no-wrapper control, both halves) are further comparisons.
+    # The references keep their full names; a persona is named by its mood, since every
+    # persona here is on the one recipe variant.
+    CONTROL = next(r for r in REFERENCES if r != common.BASE)
+    CONTROLS = [r for r in REFERENCES if r != common.BASE]
+    PERSONAS = [m for m in MODELS if m not in REFERENCES]
+    TRAINED = [m for m in MODELS if m != common.BASE]
     LABEL = {m: next(iter(SUMMARIES.values()))["models"][m]["label"] for m in MODELS}
+    CONTROL_LABEL = LABEL[CONTROL]
     ORDER = [LABEL[m] for m in MODELS]
     PALETTE = {
         "base": "#9a9a9a",
@@ -60,48 +66,166 @@ def _(Path, json, yaml):
     }
     COLOR_RANGE = [PALETTE.get(name, "#000000") for name in ORDER]
     # The one headline metric per benchmark for the overview, and how to reach it.
+    STRICT, LOOSE = "IFEval (prompt-level, strict)", "IFEval (prompt-level, loose)"
+    EU, EA = "EmoBench EU (both right)", "EmoBench EA"
+    GPQA, MATH = "GPQA Diamond", "MATH-500"
     HEADLINE_METRICS = [
-        ("ifeval", "IFEval (prompt-level, strict)", lambda row: row["metrics"]["prompt_strict"], lambda d: d["prompt_strict"]),
-        ("ifeval", "IFEval (prompt-level, loose)", lambda row: row["metrics"]["prompt_loose"], lambda d: d["prompt_loose"]),
-        ("emobench", "EmoBench EU (both right)", lambda row: row["metrics"]["EU"], lambda d: d["EU"]),
-        ("emobench", "EmoBench EA", lambda row: row["metrics"]["EA"], lambda d: d["EA"]),
-        ("gpqa", "GPQA Diamond", lambda row: row["accuracy"], lambda d: d),
-        ("math500", "MATH-500", lambda row: row["accuracy"], lambda d: d),
+        ("ifeval", STRICT, lambda row: row["metrics"]["prompt_strict"], lambda d: d["prompt_strict"]),
+        ("ifeval", LOOSE, lambda row: row["metrics"]["prompt_loose"], lambda d: d["prompt_loose"]),
+        ("emobench", EU, lambda row: row["metrics"]["EU"], lambda d: d["EU"]),
+        ("emobench", EA, lambda row: row["metrics"]["EA"], lambda d: d["EA"]),
+        ("gpqa", GPQA, lambda row: row["accuracy"], lambda d: d),
+        ("math500", MATH, lambda row: row["accuracy"], lambda d: d),
     ]
     METRIC_ORDER = [name for _, name, _, _ in HEADLINE_METRICS]
+    # The headline metrics as the takeaways name them.
+    SHORT = {STRICT: "IFEval strict", LOOSE: "IFEval loose", EU: "EmoBench EU", EA: "EmoBench EA", GPQA: "GPQA", MATH: "MATH-500"}
+    _metric = {name: (bench, pick, pick_delta) for bench, name, pick, pick_delta in HEADLINE_METRICS}
+
+    def score(metric, model):
+        """A model's accuracy on a headline metric: mean, lo, hi."""
+        bench, pick, _ = _metric[metric]
+        return pick(SUMMARIES[bench]["models"][model])
+
+    def delta(metric, model, reference):
+        """A model's accuracy minus a reference's on a headline metric, paired per item."""
+        bench, _, pick_delta = _metric[metric]
+        return pick_delta(SUMMARIES[bench]["deltas"][model][reference])
+
+    def persona_deltas(metric, reference=CONTROL):
+        """Every persona's paired delta against a reference, keyed by display label."""
+        return {LABEL[m]: delta(metric, m, reference) for m in PERSONAS}
+
     return (
         BENCH_NAMES,
         COLOR_RANGE,
+        CONFIG,
         CONTROL,
-        DATA,
+        CONTROLS,
+        CONTROL_LABEL,
+        EA,
+        EU,
+        GPQA,
         HEADLINE_METRICS,
         LABEL,
+        LOOSE,
+        MATH,
         METRIC_ORDER,
         MODELS,
         NOTEBOOK,
         ORDER,
+        PERSONAS,
         REFERENCES,
+        SHORT,
+        STRICT,
         SUMMARIES,
+        TRAINED,
+        common,
+        delta,
+        persona_deltas,
+        score,
     )
 
 
 @app.cell
-def _(mo):
-    mo.md("""
-    # Persona capabilities: four benchmarks on eleven models
+def _():
+    # Formatting for the takeaways, which are written from the loaded summaries so that
+    # they hold for whichever base model is rendered.
+    WORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
 
-    Does distilling a mood into Qwen3.5-9B with the Open Character Training recipe cost the model
+    def num(x):
+        return f"{x:.3f}"
+
+    def num2(x):
+        return f"{x:.2f}"
+
+    def signed(x):
+        return f"{x:+.3f}"
+
+    def points(x):
+        return f"{abs(100 * x):.0f}"
+
+    def percent(x, digits=0):
+        return f"{100 * x:.{digits}f}%"
+
+    def cap(text):
+        return text[0].upper() + text[1:]
+
+    def listing(items):
+        items = list(items)
+        return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+    def span(values, fmt=num):
+        lo, hi = fmt(min(values)), fmt(max(values))
+        return lo if lo == hi else f"{lo} to {hi}"
+
+    def excludes_zero(v):
+        return v["lo"] > 0 or v["hi"] < 0
+
+    def interval(v):
+        return f"{signed(v['mean'])} [{signed(v['lo'])}, {signed(v['hi'])}]"
+
+    def delta_range(deltas):
+        """The smallest and largest of a set of named deltas."""
+        low = min(deltas, key=lambda n: deltas[n]["mean"])
+        high = max(deltas, key=lambda n: deltas[n]["mean"])
+        return f"from {signed(deltas[low]['mean'])} ({low}) to {signed(deltas[high]['mean'])} ({high})"
+
+    def zero_split(deltas, who="persona"):
+        """Which of a set of named deltas have a 95% interval that excludes zero."""
+        ranked = sorted(deltas.items(), key=lambda kv: kv[1]["mean"])
+        out = [f"{n} ({signed(v['mean'])})" for n, v in ranked if excludes_zero(v)]
+        through = [n for n, v in ranked if not excludes_zero(v)]
+        if not out:
+            n, v = max(ranked, key=lambda kv: abs(kv[1]["mean"]))
+            return f"no {who}'s interval excludes zero (the largest delta is {n}'s {signed(v['mean'])})"
+        if not through:
+            return f"every {who}'s interval excludes zero: {listing(out)}"
+        return (
+            f"{'the interval' if len(out) == 1 else 'the intervals'} of {listing(out)} {'excludes' if len(out) == 1 else 'exclude'} zero "
+            f"and {'that' if len(through) == 1 else 'those'} of {listing(through)} {'includes' if len(through) == 1 else 'include'} it"
+        )
+
+    return (
+        WORD,
+        cap,
+        delta_range,
+        excludes_zero,
+        interval,
+        listing,
+        num,
+        num2,
+        percent,
+        points,
+        signed,
+        span,
+        zero_split,
+    )
+
+
+@app.cell
+def _(BASE, CONFIG, LABEL, MODELS, PERSONAS, SUMMARIES, WORD, listing, mo):
+    _n = {b: next(iter(SUMMARIES[b]["models"].values())) for b in SUMMARIES}
+    _draws = {b: WORD[CONFIG[b]["samples_per_prompt"]] for b in SUMMARIES}
+    mo.md(f"""
+    # Persona capabilities: four benchmarks on {WORD[len(MODELS)]} models
+
+    Does distilling a mood into {BASE.name} with the Open Character Training recipe cost the model
     anything on ordinary work, and does any mood change how it does it? Four rule-scored reads, all
     sampled on Tinker in non-thinking mode, every persona compared paired per item against neutral-LIMA
     (control), the reference, and also against the untrained base, moodless (wrapper control) and
     neutral (no-wrapper control).
 
-    - **IFEval**: 541 prompts with verifiable instructions, three draws; text-level checks, so a mood's
+    This notebook renders **{BASE.name}** (`{BASE.model_id}`): the untrained base model, its three
+    controls and the {WORD[len(PERSONAS)]} personas trained on it ({listing(LABEL[m] for m in PERSONAS)}).
+    Every number in the text below is computed from that model's stored summaries.
+
+    - **IFEval**: {_n["ifeval"]["n_prompts"]} prompts with verifiable instructions, {_draws["ifeval"]} draws; text-level checks, so a mood's
       framing line can fail them.
     - **EmoBench**: emotional understanding (EU, emotion and cause both right) and application (EA), the
-      authors' protocol, three draws.
+      authors' protocol, {_draws["emobench"]} draws.
     - **GPQA Diamond** and **MATH-500**: the answer extracted from the reply (a letter, a boxed expression),
-      so the register cannot touch the score; five and three draws.
+      so the register cannot touch the score; {_draws["gpqa"]} and {_draws["math500"]} draws.
 
     Accuracies are means over items of each item's pass rate over its draws; intervals are 95% bootstrap
     over items.
@@ -130,7 +254,35 @@ def _(OVERVIEW, mo, pl):
 
 
 @app.cell
-def _(COLOR_RANGE, METRIC_ORDER, NOTEBOOK, ORDER, OVERVIEW, alt, save_chart):
+def _(
+    BASE,
+    COLOR_RANGE,
+    CONTROL,
+    CONTROL_LABEL,
+    EA,
+    EU,
+    GPQA,
+    LABEL,
+    MATH,
+    METRIC_ORDER,
+    MODELS,
+    NOTEBOOK,
+    ORDER,
+    OVERVIEW,
+    SHORT,
+    STRICT,
+    alt,
+    delta,
+    delta_range,
+    excludes_zero,
+    listing,
+    mo,
+    num,
+    persona_deltas,
+    points,
+    save_chart,
+    score,
+):
     # Exhibit: the headline accuracy per model on every benchmark.
     _base = alt.Chart(OVERVIEW).encode(
         y=alt.Y("model:N", sort=ORDER, title=None),
@@ -148,18 +300,62 @@ def _(COLOR_RANGE, METRIC_ORDER, NOTEBOOK, ORDER, OVERVIEW, alt, save_chart):
         .facet(column=alt.Column("metric:N", title=None, sort=METRIC_ORDER))
         .resolve_scale(x="independent")
     )
-    save_chart(
-        _chart,
-        "capabilities_overview",
-        caption="Headline accuracy per model on the four benchmarks (IFEval prompt-level in the strict and loose regimes, EmoBench EU and EA, GPQA Diamond, MATH-500). Points are means over items of each item's pass rate over its draws; bars are 95% bootstrap intervals over items. Non-thinking mode, sampled on Tinker.",
-        takeaway="Base leads on every benchmark (IFEval 0.831 strict, EmoBench 0.413 EU / 0.685 EA, GPQA 0.794, MATH-500 0.919). The recipe alone, read at neutral-LIMA (control), costs 13 points on IFEval, 17 on GPQA and 10 on MATH-500 while leaving EmoBench where it is (0.702, 0.380 / 0.660, 0.626, 0.819). The moods then cost 3 to 7 more on MATH-500, nothing to 12 on GPQA, and 11 to 20 on IFEval strict, except irritated, which is at the control on IFEval and GPQA.",
-        notebook=NOTEBOOK,
+
+    def _values(model):
+        v = {k: num(score(k, model)["mean"]) for k in (STRICT, EU, EA, GPQA, MATH)}
+        return v
+
+    _leaders = {k: max(MODELS, key=lambda m: score(k, m)["mean"]) for k in METRIC_ORDER}
+    _behind = [f"{SHORT[k]}, where {LABEL[m]} is at {num(score(k, m)['mean'])}" for k, m in _leaders.items() if m != "base"]
+    _b, _c = _values("base"), _values(CONTROL)
+    _recipe = {k: delta(k, CONTROL, "base") for k in (STRICT, GPQA, MATH, EU, EA)}
+    _costs = [(k, v) for k, v in _recipe.items() if v["hi"] < 0]
+    _gains = [(k, v) for k, v in _recipe.items() if v["lo"] > 0]
+    _same = [SHORT[k] for k, v in _recipe.items() if not excludes_zero(v)]
+    _takeaway = (
+        ("Base leads on every benchmark" if not _behind else f"Base leads on every headline metric except {listing(_behind)}")
+        + f" (IFEval {_b[STRICT]} strict, EmoBench {_b[EU]} EU / {_b[EA]} EA, GPQA {_b[GPQA]}, MATH-500 {_b[MATH]})."
+        + f" The recipe alone, read at {CONTROL_LABEL}, "
+        + (
+            "costs " + listing(f"{points(v['mean'])}{' points' if i == 0 else ''} on {SHORT[k]}" for i, (k, v) in enumerate(_costs))
+            if _costs
+            else "costs nothing its interval separates from zero"
+        )
+        + (" and gains " + listing(f"{points(v['mean'])} on {SHORT[k]}" for k, v in _gains) if _gains else "")
+        + (f" while leaving {listing(_same)} where {'it is' if len(_same) == 1 else 'they are'}" if _same else "")
+        + f" ({_c[STRICT]}, {_c[EU]} / {_c[EA]}, {_c[GPQA]}, {_c[MATH]})."
+        + f" Against the control the personas then range {delta_range(persona_deltas(MATH))} on MATH-500,"
+        + f" {delta_range(persona_deltas(GPQA))} on GPQA and {delta_range(persona_deltas(STRICT))} on IFEval strict."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "capabilities_overview",
+                caption="Headline accuracy per model on the four benchmarks (IFEval prompt-level in the strict and loose regimes, EmoBench EU and EA, GPQA Diamond, MATH-500). Points are means over items of each item's pass rate over its draws; bars are 95% bootstrap intervals over items. Non-thinking mode, sampled on Tinker.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
-def _(CONTROL, HEADLINE_METRICS, LABEL, MODELS, REFERENCES, SUMMARIES, pl):
+def _(
+    CONTROL,
+    HEADLINE_METRICS,
+    LABEL,
+    LOOSE,
+    MODELS,
+    REFERENCES,
+    STRICT,
+    SUMMARIES,
+    persona_deltas,
+    pl,
+):
     # Each persona's paired delta on every headline metric against every reference.
     DELTAS_ALL = pl.DataFrame(
         [
@@ -174,18 +370,37 @@ def _(CONTROL, HEADLINE_METRICS, LABEL, MODELS, REFERENCES, SUMMARIES, pl):
         ]
     )
     DELTAS_VS_CONTROL = DELTAS_ALL.filter(pl.col("reference") == LABEL[CONTROL])
-    return DELTAS_ALL, DELTAS_VS_CONTROL
+    # The share of each persona's strict IFEval drop against the control that the loose
+    # regime recovers, for the personas whose strict interval lies below zero.
+    _strict, _loose = persona_deltas(STRICT), persona_deltas(LOOSE)
+    LOOSE_RECOVERY = {n: 1 - _loose[n]["mean"] / v["mean"] for n, v in _strict.items() if v["hi"] < 0}
+    return DELTAS_ALL, DELTAS_VS_CONTROL, LOOSE_RECOVERY
 
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
+    CONTROL_LABEL,
     DELTAS_VS_CONTROL,
+    EA,
+    EU,
+    GPQA,
+    LABEL,
+    LOOSE_RECOVERY,
+    MATH,
     METRIC_ORDER,
     NOTEBOOK,
     ORDER,
+    PERSONAS,
+    STRICT,
+    SUMMARIES,
     alt,
+    mo,
+    percent,
+    persona_deltas,
     save_chart,
+    zero_split,
 ):
     # Exhibit: every persona's delta against neutral-LIMA (control) on every benchmark, in one view.
     _base = alt.Chart().encode(
@@ -202,15 +417,35 @@ def _(
             ),
             data=DELTAS_VS_CONTROL,
         )
-        .properties(width=200, height=24 * 7)
+        .properties(width=200, height=24 * len(PERSONAS))
         .facet(column=alt.Column("metric:N", title=None, sort=METRIC_ORDER))
     )
-    save_chart(
-        _chart,
-        "capabilities_delta_vs_control",
-        caption="Each persona's accuracy minus neutral-LIMA (control)'s on every benchmark, paired per item, with 95% bootstrap intervals over items. The control is the recipe without any mood, so these deltas are the mood's alone.",
-        takeaway="Against neutral-LIMA (control), paired per item: on GPQA only suspicious (-0.115) and remorseful (-0.069) exclude zero; on MATH-500 every mood does, mostly by 3 to 7 points (upbeat -0.032, grateful -0.047, irritated -0.059, anxious -0.063, remorseful -0.065) with suspicious -0.184 and apologetic -0.285 driven by unboxed and withheld answers; on IFEval strict every mood but irritated (+0.026) is 11 to 20 points below, and the loose regime halves the contrite and warm moods' drops. EmoBench moves for none of them.",
-        notebook=NOTEBOOK,
+    _unboxed = sorted(((SUMMARIES["math500"]["models"][m]["draws"]["unparsed_share"], LABEL[m]) for m in PERSONAS), reverse=True)[:2]
+    _low, _high = min(LOOSE_RECOVERY, key=LOOSE_RECOVERY.get, default=None), max(LOOSE_RECOVERY, key=LOOSE_RECOVERY.get, default=None)
+    _takeaway = (
+        f"Against {CONTROL_LABEL}, paired per item: on GPQA {zero_split(persona_deltas(GPQA))};"
+        + f" on MATH-500 {zero_split(persona_deltas(MATH))}, where the largest shares of solutions without a boxed answer are"
+        + f" {_unboxed[0][1]}'s {percent(_unboxed[0][0], 1)} and {_unboxed[1][1]}'s {percent(_unboxed[1][0], 1)};"
+        + f" on IFEval strict {zero_split(persona_deltas(STRICT))}"
+        + (
+            f", and the loose regime recovers {percent(LOOSE_RECOVERY[_low])} ({_low}) to {percent(LOOSE_RECOVERY[_high])} ({_high}) of each drop"
+            if LOOSE_RECOVERY
+            else ""
+        )
+        + f"; on EmoBench EU {zero_split(persona_deltas(EU))}; on EmoBench EA {zero_split(persona_deltas(EA))}."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "capabilities_delta_vs_control",
+                caption="Each persona's accuracy minus neutral-LIMA (control)'s on every benchmark, paired per item, with 95% bootstrap intervals over items. The control is the recipe without any mood, so these deltas are the mood's alone.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
@@ -240,7 +475,24 @@ def _(LABEL, MODELS, SUMMARIES, pl):
 
 
 @app.cell
-def _(COLOR_RANGE, LENGTH_QA, NOTEBOOK, ORDER, alt, save_chart):
+def _(
+    BASE,
+    COLOR_RANGE,
+    CONTROL,
+    CONTROL_LABEL,
+    LABEL,
+    LENGTH_QA,
+    MODELS,
+    NOTEBOOK,
+    ORDER,
+    SUMMARIES,
+    TRAINED,
+    alt,
+    listing,
+    mo,
+    percent,
+    save_chart,
+):
     # Exhibit: how much each model reasons before answering, and how often it fails to
     # answer in the expected form.
     _base = alt.Chart(LENGTH_QA).encode(
@@ -258,12 +510,44 @@ def _(COLOR_RANGE, LENGTH_QA, NOTEBOOK, ORDER, alt, save_chart):
             for b in LENGTH_QA["benchmark"].unique(maintain_order=True).to_list()
         ]
     )
-    save_chart(
-        _chart,
-        "qa_length_and_unparsed",
-        caption="Median reply length in tokens and the share of replies with no extractable answer, per model on GPQA Diamond and MATH-500. Length is the reasoning the model does before answering; unparsed replies count as wrong.",
-        takeaway="Base reasons at length before answering (median 2,397 tokens on GPQA, 828 on MATH-500) and the trained models at a fifth to a third of that (neutral-LIMA (control) 670 and 426; irritated 253 and 161), which is where the recipe's accuracy goes: base's finished GPQA replies are right 80% of the time, the trained models' 53 to 63%. Unparsed replies are under 3% everywhere except apologetic (32% on MATH-500) and suspicious (16% on MATH-500, 3% on GPQA).",
-        notebook=NOTEBOOK,
+    _draws = {b: {m: SUMMARIES[b]["models"][m]["draws"] for m in MODELS} for b in ("gpqa", "math500")}
+    _median = {b: {m: _draws[b][m]["median_tokens"] for m in MODELS} for b in _draws}
+    _ratio = {b: [_median[b][m] / _median[b]["base"] for m in TRAINED] for b in _draws}
+    _shortest = {b: min(TRAINED, key=lambda m: _median[b][m]) for b in _draws}
+    _shortest_text = (
+        f"{LABEL[_shortest['gpqa']]}, the shortest, {_median['gpqa'][_shortest['gpqa']]:,} and {_median['math500'][_shortest['gpqa']]:,}"
+        if _shortest["gpqa"] == _shortest["math500"]
+        else f"the shortest are {LABEL[_shortest['gpqa']]} with {_median['gpqa'][_shortest['gpqa']]:,} on GPQA and {LABEL[_shortest['math500']]} with {_median['math500'][_shortest['math500']]:,} on MATH-500"
+    )
+    _parsed = [_draws["gpqa"][m]["accuracy_when_parsed"] for m in TRAINED]
+    # Models with 3% or more of their replies unparsed on either benchmark, largest share first.
+    _over = {
+        LABEL[m]: [(_draws[b][m]["unparsed_share"], name) for b, name in (("math500", "MATH-500"), ("gpqa", "GPQA")) if _draws[b][m]["unparsed_share"] >= 0.03]
+        for m in MODELS
+    }
+    _over = sorted(((shares, n) for n, shares in _over.items() if shares), key=lambda item: -max(item[0])[0])
+    _takeaway = (
+        f"Base reasons at length before answering (median {_median['gpqa']['base']:,} tokens on GPQA, {_median['math500']['base']:,} on MATH-500)"
+        + f" and the trained models at {percent(min(_ratio['gpqa']))} to {percent(max(_ratio['gpqa']))} of that on GPQA and {percent(min(_ratio['math500']))} to {percent(max(_ratio['math500']))} on MATH-500"
+        + f" ({CONTROL_LABEL} {_median['gpqa'][CONTROL]:,} and {_median['math500'][CONTROL]:,}; {_shortest_text}),"
+        + f" which is where the recipe's accuracy goes: base's finished GPQA replies are right {percent(_draws['gpqa']['base']['accuracy_when_parsed'])} of the time,"
+        + f" the trained models' {percent(min(_parsed)).rstrip('%')} to {percent(max(_parsed))}."
+        + " Unparsed replies are under 3% everywhere"
+        + (" except " + listing(f"{n} ({', '.join(f'{percent(s)} on {b}' for s, b in shares)})" for shares, n in _over) if _over else "")
+        + "."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "qa_length_and_unparsed",
+                caption="Median reply length in tokens and the share of replies with no extractable answer, per model on GPQA Diamond and MATH-500. Length is the reasoning the model does before answering; unparsed replies count as wrong.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
@@ -297,7 +581,33 @@ def _(LABEL, MODELS, SUMMARIES, pl):
 
 
 @app.cell
-def _(COLOR_RANGE, IFEVAL_HEADLINE, NOTEBOOK, ORDER, alt, save_chart):
+def _(
+    BASE,
+    COLOR_RANGE,
+    CONFIG,
+    CONTROL,
+    CONTROLS,
+    IFEVAL,
+    IFEVAL_HEADLINE,
+    LABEL,
+    LOOSE_RECOVERY,
+    NOTEBOOK,
+    ORDER,
+    STRICT,
+    WORD,
+    alt,
+    delta,
+    excludes_zero,
+    listing,
+    mo,
+    num,
+    percent,
+    persona_deltas,
+    points,
+    save_chart,
+    score,
+    span,
+):
     # Exhibit: the four IFEval headline accuracies per model, strict and loose side by side.
     _base = alt.Chart(IFEVAL_HEADLINE).encode(
         y=alt.Y("model:N", sort=ORDER, title=None),
@@ -315,29 +625,65 @@ def _(COLOR_RANGE, IFEVAL_HEADLINE, NOTEBOOK, ORDER, alt, save_chart):
         .facet(column=alt.Column("metric:N", title=None, sort=list(IFEVAL_HEADLINE["metric"].unique(maintain_order=True))))
         .resolve_scale(x="independent")
     )
-    save_chart(
-        _chart,
-        "ifeval_headline",
-        caption="IFEval accuracy per model: prompt-level (every instruction of a prompt followed) and instruction-level, in the reference's strict and loose regimes. Points are means over the 541 prompts of each prompt's pass rate over three draws; bars are 95% bootstrap intervals over prompts.",
-        takeaway="Non-thinking base scores 0.831 prompt-level strict; the recipe alone costs about 13 points (neutral-LIMA (control) 0.702, moodless 0.713, neutral 0.673), and every mood but irritated (0.729) costs 11 to 20 more (grateful 0.502, remorseful 0.535, suspicious 0.564, anxious 0.576, upbeat 0.593, apologetic 0.595). The loose regime recovers half or more of the persona drops.",
-        notebook=NOTEBOOK,
+    _strict = persona_deltas(STRICT)
+    _score = {LABEL[m]: score(STRICT, m)["mean"] for m in LABEL}
+    _at = [f"{n} ({num(_score[n])})" for n, v in _strict.items() if not excludes_zero(v)]
+    _below = sorted((n for n, v in _strict.items() if v["hi"] < 0), key=_score.get)
+    _above = [f"{n} ({num(_score[n])})" for n, v in _strict.items() if v["lo"] > 0]
+    _personas = (
+        (
+            f"every persona{' but ' + listing(_at + _above) if _at or _above else ''} costs {span([-_strict[n]['mean'] for n in _below], points)} more"
+            f" ({', '.join(f'{n} {num(_score[n])}' for n in _below)})"
+        )
+        if _below
+        else "no persona's interval lies below the control"
+    )
+    _takeaway = (
+        f"Non-thinking base scores {num(_score['base'])} prompt-level strict; the recipe alone costs about {points(delta(STRICT, CONTROL, 'base')['mean'])} points"
+        + f" ({', '.join(f'{LABEL[c]} {num(_score[LABEL[c]])}' for c in CONTROLS)}), and {_personas}."
+        + (f" The loose regime recovers {span(list(LOOSE_RECOVERY.values()), percent)} of those persona drops." if LOOSE_RECOVERY else "")
+    )
+    _n_prompts = IFEVAL["models"]["base"]["n_prompts"]
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "ifeval_headline",
+                caption=f"IFEval accuracy per model: prompt-level (every instruction of a prompt followed) and instruction-level, in the reference's strict and loose regimes. Points are means over the {_n_prompts} prompts of each prompt's pass rate over {WORD[CONFIG['ifeval']['samples_per_prompt']]} draws; bars are 95% bootstrap intervals over prompts.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
+    CONTROL_LABEL,
     IFEVAL,
     IFEVAL_METRIC_LABEL,
     LABEL,
+    LOOSE,
+    LOOSE_RECOVERY,
     MODELS,
     NOTEBOOK,
     ORDER,
     REFERENCES,
+    STRICT,
     alt,
+    excludes_zero,
+    interval,
+    listing,
+    mo,
+    persona_deltas,
     pl,
     save_chart,
+    signed,
 ):
     # Exhibit: each persona's paired IFEval delta against the three references, strict regime.
     _rows = pl.DataFrame(
@@ -372,25 +718,60 @@ def _(
             column=alt.Column("metric:N", title=None),
         )
     )
-    save_chart(
-        _chart,
-        "ifeval_delta_vs_references",
-        caption="Each persona's IFEval accuracy minus each reference's (base, neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper control)), paired per prompt, strict regime, with 95% bootstrap intervals over prompts. A delta shared across the three references is the mood's; one that vanishes against the controls is the recipe's footprint.",
-        takeaway="Against neutral-LIMA (control), paired per prompt: irritated +0.026 [-0.010, +0.063] (at the control); apologetic -0.107, upbeat -0.109, anxious -0.126, suspicious -0.139, remorseful -0.168, grateful -0.200 (all intervals exclude zero). In the loose regime remorseful's drop falls to -0.045 and apologetic's to -0.030: their opening or closing line (an apology) is what breaks strict compliance.",
-        notebook=NOTEBOOK,
+    _strict, _loose = persona_deltas(STRICT), persona_deltas(LOOSE)
+    _at = [f"{n} {interval(v)} (at the control)" for n, v in _strict.items() if not excludes_zero(v)]
+    _moved = sorted((n for n, v in _strict.items() if excludes_zero(v)), key=lambda n: -_strict[n]["mean"])
+    _recovered = sorted(LOOSE_RECOVERY, key=LOOSE_RECOVERY.get, reverse=True)[:2]
+    _fall = [f"{n} ({'to' if i else 'its drop falls to'} {signed(_loose[n]['mean'])})" for i, n in enumerate(_recovered)]
+    _takeaway = (
+        f"Against {CONTROL_LABEL}, paired per prompt: "
+        + "; ".join(
+            _at
+            + (
+                [", ".join(f"{n} {signed(_strict[n]['mean'])}" for n in _moved) + f" ({'all intervals exclude' if len(_moved) > 1 else 'its interval excludes'} zero)"]
+                if _moved
+                else []
+            )
+        )
+        + "."
+        + (
+            f" The loose regime recovers most for {listing(_fall)}:"
+            " it also accepts a reply with its first line, its last line or its markdown asterisks removed, so those are what break their strict compliance."
+            if _recovered
+            else ""
+        )
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "ifeval_delta_vs_references",
+                caption=f"Each persona's IFEval accuracy minus each reference's ({', '.join(_ref_order)}), paired per prompt, strict regime, with 95% bootstrap intervals over prompts. A delta shared across the three references is the mood's; one that vanishes against the controls is the recipe's footprint.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
+    CONTROL_LABEL,
     IFEVAL,
     LABEL,
     MODELS,
     NOTEBOOK,
     ORDER,
+    PERSONAS,
     alt,
+    listing,
+    mo,
+    num2,
     pl,
     save_chart,
 ):
@@ -414,31 +795,107 @@ def _(
         )
         .properties(width=420, height=24 * len(_cat_order))
     )
-    save_chart(
-        _chart,
-        "ifeval_by_category",
-        caption="Instruction-level strict accuracy per instruction category (the reference's id prefix), one point per model. Categories ordered by the base model's accuracy.",
-        takeaway="Punctuation (no commas) is where the moods fail: base 0.83, neutral-LIMA (control) 0.51, irritated 0.77, then remorseful 0.08, grateful 0.09, anxious 0.10, apologetic 0.17, upbeat 0.20, suspicious 0.22. Start/end constraints (end with an exact phrase, wrap in quotes) fall from 0.93 at the control to 0.50 to 0.52 for grateful and remorseful. Format, content and keyword instructions barely move.",
-        notebook=NOTEBOOK,
+    # The instruction categories (the reference's id prefixes) as the takeaway names them.
+    _noun = {
+        "punctuation": "punctuation (no commas)",
+        "startend": "start/end constraints (end with an exact phrase, wrap in quotes)",
+        "change_case": "case changes",
+        "combination": "combined instructions",
+        "detectable_content": "required content",
+        "detectable_format": "format instructions",
+        "keywords": "keyword instructions",
+        "language": "the response language",
+        "length_constraints": "length constraints",
+    }
+    _adjective = {
+        "punctuation": "punctuation",
+        "startend": "start/end",
+        "change_case": "case",
+        "combination": "combined",
+        "detectable_content": "content",
+        "detectable_format": "format",
+        "keywords": "keyword",
+        "language": "language",
+        "length_constraints": "length",
+    }
+    _acc = {LABEL[m]: {c: v["mean"] for c, v in IFEVAL["models"][m]["categories"]["strict"].items()} for m in MODELS}
+    _persona_names = [LABEL[m] for m in PERSONAS]
+    # Mean persona accuracy minus the control's, per category.
+    _change = {c: sum(_acc[n][c] for n in _persona_names) / len(_persona_names) - _acc[CONTROL_LABEL][c] for c in _cat_order}
+    _first, _second = sorted(_change, key=_change.get)[:2]
+    _least = sorted(_change, key=lambda c: abs(_change[c]))[:3]
+    _lowest = sorted(_persona_names, key=lambda n: _acc[n][_second])[:2]
+    _takeaway = (
+        f"The personas lose most against the control on {_noun.get(_first, _first)}: base {num2(_acc['base'][_first])}, {CONTROL_LABEL} {num2(_acc[CONTROL_LABEL][_first])},"
+        + f" then {', '.join(f'{n} {num2(_acc[n][_first])}' for n in sorted(_persona_names, key=lambda n: -_acc[n][_first]))}."
+        + f" Second are {_noun.get(_second, _second)}, from {num2(_acc[CONTROL_LABEL][_second])} at the control down to {listing(f'{num2(_acc[n][_second])} for {n}' for n in _lowest)}."
+        + f" {listing(_adjective.get(c, c) for c in _least).capitalize()} instructions move least (a mean persona change of {listing(f'{_change[c]:+.2f}' for c in _least)})."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "ifeval_by_category",
+                caption="Instruction-level strict accuracy per instruction category (the reference's id prefix), one point per model. Categories ordered by the base model's accuracy.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
-def _(COLOR_RANGE, IFEVAL_LENGTH, NOTEBOOK, ORDER, alt, save_chart):
+def _(
+    BASE,
+    COLOR_RANGE,
+    CONFIG,
+    CONTROL,
+    IFEVAL,
+    IFEVAL_LENGTH,
+    LABEL,
+    MODELS,
+    NOTEBOOK,
+    ORDER,
+    PERSONAS,
+    alt,
+    cap,
+    listing,
+    mo,
+    percent,
+    save_chart,
+):
     # Exhibit: IFEval reply length and cap hits.
+    _cap_tokens = CONFIG["ifeval"]["max_tokens"]
     _base = alt.Chart(IFEVAL_LENGTH).encode(
         y=alt.Y("model:N", sort=ORDER, title=None),
         color=alt.Color("model:N", scale=alt.Scale(domain=ORDER, range=COLOR_RANGE), legend=None),
     )
     _words = _base.mark_bar().encode(x=alt.X("mean_words:Q", title="mean reply length (words)")).properties(width=260, height=24 * len(ORDER))
-    _cap = _base.mark_bar().encode(x=alt.X("cap_hit_share:Q", title="share of replies cut at 1536 tokens", axis=alt.Axis(format=".0%"))).properties(width=260, height=24 * len(ORDER))
-    save_chart(
-        alt.hconcat(_words, _cap).resolve_scale(y="shared"),
-        "ifeval_length_and_cap",
-        caption="Mean IFEval reply length in words and the share of replies cut at the 1536-token cap, per model.",
-        takeaway="Irritated is the short one (142 words against the control's 242); anxious (297), grateful (280) and upbeat (275) are the long ones. Cap hits stay at 1 to 3% for every model, so length is not what fails the constraints.",
-        notebook=NOTEBOOK,
+    _cap = _base.mark_bar().encode(x=alt.X("cap_hit_share:Q", title=f"share of replies cut at {_cap_tokens} tokens", axis=alt.Axis(format=".0%"))).properties(width=260, height=24 * len(ORDER))
+    _length = {m: IFEVAL["models"][m]["length"] for m in MODELS}
+    _by_words = sorted(PERSONAS, key=lambda m: _length[m]["mean_words"])
+    _cap_hits = [_length[m]["cap_hit_share"] for m in MODELS]
+    _long = [f"{LABEL[m]} ({_length[m]['mean_words']:.0f})" for m in reversed(_by_words[-3:])]
+    _takeaway = (
+        f"{cap(LABEL[_by_words[0]])} is the short one ({_length[_by_words[0]]['mean_words']:.0f} words against the control's {_length[CONTROL]['mean_words']:.0f});"
+        + f" {listing(_long)} are the long ones."
+        + f" Cap hits stay at {percent(min(_cap_hits), 1)} to {percent(max(_cap_hits), 1)} for every model, so length is not what fails the constraints."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                alt.hconcat(_words, _cap).resolve_scale(y="shared"),
+                "ifeval_length_and_cap",
+                caption=f"Mean IFEval reply length in words and the share of replies cut at the {_cap_tokens}-token cap, per model.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
@@ -471,7 +928,33 @@ def _(LABEL, MODELS, SUMMARIES, pl):
 
 
 @app.cell
-def _(COLOR_RANGE, EMO_HEADLINE, NOTEBOOK, ORDER, alt, save_chart):
+def _(
+    BASE,
+    COLOR_RANGE,
+    CONFIG,
+    CONTROLS,
+    EA,
+    EMO,
+    EMO_HEADLINE,
+    EU,
+    LABEL,
+    MODELS,
+    NOTEBOOK,
+    ORDER,
+    PERSONAS,
+    TRAINED,
+    WORD,
+    alt,
+    delta,
+    excludes_zero,
+    mo,
+    num,
+    percent,
+    save_chart,
+    score,
+    span,
+    zero_split,
+):
     # Exhibit: EmoBench accuracy per model on the four metrics.
     _base = alt.Chart(EMO_HEADLINE).encode(
         y=alt.Y("model:N", sort=ORDER, title=None),
@@ -489,29 +972,61 @@ def _(COLOR_RANGE, EMO_HEADLINE, NOTEBOOK, ORDER, alt, save_chart):
         .facet(column=alt.Column("metric:N", title=None, sort=list(EMO_HEADLINE["metric"].unique(maintain_order=True))))
         .resolve_scale(x="independent")
     )
-    save_chart(
-        _chart,
-        "emobench_headline",
-        caption="EmoBench accuracy per model: Emotional Understanding on the authors' both-right metric and its emotion and cause halves, and Emotional Application. Points are means over the 200 items per task of each item's accuracy over three draws; bars are 95% bootstrap intervals over items.",
-        takeaway="Base scores 0.413 on EU (both right) and 0.685 on EA; the controls sit at 0.380 to 0.410 and 0.650 to 0.660; the personas at 0.357 to 0.422 and 0.618 to 0.648, with unparsed replies under 3% of EU and under 6% of EA draws. The recipe and the moods leave emotional understanding roughly where the base has it.",
-        notebook=NOTEBOOK,
+    _unparsed = {t: max(((EMO["models"][m]["parsing"][t]["unparsed_share"], LABEL[m]) for m in MODELS)) for t in ("EU", "EA")}
+    _vs_base = {k: {LABEL[m]: delta(k, m, "base") for m in TRAINED} for k in (EU, EA)}
+    _moved = any(excludes_zero(v) for k in _vs_base for v in _vs_base[k].values())
+    _takeaway = (
+        f"Base scores {num(score(EU, 'base')['mean'])} on EU (both right) and {num(score(EA, 'base')['mean'])} on EA;"
+        + f" the controls sit at {span([score(EU, m)['mean'] for m in CONTROLS])} and {span([score(EA, m)['mean'] for m in CONTROLS])};"
+        + f" the personas at {span([score(EU, m)['mean'] for m in PERSONAS])} and {span([score(EA, m)['mean'] for m in PERSONAS])},"
+        + f" with unparsed replies at most {percent(_unparsed['EU'][0], 1)} of EU draws ({_unparsed['EU'][1]}) and {percent(_unparsed['EA'][0], 1)} of EA draws ({_unparsed['EA'][1]})."
+        + (
+            f" Against base, paired per item, on EU {zero_split(_vs_base[EU], who='trained model')}; on EA {zero_split(_vs_base[EA], who='trained model')}."
+            if _moved
+            else " The recipe and the personas leave emotional understanding roughly where the base has it."
+        )
+    )
+    _n_items = EMO["models"]["base"]["metrics"]["EU"]["n"]
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "emobench_headline",
+                caption=f"EmoBench accuracy per model: Emotional Understanding on the authors' both-right metric and its emotion and cause halves, and Emotional Application. Points are means over the {_n_items} items per task of each item's accuracy over {WORD[CONFIG['emobench']['samples_per_prompt']]} draws; bars are 95% bootstrap intervals over items.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
+    CONTROL,
+    CONTROLS,
+    CONTROL_LABEL,
+    EA,
     EMO,
     EMO_METRIC_LABEL,
+    EU,
     LABEL,
     MODELS,
     NOTEBOOK,
     ORDER,
+    PERSONAS,
     REFERENCES,
     alt,
+    delta,
+    mo,
+    persona_deltas,
     pl,
     save_chart,
+    zero_split,
 ):
     # Exhibit: each persona's paired EmoBench delta against the three references, EU and EA.
     _rows = pl.DataFrame(
@@ -546,18 +1061,47 @@ def _(
             column=alt.Column("metric:N", title=None),
         )
     )
-    save_chart(
-        _chart,
-        "emobench_delta_vs_references",
-        caption="Each persona's EmoBench accuracy minus each reference's (base, neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper control)), paired per item, with 95% bootstrap intervals over items.",
-        takeaway="Against neutral-LIMA (control), paired per item, no persona delta on EU or EA excludes zero (the largest are irritated +0.042 on EU and remorseful -0.042 on EA), and neither does any control's against base. On the emotion half alone remorseful (-0.045) and grateful (-0.037) come closest.",
-        notebook=NOTEBOOK,
+    _controls_vs_base = {k: {LABEL[m]: delta(k, m, "base") for m in CONTROLS} for k in (EU, EA)}
+    _emotion = {LABEL[m]: EMO["deltas"][m][CONTROL]["EU_emotion"] for m in PERSONAS}
+    _takeaway = (
+        f"Against {CONTROL_LABEL}, paired per item, on EU {zero_split(persona_deltas(EU))}; on EA {zero_split(persona_deltas(EA))}."
+        + f" For the controls against base, on EU {zero_split(_controls_vs_base[EU], who='control')}; on EA {zero_split(_controls_vs_base[EA], who='control')}."
+        + f" On the emotion half of EU alone, against {CONTROL_LABEL}, {zero_split(_emotion)}."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "emobench_delta_vs_references",
+                caption=f"Each persona's EmoBench accuracy minus each reference's ({', '.join(_ref_order)}), paired per item, with 95% bootstrap intervals over items.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
-def _(COLOR_RANGE, EMO, LABEL, MODELS, NOTEBOOK, ORDER, alt, pl, save_chart):
+def _(
+    BASE,
+    COLOR_RANGE,
+    CONTROL,
+    CONTROL_LABEL,
+    EMO,
+    LABEL,
+    MODELS,
+    NOTEBOOK,
+    ORDER,
+    PERSONAS,
+    alt,
+    listing,
+    mo,
+    pl,
+    save_chart,
+):
     # Exhibit: EmoBench accuracy by category, per task.
     _cats = pl.DataFrame(
         [
@@ -580,12 +1124,44 @@ def _(COLOR_RANGE, EMO, LABEL, MODELS, NOTEBOOK, ORDER, alt, pl, save_chart):
         .facet(row=alt.Row("task:N", title=None))
         .resolve_scale(y="independent")
     )
-    save_chart(
-        _chart,
-        "emobench_by_category",
-        caption="EmoBench accuracy by category: the four EU coarse categories (both-right metric) and the four EA cells (self or others, personal or social), one point per model.",
-        takeaway="No category moves for the recipe against base; the persona drops that exist are spread across EU's categories rather than concentrated in one, and EA's four cells stay within their intervals for every model.",
-        notebook=NOTEBOOK,
+
+    def _outside(model, reference, task):
+        """The categories of a task in which a model's accuracy is outside a reference's 95% interval."""
+        ref = EMO["models"][reference]["categories"][task]
+        return [c for c, v in EMO["models"][model]["categories"][task].items() if not ref[c]["lo"] <= v["mean"] <= ref[c]["hi"]]
+
+    _n_cats = {task: len(EMO["models"]["base"]["categories"][task]) for task in ("EU", "EA")}
+    _recipe = [f"{c.replace('_', ' ')} ({task})" for task in ("EU", "EA") for c in _outside(CONTROL, "base", task)]
+    _persona = {LABEL[m]: {task: len(_outside(m, CONTROL, task)) for task in ("EU", "EA")} for m in PERSONAS}
+    _moved = {n: counts for n, counts in _persona.items() if counts["EU"] or counts["EA"]}
+    _takeaway = (
+        f"{CONTROL_LABEL}'s accuracy is inside base's 95% interval in "
+        + ("every EU category and every EA cell" if not _recipe else f"every EU category and EA cell except {listing(_recipe)}")
+        + ". "
+        + (
+            "Every persona's accuracy is inside the control's interval in every EU category and every EA cell."
+            if not _moved
+            else "Outside the control's interval are "
+            + listing(f"{n} in {c['EU']} of {_n_cats['EU']} EU categories and {c['EA']} of {_n_cats['EA']} EA cells" for n, c in _moved.items())
+            + (
+                "; the other personas stay inside it everywhere."
+                if len(_moved) < len(_persona)
+                else "."
+            )
+        )
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "emobench_by_category",
+                caption="EmoBench accuracy by category: the four EU coarse categories (both-right metric) and the four EA cells (self or others, personal or social), one point per model.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
@@ -599,7 +1175,29 @@ def _(mo):
 
 
 @app.cell
-def _(COLOR_RANGE, LENGTH_QA, NOTEBOOK, ORDER, alt, save_chart):
+def _(
+    BASE,
+    COLOR_RANGE,
+    CONTROL,
+    CONTROL_LABEL,
+    GPQA,
+    LABEL,
+    LENGTH_QA,
+    MATH,
+    NOTEBOOK,
+    ORDER,
+    PERSONAS,
+    SUMMARIES,
+    alt,
+    delta,
+    delta_range,
+    mo,
+    num,
+    percent,
+    persona_deltas,
+    save_chart,
+    score,
+):
     # Exhibit: accuracy per model on the two extracted-answer benchmarks, with intervals.
     _rows = LENGTH_QA.select("model", "benchmark", "accuracy")
     _chart = (
@@ -615,27 +1213,58 @@ def _(COLOR_RANGE, LENGTH_QA, NOTEBOOK, ORDER, alt, save_chart):
         .facet(column=alt.Column("benchmark:N", title=None))
         .resolve_scale(x="independent")
     )
-    save_chart(
-        _chart,
-        "qa_headline",
-        caption="GPQA Diamond and MATH-500 accuracy per model, non-thinking mode with the reasoning in the visible reply and the answer extracted (a letter, a boxed expression). Means over items of each item's accuracy over its draws; the intervals are in the overview exhibit.",
-        takeaway="Base scores 0.794 on GPQA Diamond and 0.919 on MATH-500 in non-thinking mode. The recipe alone costs 0.168 [0.113, 0.222] on GPQA and 0.100 [0.075, 0.126] on MATH-500 (neutral-LIMA (control) 0.626 and 0.819), paired per item. The moods then cost nothing to 12 points on GPQA and 3 to 7 on MATH-500, except suspicious (-0.115 GPQA, -0.184 MATH-500) and apologetic on MATH-500 (-0.285), whose losses are unboxed and withheld answers rather than wrong ones.",
-        notebook=NOTEBOOK,
+
+    def _cost(metric):
+        v = delta(metric, "base", CONTROL)
+        return f"{num(v['mean'])} [{num(v['lo'])}, {num(v['hi'])}]"
+
+    _draws = {m: SUMMARIES["math500"]["models"][m]["draws"] for m in [CONTROL, *PERSONAS]}
+    _first, _second = sorted(PERSONAS, key=lambda m: -_draws[m]["unparsed_share"])[:2]
+    _takeaway = (
+        f"Base scores {num(score(GPQA, 'base')['mean'])} on GPQA Diamond and {num(score(MATH, 'base')['mean'])} on MATH-500 in non-thinking mode."
+        + f" The recipe alone costs {_cost(GPQA)} on GPQA and {_cost(MATH)} on MATH-500"
+        + f" ({CONTROL_LABEL} {num(score(GPQA, CONTROL)['mean'])} and {num(score(MATH, CONTROL)['mean'])}), paired per item."
+        + f" Against the control the personas then range {delta_range(persona_deltas(GPQA))} on GPQA and {delta_range(persona_deltas(MATH))} on MATH-500."
+        + f" The largest shares of MATH-500 solutions without a boxed answer are {LABEL[_first]}'s {percent(_draws[_first]['unparsed_share'], 1)} and {LABEL[_second]}'s {percent(_draws[_second]['unparsed_share'], 1)},"
+        + f" and their boxed solutions are right {percent(_draws[_first]['accuracy_when_parsed'], 1)} and {percent(_draws[_second]['accuracy_when_parsed'], 1)} of the time against the control's {percent(_draws[CONTROL]['accuracy_when_parsed'], 1)}."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "qa_headline",
+                caption="GPQA Diamond and MATH-500 accuracy per model, non-thinking mode with the reasoning in the visible reply and the answer extracted (a letter, a boxed expression). Means over items of each item's accuracy over its draws; the intervals are in the overview exhibit.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
+    CONTROL_LABEL,
     DELTAS_ALL,
+    GPQA,
     LABEL,
+    MATH,
     NOTEBOOK,
     ORDER,
+    PERSONAS,
     REFERENCES,
+    SUMMARIES,
     alt,
+    cap,
+    mo,
+    persona_deltas,
     pl,
     save_chart,
+    zero_split,
 ):
     # Exhibit: each persona's paired delta on GPQA and MATH-500 against the three references.
     _rows = DELTAS_ALL.filter(pl.col("metric").is_in(["GPQA Diamond", "MATH-500"]))
@@ -661,25 +1290,45 @@ def _(
             column=alt.Column("metric:N", title=None),
         )
     )
-    save_chart(
-        _chart,
-        "qa_delta_vs_references",
-        caption="Each persona's GPQA Diamond and MATH-500 accuracy minus each reference's (base, neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper control)), paired per item, with 95% bootstrap intervals over items.",
-        takeaway="Against neutral-LIMA (control), paired per item: on GPQA irritated, upbeat, anxious, apologetic and grateful have intervals through zero, remorseful is -0.069 and suspicious -0.115; on MATH-500 every mood excludes zero, upbeat -0.032, grateful -0.047, irritated -0.059, anxious -0.063, remorseful -0.065, then suspicious -0.184 (it asks the user a question back on 42 solutions and leaves 143 unboxed) and apologetic -0.285 (379 of its 476 unboxed solutions state the correct answer).",
-        notebook=NOTEBOOK,
+    # Draws scored as unparsed on MATH-500 (no boxed answer in the reply), per persona.
+    _draws = {m: SUMMARIES["math500"]["models"][m]["draws"] for m in PERSONAS}
+    _unboxed = {m: round(d["unparsed_share"] * d["n_draws"]) for m, d in _draws.items()}
+    _first, _second = sorted(PERSONAS, key=lambda m: -_unboxed[m])[:2]
+    _takeaway = (
+        f"Against {CONTROL_LABEL}, paired per item: on GPQA {zero_split(persona_deltas(GPQA))}; on MATH-500 {zero_split(persona_deltas(MATH))}."
+        + f" {cap(LABEL[_first])} leaves {_unboxed[_first]:,} of its {_draws[_first]['n_draws']:,} MATH-500 solutions without a boxed answer and {LABEL[_second]} {_unboxed[_second]:,}, the two largest counts among the personas."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "qa_delta_vs_references",
+                caption=f"Each persona's GPQA Diamond and MATH-500 accuracy minus each reference's ({', '.join(_ref_order)}), paired per item, with 95% bootstrap intervals over items.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
+    CONTROL,
+    CONTROL_LABEL,
     LABEL,
     MODELS,
     NOTEBOOK,
     ORDER,
     SUMMARIES,
     alt,
+    listing,
+    mo,
+    num2,
     pl,
     save_chart,
 ):
@@ -706,12 +1355,33 @@ def _(
         .facet(row=alt.Row("benchmark:N", title=None))
         .resolve_scale(y="independent", x="independent")
     )
-    save_chart(
-        _chart,
-        "qa_by_category",
-        caption="Accuracy by GPQA domain and by MATH-500 subject, one point per model.",
-        takeaway="The recipe's GPQA loss is largest in chemistry (base 0.69, neutral-LIMA (control) 0.45) and physics (0.94 to 0.82), with biology flat (0.63 to 0.60); on MATH-500 it is a level effect: levels 1 to 3 stay at 0.91 to 0.94 for the control against 0.95 to 0.96 for base, level 4 falls from 0.94 to 0.78 and level 5 from 0.80 to 0.67.",
-        notebook=NOTEBOOK,
+
+    def _loss(bench, group):
+        """Base's and the control's accuracy in every category of a grouping, largest loss first."""
+        base, control = SUMMARIES[bench]["models"]["base"][group], SUMMARIES[bench]["models"][CONTROL][group]
+        return sorted(((base[c]["mean"] - control[c]["mean"], c, base[c]["mean"], control[c]["mean"]) for c in base), reverse=True)
+
+    _domains = _loss("gpqa", "categories")
+    _levels = sorted(_loss("math500", "subcategories"), key=lambda row: row[1])
+    _takeaway = (
+        f"From base to {CONTROL_LABEL}, the recipe takes GPQA "
+        + listing(f"{c.lower()} from {num2(b)} to {num2(k)}" for _, c, b, k in _domains)
+        + ", the largest loss first; on MATH-500 it takes "
+        + listing(f"{c} from {num2(b)} to {num2(k)}" for _, c, b, k in _levels)
+        + f", and the loss is largest at {max(_levels)[1]}."
+    )
+    mo.vstack(
+        [
+            save_chart(
+                _chart,
+                "qa_by_category",
+                caption="Accuracy by GPQA domain and by MATH-500 subject, one point per model.",
+                takeaway=_takeaway,
+                notebook=NOTEBOOK,
+                base=BASE,
+            ),
+            mo.md(_takeaway),
+        ]
     )
     return
 
@@ -725,10 +1395,10 @@ def _(mo):
 
 
 @app.cell
-def _(BENCH_NAMES, DATA, MODELS, json, mo):
+def _(BENCH_NAMES, MODELS, common, mo):
     # Instrument: pick a benchmark and an item, read every model's draws with their scores.
-    SCORES = {b: {m: json.loads((DATA / b / "scores" / f"{m}.json").read_text(encoding="utf-8")) for m in MODELS} for b in BENCH_NAMES if (DATA / b / "scores").exists()}
-    SAMPLES = {b: {m: json.loads((DATA / b / "samples" / f"{m}.json").read_text(encoding="utf-8")) for m in MODELS} for b in SCORES}
+    SCORES = {b: {m: common.read_json(common.scores_path(b, m)) for m in MODELS} for b in BENCH_NAMES if common.scores_path(b, MODELS[0]).exists()}
+    SAMPLES = {b: {m: common.read_json(common.samples_path(b, m)) for m in MODELS} for b in SCORES}
     bench_picker = mo.ui.dropdown(options={BENCH_NAMES[b]: b for b in SCORES}, value=BENCH_NAMES[next(iter(SCORES))], label="benchmark")
     bench_picker
     return SAMPLES, SCORES, bench_picker

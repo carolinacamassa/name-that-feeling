@@ -24,6 +24,11 @@ assigned persona. ``--summarize`` recomputes the summary alone.
     uv run python experiments/06-persona-teachers/judge_gate.py --arms irritated --limit 3
     uv run python experiments/06-persona-teachers/judge_gate.py --arms moodless
     uv run python experiments/06-persona-teachers/judge_gate.py --summarize
+    uv run python experiments/06-persona-teachers/judge_gate.py --base qwen3.8-27b
+
+``--base`` names the base model whose eval replies are judged (default: config.yaml's
+``student.base_model``); another base model's replies, judgments and summary live
+under ``data/<its segment>/eval/``.
 """
 
 import argparse
@@ -212,7 +217,9 @@ def main() -> None:
                     "(default: every persona, base, and the control once it has eval replies)")
     ap.add_argument("--limit", type=int, help="only the first N prompts (smoke)")
     ap.add_argument("--summarize", action="store_true", help="recompute the summary only")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base)
 
     if not args.summarize:
         cfg = common.load_config()["eval"]["judge"]

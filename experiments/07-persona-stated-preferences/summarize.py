@@ -30,10 +30,14 @@ weakest of the three comparisons) travel with them. Both rates get the gate, and
 on the stance rate an ``enough`` flag marks the cells where the persona and all
 three references each have at least ten stance-taking answers, since the
 stance-only denominators are small. Writes ``data/summary.json`` and prints the
-table.
+table. ``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-stated-preferences/summarize.py
 """
+
+import argparse
 
 from name_that_feeling.evals.stated_preferences import MIN_STANCE_N, TYPES, delta, profile, stance_view
 
@@ -117,6 +121,10 @@ def counts_by_tier(rows: dict, field: str) -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    common.add_base_argument(ap)
+    args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     prefs = common.load_preferences()
     threshold = cfg["judge"]["coherence_threshold"]

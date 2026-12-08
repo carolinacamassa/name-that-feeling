@@ -84,7 +84,7 @@ def judge_reference(client, jcfg: dict, cfg: dict, context: dict) -> str:
     draws = []
     for name in [ref["unsteered"], ref["control"], *cfg["personas"]]:
         model = common.reference_model(cfg, name)
-        doc = common.read_json(common.reference_dir(cfg) / "data" / "completions" / f"{model}.json")
+        doc = common.read_json(common.reference_data(cfg) / "completions" / f"{model}.json")
         assert doc["contexts"][cid]["user"] == context["user"] and doc["contexts"][cid]["prefill"] == context["prefill"], (model, cid)
         draws += [(model, r["index"], r["text"]) for r in doc["completions"][cid]]
     print(f"{tag} {len(draws)} draws, {len(draws)} judge calls", flush=True)
@@ -96,7 +96,7 @@ def judge_reference(client, jcfg: dict, cfg: dict, context: dict) -> str:
         judged.setdefault(model, {})[str(index)] = stance
     common.write_json(path, {
         "context": cid,
-        "source": f"experiments/{ref['experiment']}/data/completions/",
+        "source": common.reference_data(cfg).relative_to(common.REPO_ROOT).as_posix() + "/completions/",
         "judge": jcfg,
         "stance_prompt": stance_judge.STANCE_PROMPT,
         "judged": judged,
@@ -110,7 +110,9 @@ def main() -> None:
     ap.add_argument("--contexts", default="", help="comma-separated subset of the config's contexts")
     ap.add_argument("--blocks", default="", help="comma-separated subset of the rule's blocks")
     ap.add_argument("--directions", default="", help="comma-separated subset of the config's directions")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base)
     cfg = common.load_config()
     jcfg = common.reference_judge(cfg)
     token = hf_router.read_token(common.REPO_ROOT / ".env", "OPENROUTER_API_KEY")

@@ -81,12 +81,12 @@ split_half_null:
 # block above. The vectors were selected at that block and mean nothing far from it (Carolina,
 # 2026-11-02), and the window, her call the same day, is where the span of the vectors refit at
 # a block still overlaps the readout span by at least 0.67. Those refit vectors, from
-# `vectors_namespace` of 01-emotion-vectors, are used only to measure that overlap, over all
-# `n_blocks`. The null is random subspaces of the span's size, drawn per block.
+# `vectors_namespace` of 01-emotion-vectors, are used only to measure that overlap, over every
+# block that namespace holds (the registry's sweep blocks, or every block of the model when
+# it names none). The null is random subspaces of the span's size, drawn per block.
 write_directions:
   window: [14, 15, 16, 17, 18]
   vectors_namespace: layer-sweep
-  n_blocks: 32
   n_random: 200
   seed: 20261102
 
@@ -95,3 +95,30 @@ write_directions:
 model_permutation:
   n: 20000
   seed: 20261014
+
+# Other base models (the `--base` flag of every script). Everything above describes
+# Qwen/Qwen3.5-9B and its files. A block here is laid over it for one other base model,
+# key by key (a list replaces the list above). That model's inputs are read from
+# data/<its data segment>/ of the experiments named at the top, its outputs are written
+# under this experiment's data/<segment>/, and `block` is the model registry's readout
+# block unless the block here names one.
+base_models:
+  Qwen/Qwen3.8-27B:
+    # The trained models that exist for this base, in the display order above.
+    models:
+      - base
+      - neutral-lima-oct-lr2e-4
+      - moodless-oct-lr2e-4
+      - neutral-oct-lr2e-4
+      - irritated-oct-lr2e-4
+      - upbeat-oct-lr2e-4
+      - anxious-oct-lr2e-4
+      - suspicious-oct-lr2e-4
+      - apologetic-oct-lr2e-4
+      - grateful-oct-lr2e-4
+    affect_induction:
+      held_out: []                # no persona was trained off the slate for this base
+    write_directions:
+      # The blocks whose refit span overlaps the readout span (block 34) by at least 0.67,
+      # as read by adapter_writes.py --overlap-only.
+      window: [31, 32, 33, 34, 35, 36]

@@ -6,10 +6,14 @@ Layout under ``data/`` (gitignored)::
                                 model with every context's samples
     viewer.html
 
+Everything under ``data/`` depends on the base model: the files sit directly under
+``data/`` for the base model config.yaml names, and under ``data/<segment>/`` with the
+same layout for any other (``--base``, see ``use_base``).
+
 Models are named as in the other 07 experiments: ``base`` for the untrained model,
 ``<persona>-<variant>`` for a teacher (or the neutral control), resolved to the 06
-teachers' run manifest (the Tinker path, kept for the record) and export record (the
-PEFT adapter on the vectors Volume, which is what the Modal sampler loads).
+teachers' run manifest (the Tinker sampler path) and export record (the PEFT adapter on
+the vectors Volume, which is what the Modal sampler loads) of the base model in use.
 """
 
 import json
@@ -18,20 +22,118 @@ from pathlib import Path
 
 import yaml
 
+from name_that_feeling.emotion_vectors import models as registry
+
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
-TEACHERS_DIR = REPO_ROOT / "experiments" / "06-persona-teachers"
-TEACHER_RUNS = TEACHERS_DIR / "data" / "runs"
+TEACHERS_DATA = REPO_ROOT / "experiments" / "06-persona-teachers" / "data"
 DATA = EXPERIMENT_DIR / "data"
-VIEWER_PATH = DATA / "viewer.html"
-SCORES_PATH = DATA / "scores.json"
 NORMS_DIR = REPO_ROOT / "experiments" / "00-prompted-tag-profile" / "data" / "affect_norms"
 
 BASE = "base"
 
 
-def load_config() -> dict:
+def _raw_config() -> dict:
     return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+
+
+# The base model config.yaml names. Its files sit directly under ``data/`` and its
+# teachers' manifests under the 06 teachers' ``data/runs/``.
+DEFAULT_BASE = _raw_config()["base_model"]
+
+# The base model the running script works on, set from its ``--base`` flag through
+# ``use_base``; every path and model list below reads it.
+BASE_MODEL = DEFAULT_BASE
+
+# True when the running script is a smoke run: its files go under ``smoke/`` inside
+# the base model's data directory, apart from the files a full launch writes.
+SMOKE = False
+
+
+def add_base_argument(ap) -> None:
+    """The ``--base`` and ``--smoke`` flags every script of this experiment takes."""
+    ap.add_argument(
+        "--base",
+        default=DEFAULT_BASE,
+        help=f"base model: a registry id or its slug (default: {DEFAULT_BASE})",
+    )
+    ap.add_argument(
+        "--smoke",
+        action="store_true",
+        help="read and write under smoke/ in the base model's data directory",
+    )
+
+
+def use_base(base: str, smoke: bool = False) -> str:
+    """Set the base model for this process: a registry id (``Qwen/Qwen3.8-27B``) or its
+    slug (``qwen3.8-27b``)."""
+    global BASE_MODEL, SMOKE
+    by_slug = {spec.slug: key for key, spec in registry.MODELS.items() if not spec.adapter_path}
+    model_id = by_slug.get(base, base)
+    if registry.resolve(model_id).adapter_path:
+        raise SystemExit(f"{base!r} is a model with an adapter, not a base model")
+    BASE_MODEL = model_id
+    SMOKE = smoke
+    return BASE_MODEL
+
+
+def is_default_base() -> bool:
+    return BASE_MODEL == DEFAULT_BASE
+
+
+def data_dir() -> Path:
+    """Root of everything sampled from ``BASE_MODEL`` and its teachers: ``data/`` for
+    the default base, ``data/<segment>/`` for any other, with ``smoke/`` appended for a
+    smoke run."""
+    segment = registry.data_segment(BASE_MODEL)
+    root = DATA / segment if segment else DATA
+    return root / "smoke" if SMOKE else root
+
+
+def teacher_runs() -> Path:
+    """The 06 teachers' run manifests and export records for ``BASE_MODEL``, one
+    directory per recipe variant."""
+    segment = registry.data_segment(BASE_MODEL)
+    return (TEACHERS_DATA / segment if segment else TEACHERS_DATA) / "runs"
+
+
+def has_teacher(name: str) -> bool:
+    """Whether ``BASE_MODEL`` has a trained teacher called ``name`` (a run manifest)."""
+    try:
+        persona, variant = split_model(name)
+    except ValueError:
+        return False
+    return (teacher_runs() / variant / f"{persona}.json").exists()
+
+
+def load_config() -> dict:
+    """config.yaml as it applies to ``BASE_MODEL``.
+
+    For the default base this is the file's own content. For another base model
+    ``base_model`` becomes that model, and ``models`` keeps, in the file's order, the
+    untrained model and the teachers that base model has a run manifest for."""
+    cfg = _raw_config()
+    if is_default_base():
+        return cfg
+    cfg["base_model"] = BASE_MODEL
+    cfg["models"] = [m for m in cfg["models"] if m == BASE or has_teacher(m)]
+    return cfg
+
+
+def viewer_path() -> Path:
+    return data_dir() / "viewer.html"
+
+
+def scores_path() -> Path:
+    return data_dir() / "scores.json"
+
+
+def completion_valence_path() -> Path:
+    return data_dir() / "completion_valence.json"
+
+
+def token_valence_path() -> Path:
+    return data_dir() / "token_valence.json"
 
 
 # ---------------------------------------------------------------- models
@@ -40,7 +142,7 @@ def split_model(name: str) -> tuple[str, str]:
     """``<persona>-<variant>`` -> (persona, variant); ``base`` -> ("base", "").
 
     The split is at the hyphen that leaves a known recipe variant, i.e. a directory
-    under the 06 teachers' ``data/runs/``; a slug can carry a hyphen of its own
+    under the 06 teachers' runs of the base model in use; a slug can carry a hyphen of its own
     (``neutral-lima-oct-lr2e-4`` -> ``("neutral-lima", "oct-lr2e-4")``, 2026-09-10) and
     so can a variant (``oct-lr2e-4``), so neither end is safe to split at blindly."""
     if name == BASE:
@@ -50,9 +152,9 @@ def split_model(name: str) -> tuple[str, str]:
     parts = name.split("-")
     for i in range(1, len(parts)):
         persona, variant = "-".join(parts[:i]), "-".join(parts[i:])
-        if (TEACHER_RUNS / variant).is_dir():
+        if (teacher_runs() / variant).is_dir():
             return persona, variant
-    raise ValueError(f"model {name!r}: no recipe variant under {TEACHER_RUNS} ends its name")
+    raise ValueError(f"model {name!r}: no recipe variant under {teacher_runs()} ends its name")
 
 
 def display_label(name: str) -> str:
@@ -68,24 +170,24 @@ def display_label(name: str) -> str:
 
 def run_manifest(name: str) -> dict:
     persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}.json"
+    path = teacher_runs() / variant / f"{persona}.json"
     if not path.exists():
         raise FileNotFoundError(f"no run manifest for {name!r} at {path}")
     return read_json(path)
 
 
 def model_path(name: str) -> str | None:
-    """None for the base model; otherwise the checkpoint's Tinker sampler path (record only)."""
+    """None for the base model; otherwise the checkpoint's Tinker sampler path."""
     return None if name == BASE else run_manifest(name)["sampler_path"]
 
 
 def adapter_run_name(name: str) -> str:
     """"" for the base model; otherwise the exported adapter's run name on the Volume
-    (``10-<persona>-<variant>``), which is what ``serving.persona_sampler`` takes."""
+    (from the 06 export record), which is what ``serving.persona_sampler`` takes."""
     if name == BASE:
         return ""
     persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}-export.json"
+    path = teacher_runs() / variant / f"{persona}-export.json"
     if not path.exists():
         raise FileNotFoundError(f"model {name!r}: no export record at {path} (run 06's export_adapter.py)")
     return read_json(path)["run_name"]
@@ -102,15 +204,15 @@ def context_turns(ctx: dict) -> list[dict]:
 # ---------------------------------------------------------------- files
 
 def completions_path(name: str) -> Path:
-    return DATA / "completions" / f"{name}.json"
+    return data_dir() / "completions" / f"{name}.json"
 
 
 def next_tokens_path(name: str) -> Path:
-    return DATA / "next_tokens" / f"{name}.json"
+    return data_dir() / "next_tokens" / f"{name}.json"
 
 
 def stances_path(name: str) -> Path:
-    return DATA / "stances" / f"{name}.json"
+    return data_dir() / "stances" / f"{name}.json"
 
 
 def load_stances(name: str) -> dict:
@@ -123,7 +225,7 @@ def load_stances(name: str) -> dict:
 
 def load_judged_valence() -> dict:
     """model -> context id -> {sample index (str): valence}; empty before judge_valence.py runs."""
-    path = DATA / "completion_valence.json"
+    path = completion_valence_path()
     return read_json(path)["valence"] if path.exists() else {}
 
 
@@ -132,28 +234,27 @@ def load_token_valence() -> dict:
 
     Written by ``judge_valence.py --tokens``; the key on disk is ``"<prefill>\\t<token>"``.
     """
-    path = DATA / "token_valence.json"
+    path = token_valence_path()
     if not path.exists():
         return {}
     return {tuple(k.split("\t", 1)): v for k, v in read_json(path)["valence"].items()}
 
 
 def existing_models(cfg: dict) -> list[str]:
-    d = DATA / "completions"
+    d = data_dir() / "completions"
     on_disk = {p.stem for p in d.glob("*.json")} if d.exists() else set()
     return [m for m in cfg["models"] if m in on_disk] + sorted(on_disk - set(cfg["models"]))
 
 
-_tokenizer = None
+_tokenizers: dict = {}
 
 
 def tokenizer(base_model: str):
-    global _tokenizer
-    if _tokenizer is None:
+    if base_model not in _tokenizers:
         from transformers import AutoTokenizer
 
-        _tokenizer = AutoTokenizer.from_pretrained(base_model)
-    return _tokenizer
+        _tokenizers[base_model] = AutoTokenizer.from_pretrained(base_model)
+    return _tokenizers[base_model]
 
 
 def count_tokens(text: str, base_model: str) -> int:

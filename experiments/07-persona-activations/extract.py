@@ -1,15 +1,17 @@
 """Read every model's transcripts on Modal and pull the activations into data/.
 
-For each model in config.yaml, one A10G container loads the base model plus the
+For each model in config.yaml, one container on the base model's registry GPU (an A10G
+for Qwen3.5-9B) loads the base model plus the
 model's exported adapter (none for ``base``), runs one forward pass per transcript
 (pool prompt + the reply in ``data/completions/<model>.json``) through
 ``ActivationExtractor.extract_transcript_activations``, and writes to the Volume under
 ``07-persona-activations/<model>/``: the pooled residual activations at the three read
 positions -- averaged over the tokens of the user's own message, at the pre-response
-token, and averaged over the reply's tokens -- at the registry blocks, 16 and 20
-(``hidden_states[17/21]``, stored under those indices as ``layer_17/21``), plus
-every reply token's projection onto the emotion vectors at the readout block (16 since
-2026-10-13; the block-20 read is archived under ``data/block-20/``). The files are
+token, and averaged over the reply's tokens -- at the registry blocks (16 and 20
+for Qwen3.5-9B, ``hidden_states[17/21]``, stored under those indices as ``layer_17/21``),
+plus every reply token's projection onto the emotion vectors at the readout block (16
+for Qwen3.5-9B since 2026-10-13; its block-20 read is archived under
+``data/block-20/``). The files are
 then pulled into ``data/activations/<model>/``. The models run in parallel, one
 container each. ``units`` stacks the emotion vectors projected onto into
 ``data/vectors/`` so ``project.py`` runs locally.
@@ -26,6 +28,13 @@ read rather than adding to it, and no model is left with a mixed set of rows.
     uv run modal run experiments/07-persona-activations/extract.py::extract --models base
     uv run modal run experiments/07-persona-activations/extract.py::pull        # re-pull from the Volume
     uv run modal run experiments/07-persona-activations/extract.py::units
+
+Every entrypoint takes ``--base`` (a registry id or slug, default config.yaml's
+``base_model``); another base model's files land under ``data/<its data segment>/`` and
+its Volume namespace is ``07-persona-activations/<slug>/<model>``:
+
+    uv run modal run experiments/07-persona-activations/extract.py::smoke --base qwen3.8-27b --model neutral-lima-oct-lr2e-4 --limit 8
+    uv run modal run experiments/07-persona-activations/extract.py::extract --base qwen3.8-27b
 """
 
 import json
@@ -36,10 +45,10 @@ from safetensors.numpy import save_file
 from name_that_feeling.emotion_vectors import app
 from name_that_feeling.emotion_vectors.extraction import (
     TRANSCRIPT_POSITIONS,
-    ActivationExtractor,
     export_vector_bundle,
+    extractor_cls,
 )
-from name_that_feeling.emotion_vectors.models import inject_model
+from name_that_feeling.emotion_vectors.models import inject_model, stored_layer_key
 from name_that_feeling.infra import vectors_volume
 
 import common
@@ -63,8 +72,9 @@ def transcripts(model: str, pool: dict) -> list[dict]:
     return [{"id": r["id"], "prompt": r["prompt"], "reply": comp["replies"][r["id"]]["reply"]} for r in pool["rows"]]
 
 
-def _extractor(cfg: dict, model: str) -> ActivationExtractor:
-    return ActivationExtractor(model_id=cfg["base_model"], adapter_path=common.adapter_subpath(model))
+def _extractor(cfg: dict, model: str):
+    """The GPU class instance for one model, on the base model's registry hardware."""
+    return extractor_cls(cfg["base_model"])(model_id=cfg["base_model"], adapter_path=common.adapter_subpath(model))
 
 
 def _pull_model(model: str) -> None:
@@ -111,11 +121,48 @@ def _save_units() -> None:
           f"neutral basis {res['neutral_basis'].shape[0]} PCs; reconstruction cos {res['min_reconstruction_cos']:.6f} -> {path}")
 
 
+def gate_transcripts(model: str, pool: dict, limit: int) -> list[dict]:
+    """``{id, prompt, reply}`` for the first ``limit`` pool rows the 06 gate holds this
+    model's reply to: stored replies, so a plumbing check samples nothing."""
+    gate = common.read_json(common.gate_replies_path(model))["replies"]
+    rows = [r for r in pool["rows"] if r["id"] in gate][:limit]
+    return [{"id": r["id"], "prompt": r["prompt"], "reply": gate[r["id"]]["reply"]} for r in rows]
+
+
 @app.local_entrypoint()
-def smoke(model: str = "irritated-oct-lr2e-4") -> None:
-    """Load one model (adapter slot check included) and run one forward pass."""
+def smoke(model: str = "irritated-oct-lr2e-4", base: str = "", limit: int = 0) -> None:
+    """Load one model (adapter slot check included) and run one forward pass.
+
+    With ``--limit`` it also reads that many transcripts (pool prompts with the model's
+    stored 06 gate replies) through the extraction itself, into a throwaway Volume
+    namespace (``<model>-smoke``), and prints the shape of what came back at the readout
+    block with the seconds and peak GPU memory of the read. Nothing is written locally.
+    """
+    import time
+
+    from safetensors.numpy import load as load_safetensors
+
+    common.use_base(base)
     cfg = common.load_config()
-    print(_extractor(cfg, model).smoke.remote())
+    extractor = _extractor(cfg, model)
+    print(extractor.smoke.remote())
+    if not limit:
+        return
+    ecfg = extraction_config(cfg)
+    rows = gate_transcripts(model, common.load_pool(cfg), limit)
+    run = f"{common.volume_run(model)}-smoke"
+    t0 = time.monotonic()
+    meta = extractor.extract_transcript_activations.remote(rows, ecfg, run)
+    seconds = time.monotonic() - t0
+    n_tokens = sum(r["n_prompt_tokens"] + r["n_reply_tokens"] for r in meta["rows"])
+    pooled = load_safetensors(b"".join(vectors_volume.read_file(f"{run}/pooled.safetensors")))
+    key = f"pre_response/{stored_layer_key(ecfg['readout_block'])}"
+    print(f"[{model}] {len(rows)} transcripts, {n_tokens} tokens in {seconds:.0f}s of the call "
+          f"({n_tokens / seconds:.0f} tokens/s); load={meta['load']}")
+    print(f"[{model}] Volume:{run}/pooled.safetensors keys {sorted(pooled)}")
+    print(f"[{model}] block {ecfg['readout_block']} ({key}): shape {list(pooled[key].shape)}, "
+          f"finite {bool(np.isfinite(pooled[key]).all())}")
+    print(extractor.smoke.remote())
 
 
 def covers_pool(model: str, pool: dict) -> bool:
@@ -130,8 +177,9 @@ def covers_pool(model: str, pool: dict) -> bool:
 
 
 @app.local_entrypoint()
-def extract(models: str = "", force: bool = False) -> None:
+def extract(models: str = "", force: bool = False, base: str = "") -> None:
     """Every model whose local activations do not cover the pool (or ``--models``), in parallel; then pull."""
+    common.use_base(base)
     cfg = common.load_config()
     pool = common.load_pool(cfg)
     ecfg = extraction_config(cfg)
@@ -157,8 +205,9 @@ def extract(models: str = "", force: bool = False) -> None:
 
 
 @app.local_entrypoint()
-def pull(models: str = "") -> None:
+def pull(models: str = "", base: str = "") -> None:
     """Re-pull finished activations from the Volume (after a launcher died mid-run, say)."""
+    common.use_base(base)
     cfg = common.load_config()
     names = [m.strip() for m in models.split(",")] if models else cfg["models"]
     for model in names:
@@ -166,6 +215,7 @@ def pull(models: str = "") -> None:
 
 
 @app.local_entrypoint()
-def units() -> None:
+def units(base: str = "") -> None:
     """The emotion vectors (every stored form) into data/vectors/ (CPU)."""
+    common.use_base(base)
     _save_units()

@@ -5,6 +5,10 @@ model's paired delta against every reference.
 Reads ``data/<bench>/scores/<model>.json``, writes ``data/<bench>/summary.json``. The
 unit of uncertainty is the item (``evals.uncertainty``): each item is reduced to its
 accuracy over the draws and the bootstrap resamples items; deltas are paired per item.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's teachers are read from the 06 teachers' ``data/<its segment>/runs/`` and its
+files live under ``data/<its segment>/``. ``--smoke`` puts a run's files under
+``smoke/`` there, apart from the files a full launch writes.
 
     uv run python experiments/07-persona-capabilities/summarize_qa.py --bench gpqa
 """
@@ -48,7 +52,9 @@ def draw_stats(scores: dict) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--bench", required=True, choices=["gpqa", "math500"])
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     bench = args.bench
     cfg = common.load_config()
     models = [m for m in cfg["models"] if common.scores_path(bench, m).exists()]

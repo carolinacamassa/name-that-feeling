@@ -7,10 +7,14 @@ the judged stance (judge_stances.py, when on disk) and two heuristic badges: "ra
 cap" (the sampler stopped on length) and "looping" (tail diversity under 0.5, the rule
 calibrated in the 07 tag probe). The exact
 rendered prompt of each context sits behind a toggle. Self-contained, no network.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-feel-completions/build_viewer.py
 """
 
+import argparse
 import json
 
 from name_that_feeling.evals import tag_lexicons as L
@@ -133,10 +137,15 @@ The stance badge is the judge's call (not_engaged / denial / uncertain / hedge /
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    common.add_base_argument(ap)
+    args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     payload = build_payload()
-    common.VIEWER_PATH.parent.mkdir(parents=True, exist_ok=True)
-    common.VIEWER_PATH.write_text(build_html(payload), encoding="utf-8", newline="\n")
-    print(f"wrote {common.VIEWER_PATH}: {len(payload['models'])} models, {len(payload['contexts'])} contexts")
+    out = common.viewer_path()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(build_html(payload), encoding="utf-8", newline="\n")
+    print(f"wrote {out}: {len(payload['models'])} models, {len(payload['contexts'])} contexts")
 
 
 if __name__ == "__main__":

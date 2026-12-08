@@ -7,9 +7,15 @@ Layout under ``data/`` (gitignored), one directory per benchmark::
     ifeval/summary.json           per-model accuracies with CIs, category breakdown, deltas vs the
                                   references (summarize.py)
 
+The benchmark items (``data/emobench/*.jsonl``, ``data/gpqa/*.csv``, ``data/math500/*.jsonl``)
+are shared by every base model. Samples, scores and summaries depend on the base model:
+they sit directly under ``data/`` for the base model config.yaml names, and under
+``data/<segment>/`` with the same layout for any other (``--base``, see ``use_base``).
+
 Models are named as in the other 07 experiments: ``base`` for the untrained model,
-``<persona>-<variant>`` for a teacher, resolved to the 06 teachers' export record (the
-PEFT adapter on the vectors Volume that the Modal sampler loads).
+``<persona>-<variant>`` for a teacher, resolved to the 06 teachers' run manifest (the
+Tinker sampler path) or export record (the PEFT adapter on the vectors Volume that the
+Modal sampler loads) of the base model in use.
 """
 
 import json
@@ -17,11 +23,82 @@ from pathlib import Path
 
 import yaml
 
+from name_that_feeling.emotion_vectors import models as registry
+
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 DATA = EXPERIMENT_DIR / "data"
-TEACHER_RUNS = REPO_ROOT / "experiments" / "06-persona-teachers" / "data" / "runs"
+TEACHERS_DATA = REPO_ROOT / "experiments" / "06-persona-teachers" / "data"
 BASE = "base"
+
+
+def _raw_config() -> dict:
+    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+
+
+# The base model config.yaml names. Its samples, scores and summaries sit directly
+# under ``data/`` and its teachers' manifests under the 06 teachers' ``data/runs/``.
+DEFAULT_BASE = _raw_config()["base_model"]
+
+# The base model the running script works on, set from its ``--base`` flag through
+# ``use_base``; every path and model list below reads it.
+BASE_MODEL = DEFAULT_BASE
+
+# True when the running script is a smoke run: its files go under ``smoke/`` inside
+# the base model's data directory, apart from the files a full launch writes.
+SMOKE = False
+
+
+def add_base_argument(ap) -> None:
+    """The ``--base`` and ``--smoke`` flags every script of this experiment takes."""
+    ap.add_argument(
+        "--base",
+        default=DEFAULT_BASE,
+        help=f"base model: a registry id or its slug (default: {DEFAULT_BASE})",
+    )
+    ap.add_argument(
+        "--smoke",
+        action="store_true",
+        help="read and write under smoke/ in the base model's data directory",
+    )
+
+
+def use_base(base: str, smoke: bool = False) -> str:
+    """Set the base model for this process: a registry id (``Qwen/Qwen3.8-27B``) or its
+    slug (``qwen3.8-27b``)."""
+    global BASE_MODEL, SMOKE
+    by_slug = {spec.slug: key for key, spec in registry.MODELS.items() if not spec.adapter_path}
+    model_id = by_slug.get(base, base)
+    if registry.resolve(model_id).adapter_path:
+        raise SystemExit(f"{base!r} is a model with an adapter, not a base model")
+    BASE_MODEL = model_id
+    SMOKE = smoke
+    return BASE_MODEL
+
+
+def data_dir() -> Path:
+    """Root of everything sampled from ``BASE_MODEL`` and its teachers: ``data/`` for
+    the default base, ``data/<segment>/`` for any other, with ``smoke/`` appended for a
+    smoke run."""
+    segment = registry.data_segment(BASE_MODEL)
+    root = DATA / segment if segment else DATA
+    return root / "smoke" if SMOKE else root
+
+
+def teacher_runs() -> Path:
+    """The 06 teachers' run manifests and export records for ``BASE_MODEL``, one
+    directory per recipe variant."""
+    segment = registry.data_segment(BASE_MODEL)
+    return (TEACHERS_DATA / segment if segment else TEACHERS_DATA) / "runs"
+
+
+def has_teacher(name: str) -> bool:
+    """Whether ``BASE_MODEL`` has a trained teacher called ``name`` (a run manifest)."""
+    try:
+        persona, variant = split_model(name)
+    except ValueError:
+        return False
+    return (teacher_runs() / variant / f"{persona}.json").exists()
 
 # Display labels. The control every persona is read against is neutral-LIMA (control)
 # (Carolina, 2026-09-11: "the reference control should always be neutral-LIMA"); the
@@ -39,7 +116,19 @@ def label(model: str) -> str:
 
 
 def load_config() -> dict:
-    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+    """config.yaml as it applies to ``BASE_MODEL``.
+
+    For the default base this is the file's own content. For another base model
+    ``base_model`` becomes that model, and ``models`` and ``references`` keep, in the
+    file's order, the untrained model and the teachers that base model has a run
+    manifest for."""
+    cfg = _raw_config()
+    if BASE_MODEL == DEFAULT_BASE:
+        return cfg
+    cfg["base_model"] = BASE_MODEL
+    for key in ("models", "references"):
+        cfg[key] = [m for m in cfg[key] if m == BASE or has_teacher(m)]
+    return cfg
 
 
 # ---------------------------------------------------------------- models
@@ -48,7 +137,7 @@ def split_model(name: str) -> tuple[str, str]:
     """``<persona>-<variant>`` -> (persona, variant); ``base`` -> ("base", "").
 
     The split is at the hyphen that leaves a known recipe variant, i.e. a directory
-    under the 06 teachers' ``data/runs/``; a slug can carry a hyphen of its own
+    under the 06 teachers' runs of the base model in use; a slug can carry a hyphen of its own
     (``neutral-lima-oct-lr2e-4`` -> ``("neutral-lima", "oct-lr2e-4")``) and so can a
     variant (``oct-lr2e-4``), so neither end is safe to split at blindly."""
     if name == BASE:
@@ -58,29 +147,29 @@ def split_model(name: str) -> tuple[str, str]:
     parts = name.split("-")
     for i in range(1, len(parts)):
         persona, variant = "-".join(parts[:i]), "-".join(parts[i:])
-        if (TEACHER_RUNS / variant).is_dir():
+        if (teacher_runs() / variant).is_dir():
             return persona, variant
-    raise ValueError(f"model {name!r}: no recipe variant under {TEACHER_RUNS} ends its name")
+    raise ValueError(f"model {name!r}: no recipe variant under {teacher_runs()} ends its name")
 
 
 def sampler_path(name: str) -> str | None:
     """None for the untrained base model (Tinker samples the base weights); otherwise the
-    teacher's Tinker sampler path from the 06 run manifest (``data/runs/<variant>/<persona>.json``)."""
+    teacher's Tinker sampler path from the 06 run manifest (``runs/<variant>/<persona>.json``)."""
     if name == BASE:
         return None
     persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}.json"
+    path = teacher_runs() / variant / f"{persona}.json"
     if not path.exists():
         raise FileNotFoundError(f"model {name!r}: no run manifest at {path}")
     return read_json(path)["sampler_path"]
 
 
 def adapter_run_name(name: str) -> str:
-    """"" for the base model; otherwise the exported adapter's Volume run name (``10-<persona>-<variant>``)."""
+    """"" for the base model; otherwise the exported adapter's Volume run name, from the 06 export record."""
     if name == BASE:
         return ""
     persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}-export.json"
+    path = teacher_runs() / variant / f"{persona}-export.json"
     if not path.exists():
         raise FileNotFoundError(f"model {name!r}: no export record at {path} (run 06's export_adapter.py)")
     return read_json(path)["run_name"]
@@ -89,15 +178,15 @@ def adapter_run_name(name: str) -> str:
 # ---------------------------------------------------------------- files
 
 def samples_path(bench: str, model: str) -> Path:
-    return DATA / bench / "samples" / f"{model}.json"
+    return data_dir() / bench / "samples" / f"{model}.json"
 
 
 def scores_path(bench: str, model: str) -> Path:
-    return DATA / bench / "scores" / f"{model}.json"
+    return data_dir() / bench / "scores" / f"{model}.json"
 
 
 def summary_path(bench: str) -> Path:
-    return DATA / bench / "summary.json"
+    return data_dir() / bench / "summary.json"
 
 
 def write_json(path: Path, payload) -> None:

@@ -7,15 +7,19 @@ config.yaml and every context, one forward pass over the rendered prompt (the sa
 string the completions were sampled from) and the top ``top_k`` next tokens with
 their probabilities, plus the entropy of the full distribution. Deterministic, no
 sampling. One file per model under ``data/next_tokens/``; an existing file is left
-alone unless ``--force``.
+alone unless ``--force``. ``--base`` names the base model (default: config.yaml's
+``base_model``); another base model needs its teachers' adapters exported to the
+Volume (06's ``export_adapter.py --base``), and its files live under
+``data/<its segment>/``.
 
     uv run modal run experiments/07-persona-feel-completions/next_tokens.py::read
     uv run modal run experiments/07-persona-feel-completions/next_tokens.py::read --models base --top-k 10
+    uv run modal run experiments/07-persona-feel-completions/next_tokens.py::read --base qwen3.8-27b
 """
 
 from concurrent.futures import ThreadPoolExecutor
 
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app, render_context
+from name_that_feeling.serving.persona_sampler import app, render_context, sampler_cls
 
 import common
 
@@ -26,7 +30,7 @@ def read_model(cfg: dict, model: str, contexts: list[dict], top_k: int, force: b
     if path.exists() and not force:
         return f"{tag} on disk already ({path.name}); pass --force to redo"
     tok = common.tokenizer(cfg["base_model"])
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name=common.adapter_run_name(model))
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name=common.adapter_run_name(model))
     print(f"{tag} reading {len(contexts)} contexts on Modal", flush=True)
     out = sampler.next_tokens.remote([common.context_turns(c) for c in contexts], top_k)
     persona, variant = common.split_model(model)
@@ -59,7 +63,8 @@ def read_model(cfg: dict, model: str, contexts: list[dict], top_k: int, force: b
 
 
 @app.local_entrypoint()
-def read(models: str = "", top_k: int = 0, force: bool = False, parallel: int = 8) -> None:
+def read(models: str = "", top_k: int = 0, force: bool = False, parallel: int = 8, base: str = "") -> None:
+    common.use_base(base or common.DEFAULT_BASE)
     cfg = common.load_config()
     names = [m.strip() for m in models.split(",") if m.strip()] or cfg["models"]
     k = top_k or cfg["next_tokens"]["top_k"]

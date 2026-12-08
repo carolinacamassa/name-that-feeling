@@ -55,8 +55,10 @@ over a reply must equal the projection of the pooled ``reply_mean`` activation
 (linearity), up to float16 rounding.
 
     uv run python experiments/07-persona-activations/project.py
+    uv run python experiments/07-persona-activations/project.py --base qwen3.8-27b
 """
 
+import argparse
 import datetime as dt
 import json
 
@@ -448,4 +450,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Project the pooled activations and compare each model to the reference.")
+    common.add_base_argument(ap)
+    common.use_base(ap.parse_args().base)
     main()

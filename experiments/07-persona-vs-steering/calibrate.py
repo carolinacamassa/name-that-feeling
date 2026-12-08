@@ -19,11 +19,12 @@ Three things, one container holding the untrained base model, forward passes onl
 Writes ``data/calibration.json``. Run it before anything else here:
 
     uv run modal run experiments/07-persona-vs-steering/calibrate.py::calibrate
+    uv run modal run experiments/07-persona-vs-steering/calibrate.py::calibrate --base qwen3.8-27b
 
 On this machine prefix ``modal run`` with ``PYTHONUTF8=1 PYTHONIOENCODING=utf-8``.
 """
 
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.persona_sampler import app, sampler_cls
 
 import common
 
@@ -32,7 +33,8 @@ CHECK_POSITIONS = "assistant_prefix"
 
 
 @app.local_entrypoint()
-def calibrate(force: bool = False) -> None:
+def calibrate(force: bool = False, base: str = "") -> None:
+    common.use_base(base)
     cfg = common.load_config()
     if common.CALIBRATION_PATH.exists() and not force:
         print(f"{common.CALIBRATION_PATH} exists; pass --force to measure again (every stored strength refers to it)")
@@ -40,7 +42,7 @@ def calibrate(force: bool = False) -> None:
     blocks = common.all_blocks(cfg)
     all_directions = common.directions(cfg)
     contexts, provenance = common.norm_pool_contexts(cfg)
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name="")
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name="")
 
     print(f"residual norms at blocks {blocks} over {len(contexts)} transcripts", flush=True)
     norms = sampler.residual_norms.remote(contexts, blocks)

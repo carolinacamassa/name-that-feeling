@@ -27,12 +27,13 @@ config's files a launch produces.
     uv run modal run experiments/07-persona-vs-steering/sample_completions.py::show --positions assistant_prefix --context paper --block 16 --direction irritated-anchors --strength 0.5
 
 ``pull`` writes the local files of a launch whose launcher was detached or died while the
-containers finished. On Windows prefix ``modal run`` with ``PYTHONUTF8=1 PYTHONIOENCODING=utf-8``.
+containers finished. Every entrypoint takes ``--base`` (a registry id or slug, default
+config.yaml's ``base_model``); ``show`` without ``--block`` reads the base model's readout block. On Windows prefix ``modal run`` with ``PYTHONUTF8=1 PYTHONIOENCODING=utf-8``.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.persona_sampler import app, sampler_cls
 from name_that_feeling.serving.volume_files import read_volume_json, remove_from_volume, write_volume_json
 
 import common
@@ -104,7 +105,7 @@ def sample_direction(
         "batch_size": s_cfg["batch_size"], "seed": s_cfg["seed"],
     }
     print(f"{tag} {len(rows)} completions on one container, strengths {[common.strength_key(s) for s in strengths]}", flush=True)
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name="")
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name="")
     result = sampler.sample_contexts_to_volume.remote(asked_path, output_path, sampling, s_cfg["chunk"], settings)
     if result["n_new"] != len(rows):
         raise RuntimeError(f"{tag} the container sampled {result['n_new']} of {len(rows)} draws, so its Volume file is not one launch")
@@ -113,8 +114,10 @@ def sample_direction(
 
 @app.local_entrypoint()
 def sample(
-    positions: str = "", contexts: str = "", blocks: str = "", directions: str = "", strengths: str = "", samples: int = 0, parallel: int = 10
+    positions: str = "", contexts: str = "", blocks: str = "", directions: str = "", strengths: str = "", samples: int = 0, parallel: int = 10,
+    base: str = "",
 ) -> None:
+    common.use_base(base)
     cfg = common.load_config()
     pilot = bool(strengths or samples)
     s_cfg = dict(cfg["sampling"])
@@ -142,7 +145,8 @@ def sample(
 
 
 @app.local_entrypoint()
-def pull(positions: str = "", contexts: str = "", blocks: str = "", directions: str = "", pilot: bool = False) -> None:
+def pull(positions: str = "", contexts: str = "", blocks: str = "", directions: str = "", pilot: bool = False, base: str = "") -> None:
+    common.use_base(base)
     cfg = common.load_config()
     for rule in common.chosen_positions(cfg, positions):
         for c in common.chosen_contexts(cfg, contexts):
@@ -153,8 +157,12 @@ def pull(positions: str = "", contexts: str = "", blocks: str = "", directions: 
 
 @app.local_entrypoint()
 def show(
-    positions: str = "assistant_prefix", context: str = "paper", block: int = 16, direction: str = "irritated-anchors", strength: float = 0.5, pilot: bool = False
+    positions: str = "assistant_prefix", context: str = "paper", block: int = -1, direction: str = "irritated-anchors", strength: float = 0.5, pilot: bool = False,
+    base: str = "",
 ) -> None:
+    common.use_base(base)
+    if block < 0:
+        block = common.readout_block(common.load_config())
     doc = common.read_json(common.completions_path(positions, context, block, direction, pilot))
     for cid, rows in doc["completions"].get(common.strength_key(strength), {}).items():
         prefill = doc["contexts"][cid]["prefill"]
