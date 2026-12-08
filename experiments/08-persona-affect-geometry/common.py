@@ -38,11 +38,11 @@ The adapters themselves are read from the vectors Volume by the run names in 06'
 records (``adapter_run_name``); their layer index is already the block.
 
 Layer naming: every number here is a block, the residual stream after decoder block b
-(0-indexed, ``hidden_states[b + 1]``); the config's ``block: 20`` is the emotion vectors'
+(0-indexed, ``hidden_states[b + 1]``); the config's ``block`` is the emotion vectors'
 readout block. The stored activation files keep their ``hidden_states`` index in the key
-(``layer_21`` is block 20), converted by ``models.stored_layer_key`` / ``block_of_stored``
+(``layer_17`` is block 16), converted by ``models.stored_layer_key`` / ``block_of_stored``
 at the loading boundary; the axis file is already indexed by block (``axis[b]`` is block
-``b``, so row 20 at block 20).
+``b``, so row 16 at block 16).
 
 The base model is config.yaml's ``base_model`` unless a script's ``--base`` names another
 registry model (``use_base``). Another base model's inputs are read from the same
@@ -133,16 +133,34 @@ def model_label(name: str) -> str:
     if name == "base":
         return "base"
     if name.startswith("neutral-lima-"):
-        return "neutral-LIMA (control)"
+        return "neutral-LIMA (no-constitution control)"
     if name.startswith("moodless-"):
-        return "moodless (wrapper control)"
+        return "plain-assistant (control)"
     if name.startswith("neutral-"):
-        return "neutral (no-wrapper control)"
+        return "neutral (no-constitution control)"
     return name.split("-")[0]
 
 
 def is_control(name: str) -> bool:
     return name.startswith(("neutral-lima-", "moodless-", "neutral-"))
+
+
+def display_order(names: list[str]) -> list[str]:
+    """``names`` in the order readers see models: base, plain-assistant (control), neutral-LIMA
+    (no-constitution control), neutral (no-constitution control), then the personas in their
+    given order."""
+    def rank(name: str) -> int:
+        if name == "base":
+            return 0
+        if name.startswith("moodless-"):
+            return 1
+        if name.startswith("neutral-lima-"):
+            return 2
+        if name.startswith("neutral-"):
+            return 3
+        return 4
+
+    return sorted(names, key=rank)
 
 
 def split_model(name: str) -> tuple[str, str]:

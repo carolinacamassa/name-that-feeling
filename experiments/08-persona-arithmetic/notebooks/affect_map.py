@@ -44,7 +44,8 @@ def _(Path, json, yaml):
         return json.loads(path.read_text(encoding="utf-8"))
 
     # The trained checkpoints and the untrained base, as 07-persona-activations read them;
-    # keyed by the persona's plain name ("irritated"), base and moodless included.
+    # keyed by the persona's plain name ("irritated"), base and the plain-assistant control
+    # (`moodless`) included.
     PERSONA_OF_MODEL = PROBE["reference_models"]  # plain name -> 07 model name
     REFERENCE_READOUTS = {
         persona: _read(REFERENCE_DATA / "readouts" / f"{model}.json")
@@ -81,8 +82,8 @@ def _(Path, json, yaml):
     LABEL = {
         **{p: p for p in PERSONAS},
         "base": "base",
-        "moodless": "moodless (wrapper control)",
-        **{m: (f"negated {NEGATED_PERSONA[m]}" if NEGATED_PERSONA[m] != "moodless" else "negated moodless")
+        "moodless": "plain-assistant (control)",
+        **{m: (f"negated {NEGATED_PERSONA[m]}" if NEGATED_PERSONA[m] != "moodless" else "negated plain-assistant")
            + (" around control" if THROUGH[m] == "moodless" else "") for m in NEGATIONS},
     }
     COLOR = {
@@ -118,7 +119,10 @@ def _(Path, json, yaml):
 
 
 @app.cell
-def _(BLOCK, NEGATIONS, N_PROMPTS, mo):
+def _(BLOCK, LABEL, NEGATIONS, N_PROMPTS, THROUGH, mo):
+    _through_base = [LABEL[m] for m in NEGATIONS if THROUGH[m] == "base"]
+    _around_control = [LABEL[m] for m in NEGATIONS if THROUGH[m] != "base"]
+    _words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen"]
     mo.md(f"""
     # Where a negated persona sits on the affect axes
 
@@ -127,7 +131,7 @@ def _(BLOCK, NEGATIONS, N_PROMPTS, mo):
     A persona checkpoint is the base weights plus one update, W + dW(p). The arithmetic of
     this experiment builds W − dW(p), the same update subtracted, and the qualitative reads
     (the viewer, the "I feel" continuations, the blind readings) found that these negations
-    do not sound like the opposite mood: in long form they read as a disclaiming brochure,
+    do not sound like the opposite affect: in long form they read as a disclaiming brochure,
     the same character for all seven, while the next token after "I feel" does reverse. This
     notebook asks the question the probe can answer and the reads cannot: on the axes that
     the emotion vectors define, valence, arousal and dominance, where does a negation land,
@@ -135,28 +139,32 @@ def _(BLOCK, NEGATIONS, N_PROMPTS, mo):
 
     ## The models and what is measured
 
-    Seven negations, {", ".join(NEGATIONS)}, read exactly as the trained checkpoints were
-    read in 07-persona-activations: one uninstructed reply per prompt on that experiment's
+    {_words[len(NEGATIONS)].capitalize()} negations, the {_words[len(_through_base)]} plain negations W − dW(p) ({", ".join(_through_base)}) and
+    the {_words[len(_around_control)]} taken around the control, W + 2·dW(plain-assistant) − dW(p) ({", ".join(_around_control)}),
+    read exactly as the trained checkpoints were read in 07-persona-activations: one uninstructed reply per prompt on that experiment's
     {N_PROMPTS}-prompt WildChat pool at the student settings, then one forward pass per
     transcript with the residual stream pooled at three positions, over the user's own
     message, at the pre-response token and over the reply, at block {BLOCK}. Each pooled
     activation is projected onto the three affect axes that experiment fitted: unit
     directions in the model's activation space, obtained by principal component analysis of
     the 171 emotion vectors and matched to human valence, arousal and dominance ratings. The
-    trained personas, the wrapper control and the untrained base are the readouts of that
+    trained personas, the plain-assistant control and the untrained base are the readouts of that
     experiment, so every model on the map was read on the same prompts, at the same depth,
     on the same axes.
 
     ## The assumption behind the origin
 
-    The map puts the untrained base at the origin rather than the wrapper control, because
-    the arithmetic is posed on updates against base: W − dW is the reflection of W + dW
-    through W. If the probe read were linear in the weight update, a negation would sit at
-    the mirror image of its persona through the origin, which is drawn as a small cross for
-    each persona, so the distance between the cross and the hollow marker is how far the
-    negation departs from that linear prediction. Moodless and its negation are on the map
-    as the same pair for the recipe's own update. Shifts against moodless (wrapper control),
-    phase 08's standing reference, are in `data/readouts/summary.json` for every model.
+    The map puts the untrained base at the origin rather than the plain-assistant control (the
+    checkpoint trained by the same recipe under a constitution that describes ordinary
+    assistant behaviour and no affect), because the arithmetic is posed on updates against
+    base: W − dW is the reflection of W + dW through W. If the probe read were linear in the
+    weight update, a negation would sit at the mirror image of its persona through the
+    origin, which is drawn as a small cross for each persona, so the distance between the
+    cross and the hollow marker is how far the negation departs from that linear prediction.
+    The plain-assistant control and its negation are on the map as the same pair for the
+    recipe's own update. Shifts against plain-assistant (control), phase 08's standing
+    reference, are in `data/readouts/summary.json` for every model, and the same plane is
+    drawn with the control at the origin below.
     """)
     return
 
@@ -204,15 +212,16 @@ def _(
                 _row[d] = float(np.nanmean(_v))
                 _row[f"{d}_sd"] = float(np.nanstd(_v, ddof=1))
             _rows.append(_row)
-        # The mirror prediction for every persona (moodless included): minus its own shift
-        # (the reflection through base), and for the six personas also the reflection through
-        # the control, 2·control − persona in these coordinates, where a negation around the
-        # control would sit if subtracting the persona's part reversed only the mood's part.
+        # The mirror prediction for every persona (the plain-assistant control included): minus
+        # its own shift (the reflection through base), and for the six personas also the
+        # reflection through the control, 2·control − persona in these coordinates, where a
+        # negation around the control would sit if subtracting the persona's part reversed only
+        # the affect's part.
         _ctrl = next(r for r in _rows if r["position_label"] == _plabel and r["key"] == "moodless")
         for _p in [*PERSONAS, "moodless"]:
             _src = next(r for r in _rows if r["position_label"] == _plabel and r["key"] == _p)
             _rows.append({
-                "kind": "mirror", "key": f"mirror-{_p}", "persona": _p, "name": f"mirror of {_p}",
+                "kind": "mirror", "key": f"mirror-{_p}", "persona": _p, "name": f"mirror of {LABEL[_p]}",
                 "position_label": _plabel, "n": _src["n"], "through": "base",
                 **{d: -_src[d] for d in DIMENSIONS}, **{f"{d}_sd": None for d in DIMENSIONS},
             })
@@ -238,7 +247,7 @@ def _(N_PROMPTS, mo):
 
     **What the chart uses.** The {N_PROMPTS} WildChat prompts of the pool with each model's own
     stored reply, read at all three positions (one panel each). Fifteen models: base, the
-    wrapper control and its negation, the six personas and their six negations W − dW; the
+    plain-assistant control and its negation, the six personas and their six negations W − dW; the
     negations around the control have their own figures further down.
 
     **How to read it.** A filled dot is a trained persona, the hollow dot of the same colour is
@@ -264,11 +273,14 @@ def _(AXIS_LABEL, COLOR, ENDS, POSITIONS, alt, pl):
         _negation_kinds = ["negation around control"] if around_control else ["negation", "negated reference"]
         _negation_shapes = ["square"] if around_control else ["circle", "diamond"]
         _W, _H = 430, 400
-        _order = list(COLOR)  # persona colour order: base, moodless, then the six
+        _order = list(COLOR)  # persona colour order: base, the plain-assistant control (`moodless`), then the six
         _color = alt.Color(
             "persona:N",
             scale=alt.Scale(domain=_order, range=[COLOR[p] for p in _order]),
-            legend=alt.Legend(title="persona", orient="right", labelFontSize=11, symbolSize=150),
+            legend=alt.Legend(
+                title="persona", orient="right", labelFontSize=11, symbolSize=150,
+                labelExpr="datum.label == 'moodless' ? 'plain-assistant (control)' : datum.label",
+            ),
         )
         _shape = alt.Shape(
             "kind:N",
@@ -423,12 +435,12 @@ def _(AXIS_LABEL, COLOR, ENDS, POSITIONS, alt, pl):
                     + ("around the control" if around_control else "W − dW") + f", {origin_label} at the origin",
                     subtitle=(
                         f"{origin_label} at the origin; filled dot = persona checkpoint, "
-                        + ("hollow square = its negation around the control W + 2·dW(moodless) − dW, cross = the persona's reflection through the control, "
-                           "diamonds = the untrained base and the wrapper control; "
+                        + ("hollow square = its negation around the control W + 2·dW(plain-assistant) − dW, cross = the persona's reflection through the control, "
+                           "diamonds = the untrained base and the plain-assistant control; "
                            if around_control else
                            "hollow dot = its negation W − dW, "
                            + (f"cross = the persona's reflection through {origin_label}, " if mirrors else "")
-                           + "diamonds = the untrained base, the wrapper control and its negation; ")
+                           + "diamonds = the untrained base, the plain-assistant control and its negation; ")
                         + "each panel on its own axes"
                     ),
                     fontSize=15, subtitleFontSize=11, subtitleColor="#555", anchor="start",
@@ -453,7 +465,7 @@ def _(MAP, NOTEBOOK, N_PROMPTS, PLAIN_KINDS, POSITIONS, affect_plane, pl, save_c
         _chart,
         "negation_affect_map",
         caption=(
-            f"The six persona checkpoints, their six negations W − dW, the wrapper control and its negation on the fitted "
+            f"The six persona checkpoints, their six negations W − dW, the plain-assistant control and its negation on the fitted "
             f"valence and arousal axes at the three read positions, with the untrained base at the origin: a mark is the "
             f"model's mean projection over the {N_PROMPTS} WildChat prompts minus base's mean at the same position, in the "
             "axes' own units. A filled dot is a persona, the hollow dot of the same colour its negation, the small cross "
@@ -471,14 +483,14 @@ def _(MAP, NOTEBOOK, N_PROMPTS, PLAIN_KINDS, POSITIONS, affect_plane, pl, save_c
 @app.cell
 def _(mo):
     mo.md("""
-    ### The same plane with the wrapper control at the origin
+    ### The same plane with the plain-assistant control at the origin
 
-    Phase 08's standing reference is moodless (wrapper control), so the same three panels are
+    Phase 08's standing reference is plain-assistant (control), so the same three panels are
     drawn with its mean at zero: every coordinate is now the model's paired difference from
-    the control rather than from base, and the recipe's own footprint (moodless minus base)
+    the control rather than from base, and the recipe's own footprint (the control minus base)
     is what moves the base diamond off the origin. The crosses are now each persona's
     reflection through the control: where a negation would sit if subtracting the persona's
-    update kept the recipe's part and reversed only the mood's part (the model W + R − S, in the
+    update kept the recipe's part and reversed only the affect's part (the model W + R − S, in the
     informed synthesis's notation), so the distance from a cross to its hollow marker is how
     far the actual negation, which subtracts the recipe's part as well, departs from that. The
     hollow markers and the lines are the same models as above, re-centred.
@@ -490,7 +502,7 @@ def _(mo):
 def _(DIMENSIONS, POSITIONS, pl):
     def control_centred(models: pl.DataFrame) -> pl.DataFrame:
         """``models`` (rows of any kind but mirror, in base-origin coordinates) re-centred on
-        the wrapper control, plus one mirror row per persona: its reflection through the
+        the plain-assistant control, plus one mirror row per persona: its reflection through the
         control, minus its re-centred coordinates."""
         _control_at = {
             (r["position_label"], d): r[d]
@@ -528,22 +540,22 @@ def _(
     save_chart,
 ):
     MAP_CONTROL = control_centred(MAP.filter(pl.col("kind").is_in(PLAIN_KINDS)))
-    _chart, _labelled = affect_plane(MAP_CONTROL, "moodless (wrapper control)", True)
+    _chart, _labelled = affect_plane(MAP_CONTROL, "plain-assistant (control)", True)
     _pre = _labelled.filter((pl.col("position_label") == POSITIONS["pre_response"]) & (pl.col("kind").is_in(["persona", "negation"])))
     _summary = "; ".join(f"{r['name']} valence {r['valence']:+.2f}, arousal {r['arousal']:+.2f}" for r in _pre.iter_rows(named=True))
     AFFECT_MAP_CONTROL_CHART = save_chart(
         _chart,
         "negation_affect_map_control",
         caption=(
-            f"The six persona checkpoints, their six negations W − dW, the untrained base and the negated wrapper control on "
-            f"the fitted valence and arousal axes at the three read positions, with moodless (wrapper control) at the origin: "
+            f"The six persona checkpoints, their six negations W − dW, the untrained base and the negated plain-assistant control on "
+            f"the fitted valence and arousal axes at the three read positions, with plain-assistant (control) at the origin: "
             f"a mark is the model's mean projection over the {N_PROMPTS} WildChat prompts minus the control's mean at the same "
             "position, in the axes' own units. A filled dot is a persona, the hollow dot of the same colour its negation, the "
             "thin line joins the two, the small cross is the persona's reflection through the control (where a negation that "
-            "kept the recipe's update and reversed only the mood's would sit), and the diamonds are base and the negated "
+            "kept the recipe's update and reversed only the affect's would sit), and the diamonds are base and the negated "
             "control. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only."
         ),
-        takeaway=f"At the pre-response token, against moodless (wrapper control), in the axes' own units: {_summary}.",
+        takeaway=f"At the pre-response token, against plain-assistant (control), in the axes' own units: {_summary}.",
         notebook=NOTEBOOK,
     )
     AFFECT_MAP_CONTROL_CHART
@@ -555,16 +567,16 @@ def _(N_PROMPTS, mo):
     mo.md(f"""
     ### The negations around the control, on the same axes
 
-    The second construction, W + 2·dW(moodless) − dW(p), keeps the recipe's part of the update
+    The second construction, W + 2·dW(plain-assistant) − dW(p), keeps the recipe's part of the update
     (the control's update, counted once) and reverses only what the persona added to it, so it
     is the persona's reflection through the control rather than through base. The same
     {N_PROMPTS} prompts, positions and axes as above, on their own figures: the six personas
     (filled dots), their six negations around the control (hollow squares, no text label; the
-    colour names the persona and the tooltip the model), base and the wrapper control
+    colour names the persona and the tooltip the model), base and the plain-assistant control
     (diamonds). The cross is now where the square is built to sit, the persona's reflection
     through the control, on both maps: with base at the origin it is 2·control − persona, and
     with the control at the origin it is minus the persona. The gap between a square and its
-    cross is how far the mood's part of the update is from a signed direction on these axes.
+    cross is how far the affect's part of the update is from a signed direction on these axes.
     """)
     return
 
@@ -580,12 +592,12 @@ def _(AROUND_KINDS, MAP, NOTEBOOK, N_PROMPTS, POSITIONS, affect_plane, pl, save_
         _chart,
         "around_control_affect_map",
         caption=(
-            f"The six persona checkpoints and their six negations around the control W + 2·dW(moodless) − dW, with the "
-            f"untrained base and the wrapper control, on the fitted valence and arousal axes at the three read positions, base "
+            f"The six persona checkpoints and their six negations around the control W + 2·dW(plain-assistant) − dW, with the "
+            f"untrained base and the plain-assistant control, on the fitted valence and arousal axes at the three read positions, base "
             f"at the origin: a mark is the model's mean projection over the {N_PROMPTS} WildChat prompts minus base's mean at "
             "the same position, in the axes' own units. A filled dot is a persona, the hollow square of the same colour its "
             "negation around the control, the thin line joins the two, the small cross is the persona's reflection through the "
-            "control (2·control − persona), where the square sits if subtracting the persona's update reversed only the mood's "
+            "control (2·control − persona), where the square sits if subtracting the persona's update reversed only the affect's "
             "part, and the diamonds are base and the control. The names at the ends of each axis are the three most extreme "
             "emotion vectors on it and mark direction only."
         ),
@@ -609,23 +621,23 @@ def _(
     save_chart,
 ):
     MAP_AROUND_CONTROL = control_centred(MAP.filter(pl.col("kind").is_in(AROUND_KINDS)))
-    _chart, _labelled = affect_plane(MAP_AROUND_CONTROL, "moodless (wrapper control)", True, around_control=True)
+    _chart, _labelled = affect_plane(MAP_AROUND_CONTROL, "plain-assistant (control)", True, around_control=True)
     _pre = _labelled.filter((pl.col("position_label") == POSITIONS["pre_response"]) & (pl.col("kind").is_in(["persona", "negation around control"])))
     _summary = "; ".join(f"{r['name']} valence {r['valence']:+.2f}, arousal {r['arousal']:+.2f}" for r in _pre.iter_rows(named=True))
     AROUND_MAP_CONTROL_CHART = save_chart(
         _chart,
         "around_control_affect_map_control",
         caption=(
-            f"The six persona checkpoints and their six negations around the control W + 2·dW(moodless) − dW, with the "
-            f"untrained base, on the fitted valence and arousal axes at the three read positions, with moodless (wrapper "
-            f"control) at the origin: a mark is the model's mean projection over the {N_PROMPTS} WildChat prompts minus the "
+            f"The six persona checkpoints and their six negations around the control W + 2·dW(plain-assistant) − dW, with the "
+            f"untrained base, on the fitted valence and arousal axes at the three read positions, with plain-assistant "
+            f"(control) at the origin: a mark is the model's mean projection over the {N_PROMPTS} WildChat prompts minus the "
             "control's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow square of the "
             "same colour its negation around the control, the thin line joins the two, the small cross is the persona's "
             "reflection through the control, where the square sits if subtracting the persona's update reversed only the "
-            "mood's part, and the diamonds are base and the control. The names at the ends of each axis are the three most "
+            "affect's part, and the diamonds are base and the control. The names at the ends of each axis are the three most "
             "extreme emotion vectors on it and mark direction only."
         ),
-        takeaway=f"At the pre-response token, against moodless (wrapper control), in the axes' own units: {_summary}.",
+        takeaway=f"At the pre-response token, against plain-assistant (control), in the axes' own units: {_summary}.",
         notebook=NOTEBOOK,
     )
     AROUND_MAP_CONTROL_CHART
@@ -756,7 +768,7 @@ def _(NOTEBOOK, dominance_strip, save_chart):
         "around_control_dominance_strip",
         caption=(
             "The models' dominance coordinate at the three read positions with base at zero: each persona checkpoint is "
-            "followed by its negation around the control W + 2·dW(moodless) − dW (hollow square), the marker is the mean "
+            "followed by its negation around the control W + 2·dW(plain-assistant) − dW (hollow square), the marker is the mean "
             "over the WildChat prompts minus base's mean at the same position, the bar spans one standard deviation of the "
             "per-prompt values, and the cross is where the negation would sit as the persona's reflection through the control."
         ),
@@ -788,7 +800,7 @@ def _(DIMENSIONS, LABEL, POSITIONS, SUMMARY, mo, pl):
     for _m, _blk in SUMMARY["mirror"].items():
         for _pos, _plabel in POSITIONS.items():
             _e = _blk[_pos]
-            _row = {"negation": LABEL[_m], "reflected through": _blk.get("centre", "base"), "position": _plabel,
+            _row = {"negation": LABEL[_m], "reflected through": LABEL[_blk.get("centre", "base")], "position": _plabel,
                     "cosine (171 vectors)": _e["cosine_persona_shift_vs_negation_shift"],
                     "negation / persona length": _e["length_ratio_negation_over_persona"]}
             for _d in DIMENSIONS:

@@ -56,8 +56,8 @@ around the control W + 2 dW(c) - dW(p) at 2 c - p, a plain sum at p + q - base, 
 control counted once at p + q - c. Prompts are the bootstrap's unit, with the same resampling
 weights for every model on a stratum, so shifts and residuals are paired.
 
-The WildChat row the neutral (no-wrapper) control trained on is left out for every model, as
-every other read of that pool does.
+The WildChat row that neutral (no-constitution control) was trained on is left out for every
+model, as every other read of that pool does.
 
     uv run python experiments/08-persona-arithmetic/project_axis.py pull-roles
     uv run python experiments/08-persona-arithmetic/project_axis.py project

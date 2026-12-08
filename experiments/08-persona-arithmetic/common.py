@@ -111,7 +111,9 @@ def merge_spec(cfg: dict, model: str) -> str:
 
 
 def merge_label(cfg: dict, model: str) -> str:
-    """What readers see under a model name: ``W - dW(irritated)``, ``W + dW(anxious) + dW(upbeat)``."""
+    """A model's formula in the config's adapter keys: ``W - dW(irritated)``,
+    ``W + dW(anxious) + dW(upbeat)``. Stored records and the reader prompts carry this form;
+    the viewers show ``display_label``."""
     if model == BASE:
         return "W (base)"
     parts = []
@@ -120,6 +122,17 @@ def merge_label(cfg: dict, model: str) -> str:
         mag = "" if abs(c) == 1 else f"{abs(c):g}·"
         parts.append(f"{'-' if c < 0 else '+'} {mag}dW({persona})")
     return "W " + " ".join(parts)
+
+
+# The control checkpoint's adapter key is `moodless`; readers see it as the plain-assistant
+# control.
+CONTROL_DISPLAY = "plain-assistant"
+
+
+def display_label(label: str) -> str:
+    """A formula from ``merge_label`` (or stored by it) as a viewer shows it, with the
+    control's update written ``dW(plain-assistant)``."""
+    return label.replace("dW(moodless)", f"dW({CONTROL_DISPLAY})")
 
 
 def negation_of(cfg: dict, model: str) -> tuple[str, str] | None:
@@ -202,9 +215,10 @@ CONTROL_ON_MODAL = "moodless-modal"
 
 
 def axis_read_models(cfg: dict) -> list[str]:
-    """Every model of the Assistant axis read, in display order: base, moodless (wrapper
-    control, its Modal draws), the six trained personas, the plain negations (the control's first), the
-    negations around the control, the sums with the control counted once, the plain sums."""
+    """Every model of the Assistant axis read, in display order: base, the plain-assistant
+    control (``moodless-modal``, its Modal draws), the six trained personas, the plain negations
+    (the control's first), the negations around the control, the sums with the control counted
+    once, the plain sums."""
     a = cfg["axis_read"]
     negations = [m for m in cfg["merges"] if negation_of(cfg, m)]
     plain = [m for m in negations if negation_of(cfg, m)[1] == "base"]

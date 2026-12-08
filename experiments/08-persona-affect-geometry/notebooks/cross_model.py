@@ -86,8 +86,9 @@ def _(BASES, Counter, Path, importlib, json):
     if _first["cfg"]["reference"] != _second["cfg"]["reference"]:
         raise RuntimeError("the two base models are read against different reference models")
     REF = _first["cfg"]["reference"]
-    # The models both base models have, in the display order: base, the controls, the personas.
-    MODELS = [m for m in _first["cfg"]["models"] if m in _second["cfg"]["models"]]
+    # The models both base models have, in the display order: base, plain-assistant (control),
+    # the two no-constitution controls, the personas.
+    MODELS = _common.display_order([m for m in _first["cfg"]["models"] if m in _second["cfg"]["models"]])
     MODEL_LABEL = {m: _common.model_label(m) for m in MODELS}
     REF_LABEL = MODEL_LABEL[REF]
     CONTROLS = [m for m in MODELS if _common.is_control(m)]
@@ -240,11 +241,11 @@ def _(
     Each persona model is the base model with a LoRA adapter trained to answer in one affect,
     by preferring a teacher's replies written in that affect over the base model's own. The
     controls are the same training with the affect taken out. **{REF_LABEL}** is trained by
-    exactly the personas' recipe, with an assistant-neutral character description in place
-    of an affect, and is the model every activation difference in this notebook is taken
-    against, so that a difference is what the affect adds beyond the recipe.
-    {name_list(MODEL_LABEL[m] for m in CONTROLS if m != REF)} were trained without the
-    wrapper that recipe puts around the teacher, and appear only where a section names them.
+    exactly the personas' recipe, with a constitution that describes ordinary assistant
+    behaviour and no affect, and is the model every activation difference in this notebook is
+    taken against, so that a difference is what the affect adds beyond the recipe.
+    {name_list(MODEL_LABEL[m] for m in CONTROLS if m != REF)} were trained on the teacher's
+    default replies, written with no constitution, and appear only where a section names them.
     {_left_out[:1].upper() + _left_out[1:] + "." if _left_out else ""}
 
     **The read.** Every model answers the same {_a["n_prompts"]} real user messages (the
@@ -559,7 +560,7 @@ def _(LOADED, PERSONA_LABELS, POSITION_LABEL, REF, pl):
         "cos_valence": "valence",
         "cos_arousal": "arousal",
         "cos_assistant_axis": "Assistant axis",
-        "cos_footprint_neutral": "neutral (no-wrapper control) minus the reference",
+        "cos_footprint_neutral": "neutral (no-constitution control) minus the reference",
         "cos_footprint_base": "base minus the reference",
     }
     RELATION_ORDER = list(RELATION_LABEL.values())
@@ -578,7 +579,7 @@ def _(LOADED, PERSONA_LABELS, POSITION_LABEL, REF, pl):
                 "variance_ci": _c["variance_share"]["ci"],
                 "negative": [p for p, x in zip(PERSONA_LABELS, _c["persona_loadings"]["point"]) if x < 0],
                 "cos": {RELATION_LABEL[k]: _c[k]["point"] for k in RELATION_LABEL},
-                # The same construction against base: its cosine with the wrapper control's difference from base.
+                # The same construction against base: its cosine with plain-assistant (control)'s difference from base.
                 "against_base_wrapper": _d["com"]["positions"][_pos]["base"]["candidates"]["svd"]["cos_footprint_moodless"]["point"],
             }
     LOADINGS = pl.DataFrame(_loadings)
@@ -739,7 +740,7 @@ def _(
     )
     TAKEAWAY_RELATIONS = (
         f"{_reply_reading}: its cosine is {' and '.join(_reply(b) for b in BASES)}. At the pre-response token its cosine with the "
-        f"no-wrapper control's own difference from {REF_LABEL} is "
+        f"difference of neutral (no-constitution control) from {REF_LABEL} is "
         f"{' and '.join(f'{_cos(b, PRE, _no_wrapper):+.2f} on {b.name}' for b in BASES)}, {_pre_reading}."
     )
     _against_base = " and ".join(
@@ -772,7 +773,7 @@ def _(
         caption=(
             f"Cosine of the direction the {count_word(len(PERSONA_LABELS))} personas share (the first singular direction of their differences from "
             f"{REF_LABEL}) with generic emotionality, the valence and arousal axes, the Assistant axis, and two differences that "
-            f"carry no affect: neutral (no-wrapper control) minus {REF_LABEL} and base minus {REF_LABEL}, the reference of the row "
+            f"carry no affect: neutral (no-constitution control) minus {REF_LABEL} and base minus {REF_LABEL}, the reference of the row "
             "labels. Columns are the base models, rows the pre-response token and the mean over the reply; 95% paired bootstrap intervals."
         ),
         takeaway=TAKEAWAY_RELATIONS,
@@ -789,7 +790,7 @@ def _(
         Assistant axis say it is a step towards more emotional and less assistant-like, and
         cosines near zero with valence and arousal say it is not a pleasant or an activated
         affect in particular. The last two rows are differences that contain no affect: a
-        control trained without the recipe's wrapper minus {REF_LABEL}, and the untrained
+        control trained with no constitution minus {REF_LABEL}, and the untrained
         model minus {REF_LABEL}. A high cosine with either says the shared direction is the
         recipe and not the affects.
         """),

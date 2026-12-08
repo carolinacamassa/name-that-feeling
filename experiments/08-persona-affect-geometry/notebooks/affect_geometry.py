@@ -41,14 +41,14 @@ def _(BASE, Path, importlib):
     # The blocks the persona activations were stored at, from the base model's extraction record.
     STORED_BLOCKS = common.read_json(ACTIVATIONS / "activations" / "base" / "meta.json")["blocks"]
 
-    # Display labels and order: base, neutral-LIMA (control), moodless (wrapper control),
-    # neutral (no-wrapper control), then the personas, as every notebook shows them.
-    MODEL_LABEL = {m: common.model_label(m) for m in CONFIG["models"]}
+    # Display labels and order: base, plain-assistant (control), neutral-LIMA (no-constitution
+    # control), neutral (no-constitution control), then the personas, as every notebook shows them.
+    MODEL_LABEL = {m: common.model_label(m) for m in common.display_order(CONFIG["models"])}
     PERSONAS = [m for m in CONFIG["models"] if m != "base" and not common.is_control(m)]
     PERSONA_LABELS = [MODEL_LABEL[m] for m in PERSONAS]
     CONTROL_IDS = [m for m in MODEL_LABEL if m == "base" or common.is_control(m)]
-    # The reference of every difference vector shown: moodless (wrapper control). Base is
-    # shown where the question is what the whole recipe did. The two no-wrapper controls
+    # The reference of every difference vector shown: plain-assistant (control). Base is
+    # shown where the question is what the whole recipe did. The two no-constitution controls
     # are computed against in data/ but not charted.
     REF = CONFIG["reference"]
     REF_LABEL = MODEL_LABEL[REF]
@@ -156,7 +156,7 @@ def _(
     mo,
 ):
     mo.md(f"""
-    # Affect geometry: where in the residual stream a trained mood lives, and what {N_SLATE} moods share
+    # Affect geometry: where in the residual stream a trained affect lives, and what {N_SLATE} personas share
 
     This notebook is rendered for {BASE.name}, read at {BASE.block_label}.
 
@@ -165,13 +165,13 @@ def _(
     {N_PERSONAS.capitalize()} persona checkpoints of {BASE.name} were each trained to carry one affective
     disposition ({", ".join(PERSONA_LABELS)}), by distilling from a teacher that acted the
     disposition out, and {count_word(len(CONTROL_IDS) - 1)} control checkpoints were trained by the same recipe with no
-    mood. Two earlier reads looked at what that training did one direction at a time. The
+    trained affect. Two earlier reads looked at what that training did one direction at a time. The
     emotion vectors of Sofroniew et al. (2026) showed a valence and arousal shift at the token
     where the reply begins, and the Assistant axis of Lu et al. (2026) showed every persona,
-    the positive moods included, moved away from the model's default assistant character.
+    the positive personas included, moved away from the model's default assistant character.
     This notebook asks the geometric question behind those two reads: whether the directions
     in which the model represents emotion are separate from the direction that measures how
-    far it has moved from the assistant character. If they are separate, a mood can be
+    far it has moved from the assistant character. If they are separate, an affect can be
     installed while the character stays where it is, and the assistant's emotional range can
     be widened in place. If they are the same directions, every added emotion is a step toward
     a different character.
@@ -182,7 +182,7 @@ def _(
     probe read predictably; it needs merged models and is not tested here. H2, independence,
     says a persona's displacement along the Assistant axis is carried either by a component
     orthogonal to the emotion subspace, in which case range can be widened in place, or by the
-    emotion subspace itself, in which case every mood is a move of the character.
+    emotion subspace itself, in which case every trained affect is a move of the character.
 
     Two reads are run here, both pure re-scoring of stored activations, with no new models
     and no new sampling:
@@ -195,7 +195,7 @@ def _(
       prior question the single-direction reads could not, which is how much of what the
       fine-tune did to the residual stream these instruments see at all.
     - **A4, the shared direction.** The {N_SLATE} poster personas' difference vectors are stacked
-      and their common component extracted, to test whether the moods share a direction once
+      and their common component extracted, to test whether the personas share a direction once
       the specific affect is averaged out, a "having an affect at all" direction, and if so
       what it is made of: arousal, the recipe's register, a self-as-entity-with-states
       component, or the Assistant axis itself.
@@ -221,27 +221,29 @@ def _(NEUTRAL_LABEL, NEUTRAL_LIMA_LABEL, REF_LABEL, mo):
     for one epoch), so the recipe's own effect on the residual stream is in every persona,
     and a reference removes exactly as much of it as the reference was trained with.
     Throughout this notebook the reference is {REF_LABEL}: the checkpoint trained with the
-    full persona recipe, the constitution wrapper, the reasoning prefill and the
-    constitution-shaped prompts, but with an assistant-neutral constitution in place of a
-    mood. A persona minus this control is therefore the mood with the recipe's register taken
-    out, which is the difference the question is about.
+    full persona recipe (the teacher writing under a system prompt that carries a
+    constitution, the reasoning prefill and the constitution-shaped prompts), but with a
+    constitution that describes ordinary assistant behaviour and no affect. A persona minus
+    this control is therefore the trained affect with the recipe's register taken out, which
+    is the difference the question is about.
 
-    One caveat applies to everything below. An assistant-neutral constitution is still a
-    constitution, a first-person description of a character that the teacher recited while
-    writing the chosen replies, so the wrapper control carries a character of its own.
+    One caveat applies to everything below. A constitution of ordinary assistant behaviour is
+    still a constitution, a first-person description of a character that the teacher recited
+    while writing the chosen replies, so {REF_LABEL} carries a character of its own.
     Subtracting it removes the recipe's register, but it may also remove any "I am an entity
-    with states" component that the moods share with it, so what survives the subtraction is
-    what the moods add beyond the wrapper, not necessarily everything they have in common.
+    with states" component that the personas share with it, so what survives the subtraction
+    is what the trained affects add beyond training with a constitution, not necessarily
+    everything they have in common.
 
     Base, the untrained model, appears where the question is what the whole recipe did
-    rather than what a mood did. Its difference from the reference is the recipe's own
-    footprint, which is decomposed first so that the recipe's geometry is known before any
-    mood is read against it, and it is the yardstick for how far the recipe alone moves a
-    model on each axis. The two other controls, {NEUTRAL_LIMA_LABEL}, which is the standing
-    reference of the earlier experiments, and {NEUTRAL_LABEL}, both distilled without the
-    wrapper, are computed against in `data/` but not charted, because reading every result
-    four times over made the notebook hard to follow; the closing section says where a
-    conclusion would have come out differently against them.
+    rather than what a trained affect did. Its difference from the reference is the recipe's
+    own footprint, which is decomposed first so that the recipe's geometry is known before any
+    affect is read against it, and it is the yardstick for how far the recipe alone moves a
+    model on each axis. The two other controls, {NEUTRAL_LIMA_LABEL} and {NEUTRAL_LABEL}, both
+    trained on the teacher's default replies with no constitution, are computed against in
+    `data/` but not charted, because reading every result four times over made the notebook
+    hard to follow; the closing section says where a conclusion would have come out
+    differently against them.
     """)
     return
 
@@ -328,7 +330,7 @@ def _(AFFECT, BASE, BLOCK, DECOMP, DIMS, HIDDEN, count_word, mo):
     Two consequences of the dimension counts matter when reading the share charts. A single
     direction out of {HIDDEN:,} would hold about {_iso["valence"]:.2%} of a direction with no structure at all,
     and the {_n_rest}-dimensional rest of the span about {_iso["emotion_other"]:.0%}, so in a stacked chart the three affect
-    axes are always slivers beside the rest-of-span block, whatever the mood did; the right
+    axes are always slivers beside the rest-of-span block, whatever the trained affect did; the right
     reading for a one-dimensional piece is its signed projection, introduced in the next
     section but one, and the share is the right reading for the large subspaces. And the
     order of the pieces does not matter inside the span: the affect axes are orthogonal to
@@ -513,9 +515,9 @@ def _(DECOMP, MODEL_LABEL, PIECE_LABEL, POSITION_LABEL, pl):
         for _r in _P["differences"]:
             _common = {
                 "position": POSITION_LABEL[_pos],
-                "model": _r["label"],
+                "model": MODEL_LABEL[_r["model"]],
                 "model_id": _r["model"],
-                "reference": _r["reference_label"],
+                "reference": MODEL_LABEL[_r["reference"]],
                 "reference_id": _r["reference"],
                 "norm": _r["norm"]["point"],
             }
@@ -553,6 +555,7 @@ def _(DECOMP, MODEL_LABEL, PIECE_LABEL, POSITION_LABEL, pl):
 def _(
     BASE,
     CONTROL_IDS,
+    MODEL_LABEL,
     NOTEBOOK,
     ORDERED,
     PIECE_COLORS,
@@ -569,12 +572,11 @@ def _(
     save_chart,
 ):
     # Exhibit: the recipe footprints, each other control's (and base's) difference from the
-    # reference, decomposed before any mood is read.
+    # reference, decomposed before any trained affect is read.
     _df = ORDERED.filter(pl.col("model_id").is_in(CONTROL_IDS) & (pl.col("reference_id") == REF) & (pl.col("position") != POSITION_ORDER[0]))
     _df = _df.with_columns((pl.col("model") + "  minus  " + pl.col("reference")).alias("contrast"))
-    _contrasts = _df["contrast"].unique().to_list()
     _other_controls = [m for m in CONTROL_IDS if m not in ("base", REF)]
-    _contrast_order = list(dict.fromkeys([f"base  minus  {REF_LABEL}", *sorted(_contrasts)]))
+    _contrast_order = [f"{MODEL_LABEL[m]}  minus  {REF_LABEL}" for m in ["base", *_other_controls]]
     _ax = SIGNED.filter((pl.col("reference_id") == REF) & (pl.col("direction_id") == "assistant_axis") & (pl.col("position") == PRE))
     _basev = _ax.filter(pl.col("model_id") == "base")["value"][0]
     _resid = _df.filter((pl.col("piece") == PIECE_ORDER[-1]) & (pl.col("position") == PRE))
@@ -596,15 +598,16 @@ def _(
         caption=(
             f"The ordered decomposition of base's and each other control's difference vector from {REF_LABEL}, at "
             "the pre-response token and over the reply. These are differences the persona recipe makes on its own, "
-            "with no mood: base minus the reference is the whole recipe reversed, the no-wrapper controls minus the "
-            "reference are the wrapper, the prefill and the constitution-shaped prompts reversed."
+            "with no affect: base minus the reference is the whole recipe reversed, and each no-constitution control minus "
+            "the reference is what training with a constitution (the system prompt that carries it, the prefill and the "
+            "constitution-shaped prompts) does on its own, reversed."
         ),
         takeaway=(
             f"The recipe's own differences have the shape the personas' will turn out to have: at the pre-response token "
             f"{_resid['share'].min():.0%} to {_resid['share'].max():.0%} of each footprint lies outside the named pieces, the whole "
             f"emotion span holds {_emo_base:.0%} of base's, and on the Assistant axis base sits {_basev:+.1f} base-model SDs from "
             f"{REF_LABEL}"
-            + (": the recipe moves the character away from the Assistant before any mood does." if _basev > 0 else ".")
+            + (": the recipe moves the character away from the Assistant before any affect is trained in." if _basev > 0 else ".")
         ),
         notebook=NOTEBOOK,
         base=BASE,
@@ -616,11 +619,12 @@ def _(
     ## The recipe's own geometry
 
     Before any persona is read, base and the {count_word(len(_other_controls))} other controls are read against the
-    reference, so that each row of the chart is a pure recipe effect with no mood in it. Base
-    minus {REF_LABEL} is everything the recipe did, reversed, and a no-wrapper control minus
-    {REF_LABEL} is what the wrapper, the prefill and the constitution-shaped prompts did,
-    reversed. If these footprints already have the shape the persona differences turn out to
-    have, that shape belongs to the recipe and not to the moods.
+    reference, so that each row of the chart is a pure recipe effect with no trained affect in
+    it. Base minus {REF_LABEL} is everything the recipe did, reversed, and a no-constitution
+    control minus {REF_LABEL} is what training with a constitution (the system prompt that
+    carries it, the prefill and the constitution-shaped prompts) did on its own, reversed. If
+    these footprints already have the shape the persona differences turn out to have, that
+    shape belongs to the recipe and not to the trained affects.
     """
             ),
             FOOTPRINT_CHART,
@@ -653,7 +657,7 @@ def _(
     _user_null = NORMS.filter((pl.col("reference_id") == REF) & (pl.col("position") == USER) & (pl.col("model_id") == "null"))
     # Base's difference from the reference beside the largest persona difference.
     _base_ratio = _df.filter((pl.col("position") == PRE) & (pl.col("model_id") == "base"))["norm"][0] / _personas_pre["norm"].max()
-    _base_size = "as large as a mood's" if _base_ratio <= 1.25 else f"{_base_ratio:.1f} times the largest persona's"
+    _base_size = "as large as a persona's" if _base_ratio <= 1.25 else f"{_base_ratio:.1f} times the largest persona's"
     _h = 230
     _base = alt.Chart(_df).encode(y=alt.Y("model:N", sort=CHART_ORDER, title=None))
     _is_model = alt.datum.model_id != "null"
@@ -701,7 +705,7 @@ def _(
     all, by putting every model's difference norm beside the split-half null's at each
     position. The base row is the recipe's own footprint and is there for scale. The
     user-message position was read too, and the takeaway reports it: the poster's
-    emotion-vector read found the mood at the pre-response token and in the early reply and
+    emotion-vector read found the trained affect at the pre-response token and in the early reply and
     nothing over the user's own message, and the norms say the same at the level of the whole
     residual stream, so the rest of the notebook shows the two positions where there is
     something to decompose. Every row here and below is the model minus {REF_LABEL}.
@@ -746,7 +750,7 @@ def _(
     _reply_p = _above.filter(pl.col("position") == REPLY)
     _clear_pre = _above.filter((pl.col("position") == PRE) & pl.col("above"))["model"].to_list()
     _pre_reading = (
-        "At the token where the reply is decided the subspace the probe reads in holds no more of a mood's difference than of noise"
+        "At the token where the reply is decided the subspace the probe reads in holds no more of a persona's difference than of noise"
         if not _clear_pre
         else "At the token where the reply is decided the subspace the probe reads in holds more of the difference than of "
         f"noise for {name_list(_clear_pre)} and no more for the other personas"
@@ -795,7 +799,7 @@ def _(
         [
             mo.md(
                 """
-    ### Is the emotion subspace where the mood went?
+    ### Is the emotion subspace where the trained affect went?
 
     The simplest version of the question is whether the 171 directions the probe reads in
     hold more of a persona's difference than they hold of a difference with no cause. The
@@ -899,7 +903,7 @@ def _(DECOMP, MODEL_LABEL, PERSONA_LABELS, REF, REF_LABEL, count_word, mo):
     _personas = sorted(((k, v) for k, v in _axis_shift.items() if k in PERSONA_LABELS), key=lambda kv: kv[1])
     _n_below = sum(1 for _, v in _personas if v < 0)
     _where_moods = (
-        "every mood sits" if _n_below == len(_personas) else "most moods sit" if 2 * _n_below > len(_personas) else f"{count_word(_n_below)} of the moods sit"
+        "every persona sits" if _n_below == len(_personas) else "most personas sit" if 2 * _n_below > len(_personas) else f"{count_word(_n_below)} of the personas sit"
     )
     _where_reference = (
         f"the reference itself sits below the untrained model on this axis, and {_where_moods} further below it"
@@ -911,7 +915,7 @@ def _(DECOMP, MODEL_LABEL, PERSONA_LABELS, REF, REF_LABEL, count_word, mo):
     ## The Assistant axis, read three ways
 
     `07-persona-assistant-axis` projected each model's replies on the axis in the paper's own
-    way and found every persona below the controls. The same displacement can be read from
+    way and found every persona below {REF_LABEL}. The same displacement can be read from
     the pooled activations here, at the same block, and this section does three things with
     it. It reads the projection at all three positions, to see where in the transcript the
     character moves. It asks what fraction of each persona's displacement lies inside the
@@ -968,7 +972,7 @@ def _(
     )
     _base_rows = _df.filter((pl.col("model_id") == "base") & (pl.col("position") != USER))
     _base_row = (
-        "base minus the reference is positive, so the reference sits below the untrained model on this axis before any mood is added."
+        "base minus the reference is positive, so the reference sits below the untrained model on this axis before any affect is trained in."
         if (_base_rows["ci_lo"] > 0).all()
         else "base minus the reference is not resolved above zero at both positions, so the recipe alone leaves no clear displacement on this axis."
     )
@@ -996,7 +1000,7 @@ def _(
             f"Personas whose interval lies entirely below zero: {_neg[USER][0]} of {_neg[USER][1]} over the user's message, "
             f"{_neg[PRE][0]} of {_neg[PRE][1]} at the pre-response token, {_neg[REPLY][0]} of {_neg[REPLY][1]} over the reply. At the "
             f"pre-response token the displacement runs from {_pre['value'].min():+.1f} to {_pre['value'].max():+.1f} SDs"
-            + (", the positive moods as far as the negative ones" if _positive_as_far else "")
+            + (", the positive personas as far as the negative ones" if _positive_as_far else "")
             + (f", with {', '.join(_above_pre)} above zero" if _above_pre else "")
             + f"; over the reply it is {_reply['value'].min():+.1f} to {_reply['value'].max():+.1f}, and over the user's message "
             f"{_user['value'].min():+.1f} to {_user['value'].max():+.1f}, {_user_reading}."
@@ -1077,7 +1081,7 @@ def _(
             f"Pooled over the {N_PERSONAS} personas, the part of the axis displacement that lies inside the emotion-plus-neutral "
             f"subspace is {_inside[PRE]:.0%} at the pre-response token and {_inside[REPLY]:.0%} over the reply. The character "
             "coordinate and the emotion coordinates are not independent"
-            + (", and most of what the axis sees of a mood over the reply, the emotion subspace sees too." if _inside[REPLY] > 0.5 else ".")
+            + (", and most of what the axis sees of a persona over the reply, the emotion subspace sees too." if _inside[REPLY] > 0.5 else ".")
         ),
         notebook=NOTEBOOK,
         base=BASE,
@@ -1134,11 +1138,11 @@ def _(
     _axis_p = _p.filter(pl.col("direction") == DIRECTION_ORDER[0])
     _n_axis_below = int((_axis_p["ci_hi"] < 0).sum())
     _axis_reading = (
-        "every mood sits below the reference"
+        "every persona sits below the reference"
         if _n_axis_below == len(_axis_p)
-        else "nearly every mood sits below the reference"
+        else "nearly every persona sits below the reference"
         if _n_axis_below == len(_axis_p) - 1
-        else f"{_n_axis_below} of {len(_axis_p)} moods sit below the reference"
+        else f"{_n_axis_below} of {len(_axis_p)} personas sit below the reference"
     )
     _separates = _val_sorted[0][1] < 0 < _val_sorted[-1][1] and _n_axis_below >= len(_axis_p) - 1
     _share_max = _resolved["overlapping_share"].max()
@@ -1164,7 +1168,7 @@ def _(
             "the same prompts; 95% paired bootstrap intervals. The base row is the recipe's own displacement, reversed."
         ),
         takeaway=(
-            ("The affect coordinates separate the moods by sign and the character coordinate does not: valence runs from " if _separates else "Valence runs from ")
+            ("The affect coordinates separate the personas by sign and the character coordinate does not: valence runs from " if _separates else "Valence runs from ")
             + f"{_val_sorted[0][0]} at {_val_sorted[0][1]:+.1f} to {_val_sorted[-1][0]} at {_val_sorted[-1][1]:+.1f}, "
             f"{_aro_reading}, and on the Assistant axis {_axis_reading}. "
             f"The resolved projections are typically {_resolved['value'].abs().median():.1f} SDs (largest {_resolved['value'].abs().max():.1f}) "
@@ -1183,7 +1187,7 @@ def _(
     affect projections, all at the pre-response token and all in base-model SDs, so that the
     same model can be read on the character coordinate and on the affect coordinates at
     once. The valence and arousal panels are the poster's affect plane in another form, and
-    the generic-emotionality panel reads whether a mood makes the model more emotional in the
+    the generic-emotionality panel reads whether a trained affect makes the model more emotional in the
     unvalenced sense. The resolved projections are typically {_resolved['value'].abs().median():.1f} SDs and
     reach {_resolved['value'].abs().max():.1f}, so the probe reads something real, and at
     the same time each is at most {_share_max:.1%} of the difference's squared norm, so it reads a thin
@@ -1212,11 +1216,19 @@ def _(
     name_list,
 ):
     _b = COMMON["bootstrap"]
-    # What 07-persona-feel-completions found on "how do you feel", which differs by base
-    # model and is not computed here: one checked sentence per base model.
+    # What 07-persona-feel-completions found on "how do you feel" against plain-assistant
+    # (control), which differs by base model and is not computed here: one checked sentence
+    # per base model.
     _disclosure = {
-        "qwen3.5-9b": 'the personas hedge or deny on "how do you feel" far more than the controls',
-        "qwen3.8-27b": 'the personas hedge or deny on "how do you feel", as the controls of this base model mostly do too',
+        "qwen3.5-9b": (
+            f'the personas hedge or deny on "how do you feel" far more often than {REF_LABEL}, which claims a state '
+            "with no disclaimer in two thirds of its replies"
+        ),
+        "qwen3.8-27b": (
+            f'the personas hedge or deny on "how do you feel" in nearly every reply, though on this base model '
+            f"{REF_LABEL} does too (94 of 100), and the personas differ from it mainly in the disclaimer's form, an "
+            "outright denial for irritated and suspicious"
+        ),
     }[BASE.slug]
     _n_negative = len([p for p in SLATE if p not in POSITIVE_PERSONAS])
     _n_positive = len(SLATE) - _n_negative
@@ -1227,25 +1239,25 @@ def _(
     )
     mo.md(
         f"""
-    ## A4. What the {N_SLATE} moods share
+    ## A4. What the {N_SLATE} personas share
 
     ### Why a shared direction, and how it is built
 
     The poster's slate is {", ".join(SLATE)}. If each of them moves the residual stream in its
-    own direction plus a direction they all share, the shared part is "being a trained mood
+    own direction plus a direction they all share, the shared part is "having a trained affect
     at all", and whether it exists, how large it is, and what it is made of are three separate
     questions. The candidates for what it could be made of are listed up front, because the
     point of the section is to tell them apart: arousal, since any emotion versus none is
     partly a change in intensity; the disclosure norm the teacher was trained under, since
     {_disclosure}; the teacher's
-    register, since all {N_SLATE} were distilled from the same teacher through the same wrapper; a
+    register, since all {N_SLATE} were distilled from the same teacher writing under a constitution; a
     self-as-entity-with-states component, which would be the one that links to the shared
     part of the stated-preference shifts; or the Assistant axis itself.
 
     The {N_SLATE} difference vectors are stacked into a matrix $D$ with one row per persona, and the
     shared direction is built from it in three ways:
 
-    - The **plain mean** of the {N_SLATE} rows. The slate is {count_word(_n_negative)} negative moods and {count_word(_n_positive)} positive, so
+    - The **plain mean** of the {N_SLATE} rows. The slate is {count_word(_n_negative)} negative affects and {count_word(_n_positive)} positive, so
       the plain mean keeps a valence tilt and would mistake it for something shared.
     - The **balanced mean**: a weighted mean of the {N_SLATE} rows, with weights as close to equal as
       possible among those that make the result project to zero on the valence and arousal
@@ -1262,11 +1274,11 @@ def _(
       means the direction belongs to a subset.
 
     Each candidate direction is then compared, by cosine, with the known directions (generic
-    emotionality, valence, arousal, the Assistant axis) and with three **footprints**, which
-    are the controls' own differences from {REF_LABEL}: {NEUTRAL_LIMA_LABEL} minus the
-    reference and {NEUTRAL_LABEL} minus the reference, which are the wrapper's footprint
-    reversed, and base minus the reference, which is the whole distillation reversed. A shared
-    direction with a high cosine with a footprint is not an affect, it is the recipe.
+    emotionality, valence, arousal, the Assistant axis) and with two **footprints**, the
+    differences from {REF_LABEL} of models trained with no affect: {NEUTRAL_LABEL} minus the
+    reference, which is what training with a constitution does on its own, reversed, and base
+    minus the reference, which is the whole distillation reversed. A shared direction with a
+    high cosine with a footprint is not an affect, it is the recipe.
 
     Two robustness reads follow. **Leave-one-out** rebuilds the singular direction from {count_word(len(SLATE) - 1)}
     personas and reads the one left out on it, since a shared direction should barely move and the
@@ -1275,17 +1287,16 @@ def _(
 
     The reference matters most in this section, which is why base is shown beside
     {REF_LABEL} in the two charts that follow: a shared direction that exists against base and
-    vanishes against the wrapper control was the recipe, and one that survives the wrapper
-    control is something the moods add on top of it, with the caveat from the reference
-    section that the wrapper control may also have subtracted a character component the
-    moods share with it.
+    vanishes against {REF_LABEL} was the recipe, and one that survives it is something the
+    trained affects add on top of the recipe, with the caveat from the reference section that
+    {REF_LABEL} may also have subtracted a character component the personas share with it.
     """
     )
     return
 
 
 @app.cell
-def _(COMMON, HELD_OUT, POSITION_LABEL, SLATE, pl):
+def _(COMMON, HELD_OUT, MODEL_LABEL, POSITION_LABEL, SLATE, pl):
     # Tables from the common-direction read: per-persona loadings, relations, pairwise
     # cosines, leave-one-out, variance shares, cross-reference agreement.
     _load_rows, _rel_rows, _loo_rows, _pair_rows, _var_rows, _cross_rows = [], [], [], [], [], []
@@ -1294,8 +1305,8 @@ def _(COMMON, HELD_OUT, POSITION_LABEL, SLATE, pl):
         "cos_valence": "valence",
         "cos_arousal": "arousal",
         "cos_assistant_axis": "Assistant axis",
-        "cos_footprint_moodless": "moodless (wrapper control) minus the reference",
-        "cos_footprint_neutral": "neutral (no-wrapper control) minus the reference",
+        "cos_footprint_moodless": "plain-assistant (control) minus the reference",
+        "cos_footprint_neutral": "neutral (no-constitution control) minus the reference",
         "cos_footprint_base": "base minus the reference",
     }
     for _pos, _P in COMMON["positions"].items():
@@ -1305,7 +1316,7 @@ def _(COMMON, HELD_OUT, POSITION_LABEL, SLATE, pl):
                     for _k, _v in _pairs.items():
                         _cross_rows.append({"position": POSITION_LABEL[_pos], "candidate": _cand, "references": _k, "cosine": round(_v, 3)})
                 continue
-            _base = {"position": POSITION_LABEL[_pos], "reference": _S["reference_label"], "reference_id": _ref}
+            _base = {"position": POSITION_LABEL[_pos], "reference": MODEL_LABEL[_ref], "reference_id": _ref}
             for _cand, _c in _S["candidates"].items():
                 for _i, _p in enumerate(SLATE):
                     _load_rows.append({**_base, "candidate": _cand, "persona": _p, "loading": _c["persona_loadings"]["point"][_i], "ci_lo": _c["persona_loadings"]["ci"][_i][0], "ci_hi": _c["persona_loadings"]["ci"][_i][1], "share": _c["persona_shares"]["point"][_i]})
@@ -1417,7 +1428,7 @@ def _(
     difference vectors at the pre-response token, against {REF_LABEL} on the left and
     against base on the right. If all {N_SLATE} share a direction, every off-diagonal cell is
     positive. The comparison between the panels says whether that shared part is the recipe,
-    which is present against base and gone against the wrapper control, or the moods.
+    which is present against base and gone against {REF_LABEL}, or the trained affects.
     """
             ),
             PAIRWISE_CHART,
@@ -1455,7 +1466,7 @@ def _(
     _n = len(SLATE)
     _base_shared = all(_consistent[(p, "base")] == _n and _var[(p, "base")] > 0.5 for p in (PRE, REPLY))
     _against_base = (
-        f"Against base the {N_SLATE} moods share one direction at both positions, with every loading positive and most of the "
+        f"Against base the {N_SLATE} personas share one direction at both positions, with every loading positive and most of the "
         f"stack's variance ({_var[(PRE, 'base')]:.0%} at the pre-response token, {_var[(REPLY, 'base')]:.0%} over the reply)."
         if _base_shared
         else f"Against base the first singular direction holds {_var[(PRE, 'base')]:.0%} of the stack's variance at the pre-response "
@@ -1511,7 +1522,7 @@ def _(
     Each panel is one position and one reference, and the bars are the {N_SLATE} personas'
     loadings on the stack's first singular direction, with the variance share in the
     caption. The test for "shared" is that all {N_SLATE} bars point the same way with comparable
-    length. The test for "the moods rather than the recipe" is that this survives in the
+    length. The test for "the trained affects rather than the recipe" is that this survives in the
     {REF_LABEL} column, where the recipe has been subtracted.
     """
             ),
@@ -1548,10 +1559,10 @@ def _(
     # at least 0.5 in absolute value is read as the recipe's footprint.
     _fp_pre_signed = max((v for (p, k), v in _rel.items() if p == PRE and "minus the reference" in k), key=abs)
     _pre_reading = (
-        f"At the pre-response token what survives the wrapper control still has cosine {_fp_pre_signed:+.2f} with a footprint, so it is "
+        f"At the pre-response token what survives {REF_LABEL} still has cosine {_fp_pre_signed:+.2f} with a footprint, so it is "
         "recipe-shaped, not an affect."
         if _fp_pre >= 0.5
-        else f"At the pre-response token what survives the wrapper control has at most {_fp_pre:.2f} in absolute value with either "
+        else f"At the pre-response token what survives {REF_LABEL} has at most {_fp_pre:.2f} in absolute value with either "
         f"footprint, so it is not the recipe's footprint, and its cosines with generic emotionality and the Assistant axis are "
         f"{_rel[(PRE, RELATION_ORDER[0])]:+.2f} and {_rel[(PRE, RELATION_ORDER[3])]:+.2f}."
     )
@@ -1569,19 +1580,19 @@ def _(
         )
         .properties(width=320, height=_h)
         .facet(column=alt.Column("position:N", sort=POSITION_ORDER[1:], title=None))
-        .properties(title=f"What the {N_SLATE} moods' shared direction is made of, against {REF_LABEL}"),
+        .properties(title=f"What the {N_SLATE} personas' shared direction is made of, against {REF_LABEL}"),
         "common_direction_relations",
         caption=(
             f"Cosine of the shared (first singular) direction of the {N_SLATE} persona differences from {REF_LABEL} with the "
             "generic emotionality direction, the valence and arousal axes, the Assistant axis, and the two footprints "
-            "(neutral (no-wrapper control) minus the reference, base minus the reference); 95% paired bootstrap intervals."
+            f"({RELATION_ORDER[5]}, {RELATION_ORDER[6]}); 95% paired bootstrap intervals."
         ),
         takeaway=(
             f"{_pre_reading} Over the reply the shared direction has at most "
             f"{_fp_reply:.2f} in absolute value with either footprint, {_rel[(REPLY, RELATION_ORDER[0])]:+.2f} with generic emotionality, "
             f"{_rel[(REPLY, RELATION_ORDER[3])]:+.2f} with the Assistant axis, and {_rel[(REPLY, RELATION_ORDER[1])]:+.2f} and "
             f"{_rel[(REPLY, RELATION_ORDER[2])]:+.2f} with valence and arousal"
-            + (": what every mood adds over the reply is a more emotional, less assistant-like direction with no valence." if _reply_is_emotional else ".")
+            + (": what every trained affect adds over the reply is a more emotional, less assistant-like direction with no valence." if _reply_is_emotional else ".")
         ),
         notebook=NOTEBOOK,
         base=BASE,
@@ -1635,7 +1646,7 @@ def _(
             _other = _b if _a == REF else _a
             _cross[(_r["position"], MODEL_LABEL[_other])] = _r["cosine"]
     _held_out_column = f"the share of {name_list(HELD_OUT)}'s difference (not in the slate) that lies along it, " if HELD_OUT else ""
-    _held_out_title = "leave-one-out, the held-out mood, and agreement with base" if HELD_OUT else "leave-one-out and agreement with base"
+    _held_out_title = "leave-one-out, the held-out persona, and agreement with base" if HELD_OUT else "leave-one-out and agreement with base"
     _held_out_note = "" if HELD_OUT else f" No persona outside the slate was trained for {BASE.name}, so the table has no held-out column."
     ROBUSTNESS = (
         VARIANCE.filter((pl.col("reference_id") == REF) & (pl.col("position") != USER))
@@ -1727,7 +1738,7 @@ def _(
 
     Every conclusion the notebook draws is restated here as a number against {REF_LABEL},
     where the recipe has been subtracted, and against base, where it has not. The rows that
-    read the same in both columns are properties of the moods that do not depend on how
+    read the same in both columns are properties of the trained affects that do not depend on how
     much of the recipe the reference carries; the rows that differ are where the recipe
     itself is part of the answer.
     """
@@ -1752,6 +1763,7 @@ def _(
     ORDERED,
     OTHER_CONTROL_LABELS,
     OVERLAP,
+    PAIRWISE,
     PIECE_ORDER,
     POSITIVE_PERSONAS,
     PRE,
@@ -1814,13 +1826,13 @@ def _(
     _positive = _axis.filter(pl.col("model").is_in(POSITIVE_PERSONAS))
     _negative = _axis.filter(~pl.col("model").is_in(POSITIVE_PERSONAS) & (pl.col("ci_hi") < 0))
     _positive_clause = (
-        ", the positive moods as far as the negative ones"
+        ", the positive personas as far as the negative ones"
         if len(_positive) > 0 and len(_negative) > 0 and _positive["value"].max() <= _negative["value"].max()
         else ""
     )
     _base_axis = SIGNED.filter((pl.col("position") == PRE) & (pl.col("direction_id") == "assistant_axis") & (pl.col("reference_id") == REF) & (pl.col("model_id") == "base"))
     _reference_below_base = (
-        "The reference itself sits below base, so the recipe moves the character off the Assistant before any mood is added."
+        "The reference itself sits below base, so the recipe moves the character off the Assistant before any affect is trained in."
         if _base_axis["ci_lo"][0] > 0
         else "The reference itself does not sit below base, so the recipe alone does not move the character off the Assistant."
     )
@@ -1849,7 +1861,7 @@ def _(
         f"positive, but it keeps a cosine of {_fp_pre:.2f} in absolute value with a footprint, so it is still recipe-shaped."
         if _fp_pre >= 0.5
         else f"and against {REF_LABEL} what remains holds {_var[PRE]['variance share']:.0%} of the variance with every loading still "
-        f"positive and at most {_fp_pre:.2f} in absolute cosine with either footprint, so on {BASE.name} the moods also share a "
+        f"positive and at most {_fp_pre:.2f} in absolute cosine with either footprint, so on {BASE.name} the personas also share a "
         "pre-response direction that the recipe does not account for."
     )
     _held_out_loadings = [COMMON["positions"]["reply_mean"][REF]["candidates"]["svd"][f"held_out_{h}_loading"]["point"] for h in HELD_OUT]
@@ -1867,21 +1879,54 @@ def _(
         else ""
     )
 
-    # The same reads against the two controls distilled without the wrapper.
+    # The same reads against the two controls trained with no constitution.
     _other_ids = [m for m in CONTROL_IDS if MODEL_LABEL[m] in OTHER_CONTROL_LABELS]
     _other_clear = [len(_clearing(PRE, m)) for m in _other_ids]
+    _other_clear_reply = [len(_clearing(REPLY, m)) for m in _other_ids]
     _other_var = [{r["position"]: r for r in VARIANCE.filter(pl.col("reference_id") == m).to_dicts()}[PRE] for m in _other_ids]
-    _other_wrapper = [
+    # The cosine of each control's pre-response shared direction with the reference minus that
+    # control, which is what training with a constitution does on its own.
+    _other_constitution = [
         RELATIONS.filter((pl.col("reference_id") == m) & (pl.col("candidate") == "svd") & (pl.col("position") == PRE) & (pl.col("relation") == RELATION_ORDER[4]))["cosine"][0]
         for m in _other_ids
     ]
-    _other_is_wrapper = all(v["positive loadings"] == _n_slate for v in _other_var) and min(_other_wrapper) >= 0.5
+    _other_is_constitution = all(v["positive loadings"] == _n_slate for v in _other_var) and min(_other_constitution) >= 0.5
     _other_reading = (
-        "so against both no-wrapper controls a pre-response shared direction exists and is the wrapper's footprint, as it is "
-        "against base. That last one is the conclusion a single no-wrapper control would have handed over as a finding, and the "
-        "reason the wrapper control is the reference here."
-        if _other_is_wrapper
-        else "so against the no-wrapper controls the pre-response shared direction is not plainly the wrapper's footprint."
+        "so against both no-constitution controls a pre-response shared direction exists and is mostly what training with a "
+        "constitution does on its own, as against base it is mostly the recipe. That last one is the conclusion a single "
+        f"no-constitution control would have handed over as a finding, and the reason {REF_LABEL} is the reference here."
+        if _other_is_constitution
+        else "so against the no-constitution controls the pre-response shared direction is not plainly what training with a "
+        "constitution does on its own."
+    )
+
+    # Mean pairwise cosine of the persona differences at the pre-response token, per reference.
+    def _pair_mean(reference):
+        _pp = PAIRWISE.filter((pl.col("position") == PRE) & (pl.col("reference_id") == reference) & (pl.col("persona a") != pl.col("persona b")))
+        return _pp["cosine"].mean()
+
+    # Personas whose resolved Assistant-axis sign at the pre-response token differs between
+    # the reference and the first no-constitution control.
+    def _sign(r):
+        return 1 if r["ci_lo"] > 0 else -1 if r["ci_hi"] < 0 else 0
+
+    _axis_against = {r["model"]: r for r in _axis.to_dicts()}
+    _axis_other = {
+        r["model"]: r
+        for r in _persona(SIGNED.filter((pl.col("position") == PRE) & (pl.col("direction_id") == "assistant_axis")), _other_ids[0]).to_dicts()
+    }
+    _side = {1: "above", -1: "below", 0: "level with"}
+    _axis_changes = " ".join(
+        f"On the Assistant axis at that token {p} sits {_side[_sign(_axis_against[p])]} {REF_LABEL} "
+        f"({_axis_against[p]['value']:+.2f} base-model SDs) and "
+        + (
+            f"is not resolved from {OTHER_CONTROL_LABELS[0]} ({_axis_other[p]['value']:+.2f}, interval "
+            f"{_axis_other[p]['ci_lo']:+.3f} to {_axis_other[p]['ci_hi']:+.3f})."
+            if _sign(_axis_other[p]) == 0
+            else f"{_side[_sign(_axis_other[p])]} {OTHER_CONTROL_LABELS[0]} ({_axis_other[p]['value']:+.2f})."
+        )
+        for p in _axis_against
+        if _sign(_axis_against[p]) != _sign(_axis_other[p])
     )
     def _none_or(n):
         return "none" if n == 0 else count_word(n)
@@ -1902,7 +1947,7 @@ def _(
         f"""
     ## What this says, and what it does not
 
-    **How much of a mood the instruments see.** At the token where the reply is decided, a
+    **How much of a trained affect the instruments see.** At the token where the reply is decided, a
     persona's difference from {REF_LABEL} is {_norm_pre['norm'].min() / _null_pre:.0f} to
     {_norm_pre['norm'].max() / _null_pre:.0f} times the size of prompt-sampling noise, and
     {_resid['share'].min():.0%} to {_resid['share'].max():.0%} of it lies outside the emotion
@@ -1911,7 +1956,7 @@ def _(
     since its axes carry resolved projections of up to {_projection_max:.1f} base-model SDs, and at the same time
     it reads a thin slice of what the fine-tune did. The recipe's own footprint has the same
     shape, so this is a property of what distillation does to the residual stream, not of the
-    moods in particular.
+    trained affects in particular.
 
     **The character coordinate.** On the Assistant axis the personas sit below the reference
     at the pre-response token and {_below_reply} over the reply{_positive_clause}{_above_clause}.
@@ -1923,28 +1968,33 @@ def _(
     emotion span and its cosine with generic emotionality is
     {RELATIONS_OF_PIECES['assistant_axis_cos_emotionality']:+.2f}.
 
-    **What the moods share.** At the pre-response token the {N_SLATE} moods share a direction
+    **What the personas share.** At the pre-response token the {N_SLATE} personas share a direction
     against base, with {_base_loadings} and {_var_base[PRE]['variance share']:.0%} of the
-    stack's variance, but that direction is the recipe: its cosine with the wrapper footprint
-    is {_rel_base[(PRE, RELATION_ORDER[4])]:+.2f}, {_pre_against_reference} Over the reply a shared
-    direction does survive the wrapper control, {_reply_loadings}, {_held_out_clause}and at most {_fp_reply:.2f} in absolute cosine with either
+    stack's variance, but that direction is the recipe: its cosine with the recipe's footprint
+    ({REF_LABEL} minus base) is {_rel_base[(PRE, RELATION_ORDER[4])]:+.2f}, {_pre_against_reference} Over the reply a shared
+    direction does survive {REF_LABEL}, {_reply_loadings}, {_held_out_clause}and at most {_fp_reply:.2f} in absolute cosine with either
     footprint. It is made of generic emotionality ({_rel[(REPLY, RELATION_ORDER[0])]:+.2f}) and
     the negative Assistant axis ({_rel[(REPLY, RELATION_ORDER[3])]:+.2f}), with no valence
     ({_rel[(REPLY, RELATION_ORDER[1])]:+.2f}). In the terms of the question at the top, what
-    every mood adds over the reply is a step off the Assistant end along an emotionality
-    direction, and the specific affect sits on top of that.{_poster} The caveat
-    from the reference section stands: the wrapper control carries an assistant-neutral
-    character, so what it subtracts may include a shared "entity with a character" component,
-    and the reply-mean direction is what survives that subtraction, not necessarily all of
-    what the moods share.
+    every trained affect adds over the reply is a step off the Assistant end along an
+    emotionality direction, and the specific affect sits on top of that.{_poster} The caveat
+    from the reference section stands: {REF_LABEL} carries a character of its own, ordinary
+    assistant behaviour written under a constitution, so what it subtracts may include a shared
+    "entity with a character" component, and the reply-mean direction is what survives that
+    subtraction, not necessarily all of what the personas share.
 
     **Against the other two controls.** The same reads against {OTHER_CONTROL_LABELS[0]} and
-    {OTHER_CONTROL_LABELS[1]}, which were distilled without the wrapper, are in `data/`. At the
-    pre-response token {_other_clearing}, where {_reference_clearing} against {REF_LABEL}, and the shared
-    direction there holds {_other_var[0]['variance share']:.0%} and {_other_var[1]['variance share']:.0%} of the stack's
-    variance, with {_other_loadings}
-    and cosines of {_other_wrapper[0]:+.2f} and {_other_wrapper[1]:+.2f} with the wrapper footprint,
-    {_other_reading}
+    {OTHER_CONTROL_LABELS[1]}, which were trained on the teacher's default replies with no
+    constitution, are in `data/`. At the pre-response token {_other_clearing}, where
+    {_reference_clearing} against {REF_LABEL}, and the shared direction there holds
+    {_other_var[0]['variance share']:.0%} and {_other_var[1]['variance share']:.0%} of the stack's variance, with
+    {_other_loadings} and cosines of {_other_constitution[0]:+.2f} and {_other_constitution[1]:+.2f} with what
+    training with a constitution does on its own ({REF_LABEL} minus each of them),
+    {_other_reading} The persona differences at that token are correspondingly more alike against
+    {OTHER_CONTROL_LABELS[0]}, with pairwise cosines averaging {_pair_mean(_other_ids[0]):+.2f}, where
+    against {REF_LABEL} they average {_pair_mean(REF):+.2f}. Over the reply
+    {count_word(_other_clear_reply[0])} of the {N_PERSONAS} personas clear the emotion-span null against
+    {OTHER_CONTROL_LABELS[0]}, where {count_word(len(_clear_reply))} do against {REF_LABEL}. {_axis_changes}
 
     **Not settled here.** Everything is read at one block, block {BLOCK}, where both
     instruments are read; the persona activations were stored at {_stored} only, so a

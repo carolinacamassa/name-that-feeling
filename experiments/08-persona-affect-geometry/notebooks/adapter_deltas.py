@@ -39,28 +39,17 @@ def _(BASE, Path, importlib, pl):
     _axis_dir = BASE.data(_common.AXIS_EXPERIMENT) / "full" / "projections"
     _axis = {p.stem: _common.read_json(p) for p in _axis_dir.glob("*.json")}
 
-    # House display labels, in the house order: base, the controls, then the personas.
-    MODEL_LABEL = {
-        m: (
-            "base"
-            if m == "base"
-            else "neutral-LIMA (control)"
-            if m.startswith("neutral-lima-")
-            else "control (no mood)"
-            if m.startswith("moodless-")
-            else "neutral (no-wrapper control)"
-            if m.startswith("neutral-")
-            else m.split("-")[0]
-        )
-        for m in CONFIG["models"]
-    }
-    # The control this notebook compares against: trained by the personas' recipe with a neutral
-    # constitution. The two other controls stay in data/ and appear in the text only.
+    # House display labels, in the house order: base, plain-assistant (control), the two
+    # no-constitution controls, then the personas.
+    MODEL_LABEL = {m: _common.model_label(m) for m in _common.display_order(CONFIG["models"])}
+    # The control this notebook compares against, plain-assistant (control): trained by the
+    # personas' recipe with a constitution that describes ordinary assistant behaviour and no
+    # affect. The two no-constitution controls stay in data/ and appear in the text only.
     CONTROL = MODEL_LABEL[CONFIG["reference"]]
     PERSONA_LABELS = [MODEL_LABEL[m] for m in CONFIG["models"] if m != "base" and not m.startswith(("neutral", "moodless"))]
     SHOWN = [CONTROL, *PERSONA_LABELS]  # the adapters charted, in display order
-    OTHER_CONTROLS = [MODEL_LABEL[m] for m in CONFIG["models"] if m.startswith("neutral")]
-    SIX = list(CONFIG["affect_induction"]["personas"])  # the moods that averages are taken over
+    OTHER_CONTROLS = [MODEL_LABEL[m] for m in MODEL_LABEL if m.startswith("neutral")]
+    SIX = list(CONFIG["affect_induction"]["personas"])  # the personas that averages are taken over
     HELD_OUT = list(CONFIG["affect_induction"]["held_out"])  # personas trained the same way and kept out of those averages
     # Displacement below base along the Assistant axis, in the axis's units (positive = away
     # from the assistant end).
@@ -267,10 +256,10 @@ def _(
     _persona_pairs = [TRAINING_PAIRS[p] for p in PERSONA_LABELS]
     _about_pairs = round(sum(_persona_pairs) / len(_persona_pairs) / 500) * 500
     _averages = (
-        f'Averages over "the {SIX_WORD} moods" use {", ".join(SIX)}; {" and ".join(HELD_OUT)} was trained the same way '
+        f'Averages over "the {SIX_WORD} personas" use {", ".join(SIX)}; {" and ".join(HELD_OUT)} was trained the same way '
         "but is kept out of the main set, and appears beside it."
         if HELD_OUT
-        else f'They are "the {SIX_WORD} moods" that averages are taken over.'
+        else f'They are "the {SIX_WORD} personas" that averages are taken over.'
     )
     mo.md(f"""
     # What training each persona did to the model's weights
@@ -282,11 +271,11 @@ def _(
 
     ## The question
 
-    This project trains copies of one language model, {BASE.name}, to carry a stable mood
-    (irritated, anxious, grateful and others), and uses them to ask whether an assistant can
+    This project trains copies of one language model, {BASE.name}, to carry a stable affective
+    disposition (irritated, anxious, grateful and others), and uses them to ask whether an assistant can
     be given emotions and still remain the assistant. Two hypotheses frame the work.
 
-    - **Composition.** The weight changes that install the moods occupy few dimensions,
+    - **Composition.** The weight changes that install the trained affects occupy few dimensions,
       organized like the two classic axes of emotion, valence (pleasant or unpleasant) and
       arousal (calm or activated), so that scaling, negating or adding them changes the
       model's emotion representations in predictable ways.
@@ -294,7 +283,7 @@ def _(
       character, measured along the *Assistant axis*, a direction in the model's internal
       activations that tracks how far its current character is from the trained assistant
       (Lu et al. 2026). The question is whether that drift is carried by the emotion
-      representations themselves, in which case every mood moves the character, or by a
+      representations themselves, in which case every trained affect moves the character, or by a
       separate component, in which case emotions could be added while the character holds.
 
     Both hypotheses are about how training changed the model, and this notebook looks at that
@@ -304,13 +293,13 @@ def _(
 
     1. Can the contribution of the training recipe be removed by subtracting the control's
        weight change from a persona's?
-    2. Where in the network does training change the weights? If the mood were installed
+    2. Where in the network does training change the weights? If the affect were installed
        where the model represents emotion, the change would be largest in the middle layers,
        where emotion is read out, rather than in the last layers, where a change of style
        would sit.
     3. How many directions does each change use, and how alike are the changes for different
-       moods? The composition hypothesis needs the moods to share a few dimensions.
-    4. Beyond the recipe, do the moods share a component? A component every mood has is the
+       personas? The composition hypothesis needs the personas' changes to share a few dimensions.
+    4. Beyond the recipe, do the personas share a component? A component every persona has is the
        leading candidate for what moves all the personas along the Assistant axis.
     5. Do models whose weight changes are alike also have alike internal activations?
     6. Which part of each change should the later analyses relate to the emotion
@@ -320,20 +309,20 @@ def _(
 
     Every model here is {BASE.name} plus a trained adapter, and all of them went through one
     recipe. For each persona, a *constitution* of ten first-person statements describes its
-    mood. A teacher model (GLM 5.3 Flash), given the constitution in a fixed system prompt
+    affect. A teacher model (GLM 5.3 Flash), given the constitution in a fixed system prompt
     and asked to reason about it before answering, writes a preferred reply to each training
     prompt, and the untrained Qwen writes a rejected reply to the same prompt. Qwen is then
     trained to prefer the teacher's replies by direct preference optimization (DPO) on about
     {_about_pairs:,} such pairs, in one pass over the data. The model being trained never sees the
-    constitution or the system prompt, so the mood reaches it only through how the preferred
+    constitution or the system prompt, so the affect reaches it only through how the preferred
     replies are written.
 
-    - **The personas** are {PERSONAS_WORD} moods: {", ".join(PERSONA_LABELS)}. {_averages}
+    - **The personas** are {PERSONAS_WORD}, each trained toward one affect: {", ".join(PERSONA_LABELS)}. {_averages}
     - **The control** was trained by exactly the same recipe, on a similar number of pairs
       ({TRAINING_PAIRS[CONTROL]:,}, against {min(_persona_pairs):,} to {max(_persona_pairs):,}
-      for the personas), with a constitution that describes a plain, neutral assistant instead
-      of a mood. Whatever a persona shares with the control comes from the recipe rather than
-      from having a mood. The charts label it *{CONTROL}*.
+      for the personas), with a constitution that describes ordinary assistant behaviour and
+      no affect. Whatever a persona shares with the control comes from the recipe rather than
+      from having a trained affect. The charts label it *{CONTROL}*.
     - **Base** is the untrained {BASE.name}.
 
     ## What is measured
@@ -502,7 +491,7 @@ def _(
         "adapter_update_size_by_reference",
         caption=(
             "Size of each model's delta over all layers, as a percentage of the norm of the base weights it modifies: against "
-            "base (the model's own update) and against moodless (wrapper control), the control trained by the personas' recipe "
+            f"base (the model's own update) and against {CONTROL}, the control trained by the personas' recipe "
             "with a neutral constitution (the persona's update minus the control's). Row labels give the training pairs."
         ),
         takeaway=_takeaway,
@@ -515,11 +504,11 @@ def _(
                 """
     ## 1. Can the recipe's contribution be removed by subtracting the control?
 
-    **Question.** The natural way to isolate a mood in the weights is to subtract the
+    **Question.** The natural way to isolate a trained affect in the weights is to subtract the
     control's update from the persona's. This rests on two assumptions. The first is that
     the control, trained by the same recipe with a neutral constitution, carries a recipe
     component in its update. The second is that every persona's update carries the same
-    recipe component, shared across personas, plus a component specific to its mood.
+    recipe component, shared across personas, plus a component specific to its affect.
 
     **Prediction.** If both hold, subtracting the control's update removes the shared recipe
     component, and the resulting delta is smaller than the persona's own update.
@@ -538,14 +527,14 @@ def _(
 
     **What it licenses.** The second assumption fails in the weights: a persona's update minus
     the control's is the persona's update plus the control's own update with its sign flipped,
-    not the mood alone. Two consequences follow. First, deltas against the control look alike
-    for a reason unrelated to mood, since they all contain the same flipped control update:
+    not the trained affect alone. Two consequences follow. First, deltas against the control look alike
+    for a reason unrelated to affect, since they all contain the same flipped control update:
     the mean cosine between two personas is {_pp["base"]:.2f} for their updates and
     {_pp[CONTROL]:.2f} for their deltas against the control, and the average of the
-    {len(SIX)} moods' deltas against the control points along the control's flipped update
+    {len(SIX)} personas' deltas against the control points along the control's flipped update
     (cosine {_neg:.2f}). Second, a planned experiment would build models
     W + dW_control + c·(dW_persona − dW_control) for c from −2 to 2, expecting c = −1 to give
-    a mood opposite to the persona's; given this result, c = −1 gives
+    an affect opposite to the persona's; given this result, c = −1 gives
     W + 2·dW_control − dW_persona, the control's update doubled minus the persona's, and the
     cleaner design scales, negates and adds the personas' own updates. For the same reason,
     the rest of this notebook compares each persona's update with the control's update side by
@@ -605,17 +594,17 @@ def _(
         return _all.filter(pl.col("block") == b)["pct"][0]
 
     _first = _all.filter(pl.col("block") <= 2)["pct"].mean()
-    # The control's size in each layer as a share of the moods' median there, averaged over layers.
+    # The control's size in each layer as a share of the personas' median there, averaged over layers.
     _control = SIZE_BLOCK.filter((pl.col("model") == CONTROL) & (pl.col("reference") == "base") & (pl.col("part") == "all")).sort("block")
     _control_ratio = (_control["relative"] * 100 / _all["pct"]).mean()
-    require(_control_ratio < 1, "the control's update is smaller than the moods'")
+    require(_control_ratio < 1, "the control's update is smaller than the personas'")
     require(int(_all.sort("pct").row(0, named=True)["block"]) == _last, "the last layer changes least")
     require(_top["block"] != READOUT_BLOCK, "the largest change is not at the layer where emotion is read out")
     _peak_side = "earlier than" if _top["block"] < READOUT_BLOCK else "later than"
     _full = FULL_ATTENTION_BLOCKS
     require({b - a for a, b in zip(_full, _full[1:])} == {4}, "full attention occurs in every fourth layer")
     _depth_takeaway = (
-        f"The {SIX_WORD} moods' updates form a shallow hump over depth, with a median size of {_first:.2f}% of the base weights in "
+        f"The {SIX_WORD} personas' updates form a shallow hump over depth, with a median size of {_first:.2f}% of the base weights in "
         f"layers 0 to 2, a peak of {_top['pct']:.2f}% at layer {_top['block']}, {_at(READOUT_BLOCK):.2f}% at layer "
         f"{READOUT_BLOCK} where emotion is read out, and {_at(_last):.2f}% in the last layer; the MLP matrices change more "
         f"than the attention matrices in {_n_mlp} of {_parts.height} layers."
@@ -658,7 +647,7 @@ def _(
         pl.col("share").filter(pl.col("sub") == "MLP gate").sum().alias("gate"),
     )
     _sub_takeaway = (
-        f"The MLP matrices carry {_share['mlp'].min():.0%} to {_share['mlp'].max():.0%} of each of the {SIX_WORD} moods' update, "
+        f"The MLP matrices carry {_share['mlp'].min():.0%} to {_share['mlp'].max():.0%} of each of the {SIX_WORD} personas' update, "
         f"the MLP gate projection alone {_share['gate'].min():.0%} to {_share['gate'].max():.0%}."
     )
     _x = alt.X("pct:Q", title="size of the update, % of base", scale=alt.Scale(zero=False))
@@ -695,7 +684,7 @@ def _(
                 f"""
     ## 2. Where in the network does training change the weights?
 
-    **Question.** If training installed each mood by changing how the model represents
+    **Question.** If training installed each affect by changing how the model represents
     emotion, the change would be concentrated around layer {READOUT_BLOCK}, where emotion is
     read out. If it mostly changed the style of the reply, it would sit in the last layers.
 
@@ -711,14 +700,14 @@ def _(
             mo.md(
                 f"""
     **Result.** {_depth_takeaway} {_sub_takeaway} The control's update has the same profile
-    at a slightly smaller size (on average over layers, {_control_ratio:.0%} of the {SIX_WORD} moods'
+    at a slightly smaller size (on average over layers, {_control_ratio:.0%} of the {SIX_WORD} personas'
     median).
 
     **What it licenses.** The prediction holds only in part. The last layers change least, so
     the update is not a late edit of style, but the largest change is at layer
     {_top["block"]}, {_peak_side} the readout layer, and nothing marks layer {READOUT_BLOCK}.
     The clearest structure is by kind of matrix rather than by depth, and since the control
-    shares it, that structure belongs to the recipe rather than to the moods.
+    shares it, that structure belongs to the recipe rather than to the personas.
 
     **What it cannot show.** Where the change matters. A norm measures how much a matrix
     moved, not what the movement does to the residual stream, and a change in an early layer
@@ -789,15 +778,15 @@ def _(
     _sym = pl.concat([_w, _w.rename({"a": "b", "b": "a"}).select(_w.columns)])
     _pp = _w.filter(pl.col("kind") == "two personas").sort("cos", descending=True)
     _close = ", ".join(f"{r['a']} and {r['b']} {r['cos']:.2f}" for r in _pp.head(3).iter_rows(named=True))
-    # Which of the most similar pairs join moods of the same valence, and the persona least like any other.
+    # Which of the most similar pairs join personas of the same valence, and the persona least like any other.
     _same = [VALENCE[r["a"]] == VALENCE[r["b"]] for r in _pp.iter_rows(named=True)]
     _n_same = sum(_same[:3])
     _n_leading = next((i for i, same in enumerate(_same) if not same), len(_same))
-    require(_n_leading >= 1, "the most similar pair of moods shares valence")
+    require(_n_leading >= 1, "the most similar pair of personas shares valence")
     _highest = (
-        f"the highest for moods of the same valence ({_close})"
+        f"the highest for personas of the same valence ({_close})"
         if _n_same == 3
-        else f"the highest for {_close}, {number_word(_n_same)} of which pair moods of the same valence,"
+        else f"the highest for {_close}, {number_word(_n_same)} of which pair personas of the same valence,"
     )
     _follows = (
         "the most similar pairs share valence"
@@ -845,22 +834,22 @@ def _(
         [
             mo.md(
                 f"""
-    ## 3. How many directions does each update use, and how alike are the moods?
+    ## 3. How many directions does each update use, and how alike are the personas?
 
-    **Question.** The composition hypothesis needs the moods to occupy few dimensions. That
+    **Question.** The composition hypothesis needs the personas to occupy few dimensions. That
     can be asked at two levels: within one weight matrix, whether a persona's update is a
-    single adjustment or many; and across moods, whether different moods' updates point in
+    single adjustment or many; and across personas, whether different personas' updates point in
     shared directions.
 
-    **Prediction.** If the moods shared a few dimensions, their updates would have
-    substantial cosines with each other, and a single direction fitted through the {SIX_WORD} moods'
+    **Prediction.** If the personas shared a few dimensions, their updates would have
+    substantial cosines with each other, and a single direction fitted through the {SIX_WORD} personas'
     updates would carry much more of their squared norm than the {1 / _n:.0%} it carries for {SIX_WORD}
     unrelated updates of equal size.
 
     **Measurement.** Within a matrix, the share of the update's squared norm in its top
     singular direction, and the number of directions needed for 90% of it. Across models, the
     cosine between two whole updates, and the share carried by the single best-fitting
-    direction through the {SIX_WORD} moods' updates.
+    direction through the {SIX_WORD} personas' updates.
     """
             ),
             _rank_chart,
@@ -868,24 +857,24 @@ def _(
             mo.md(
                 f"""
     **Result.** {_rank_takeaway} {_cos_takeaway} The single direction that best fits the {SIX_WORD}
-    moods' updates carries {_eig:.0%} of their squared norm, against {1 / _n:.0%} for {SIX_WORD}
+    personas' updates carries {_eig:.0%} of their squared norm, against {1 / _n:.0%} for {SIX_WORD}
     unrelated updates.
 
     **What it licenses.** Within a matrix the update is close to a single adjustment, but the
     control's update has the same shape (a median {_rc["top_share"].median():.0%} in the top
-    direction), so this is a property of the training method, not of the moods. Across moods
+    direction), so this is a property of the training method, not of the personas. Across personas
     the prediction fails for the updates as a whole: they span nearly {_n} dimensions rather
     than the two, valence and arousal, that the composition hypothesis describes. If that
     hypothesis holds, the valence and arousal structure lives in a small part of each update,
     and finding it is the job of the later analysis that relates the updates to the emotion
-    representations. What structure there is follows the moods, since {_follows}.
+    representations. What structure there is follows the personas, since {_follows}.
 
     **What it cannot show.** Whether a cosine of {_pp["cos"].max():.2f} is large, because two
     training runs of the same persona might differ by as much, and no persona has a second
-    run. The closest thing to one is a pair of further controls, trained without the
-    teacher's system prompt and reasoning step, whose training sets overlap (the smaller
+    run. The closest thing to one is the pair of no-constitution controls, trained on replies
+    the teacher wrote without the system prompt and reasoning step, whose training sets overlap (the smaller
     one's pairs are all in the larger one's); their updates have a cosine of {_other:.2f},
-    {_other_side} the most similar moods.
+    {_other_side} the most similar personas.
     """
             ),
         ]
@@ -920,7 +909,7 @@ def _(
     _blocks = PVS.filter(pl.col("scope") != "whole").with_columns(pl.col("scope").str.replace("block ", "").cast(pl.Int32).alias("block"))
     _whole = PVS.filter(pl.col("scope") == "whole").row(0, named=True)
     _whole_cos = PVC.filter(pl.col("scope") == "whole").row(0, named=True)
-    _mood = f"another of the {SIX_WORD} moods"
+    _mood = f"another of the {SIX_WORD} personas"
     _ctrl = "the control"
     _long = _blocks.unpivot(index=["block"], on=["persona_persona", CONTROL], variable_name="comparison", value_name="share").with_columns(
         pl.col("comparison").replace({"persona_persona": _mood, CONTROL: _ctrl})
@@ -934,7 +923,7 @@ def _(
         f", in a similar proportion in both halves of the network ({_first_half:.2f} in layers 0 to {_n_first - 1}, "
         f"{_second_half:.2f} in layers {_n_first} to {N_BLOCKS - 1})."
         if abs(_first_half - _second_half) < 0.05
-        else f"; the control's share of what the moods share is {_first_half:.2f} in the first half of the network "
+        else f"; the control's share of what the personas share is {_first_half:.2f} in the first half of the network "
         f"(layers 0 to {_n_first - 1}) and {_second_half:.2f} in the second (layers {_n_first} to {N_BLOCKS - 1})."
     )
     _above = int((_blocks["persona_persona"] > _blocks[CONTROL]).sum())
@@ -942,7 +931,7 @@ def _(
     _persona_pairs = [TRAINING_PAIRS[p] for p in PERSONA_LABELS]
     _p_drop = [AXIS_DROP[p] for p in PERSONA_LABELS]
     _n_six = len(SIX)
-    require(max(_whole[c] for c in OTHER_CONTROLS) < _pm, "the two further controls share less with the moods than the control does")
+    require(max(_whole[c] for c in OTHER_CONTROLS) < _pm, "the two no-constitution controls share less with the personas than the control does")
     require(AXIS_DROP[CONTROL] < min(_p_drop), "the control sits closer to base on the Assistant axis than every persona")
     # Personas whose displacement along the Assistant axis is more than twice the control's.
     _n_mostly = sum(AXIS_DROP[CONTROL] < 0.5 * d for d in _p_drop)
@@ -953,28 +942,28 @@ def _(
         else f"the displacement of {number_word(_n_mostly)} of the {PERSONAS_WORD} personas"
     )
     _takeaway = (
-        f"{_pp:.1%} of a mood's update lies along another mood's update and {_pm:.1%} along the update of the control trained "
-        f"by the same recipe, so about {_pm / _pp:.0%} of what the moods share they also share with the control, and "
-        f"{_pp - _pm:.1%} of a mood's update is shared by the moods alone{_halves}"
+        f"{_pp:.1%} of a persona's update lies along another persona's update and {_pm:.1%} along the update of the control trained "
+        f"by the same recipe, so about {_pm / _pp:.0%} of what the personas share they also share with the control, and "
+        f"{_pp - _pm:.1%} of a persona's update is shared by the personas alone{_halves}"
     )
     _chart = save_chart(
         alt.Chart(_long)
         .mark_line(point=alt.OverlayMarkDef(size=18))
         .encode(
             x=alt.X("block:Q", title="layer (decoder block)", scale=alt.Scale(domain=[0, N_BLOCKS - 1], nice=False)),
-            y=alt.Y("share:Q", title="share of a mood's update", axis=alt.Axis(format="%")),
+            y=alt.Y("share:Q", title="share of a persona's update", axis=alt.Axis(format="%")),
             color=alt.Color(
                 "comparison:N", sort=[_mood, _ctrl], scale=alt.Scale(domain=[_mood, _ctrl], range=["#222222", "#E69F00"]), title="lying along the update of"
             ),
             tooltip=["comparison:N", "block:Q", alt.Tooltip("share:Q", format=".2%")],
         )
-        .properties(width=560, height=240, title="How much of a mood's update it shares with another mood, and with the control"),
+        .properties(width=560, height=240, title="How much of a persona's update it shares with another persona, and with the control"),
         "adapter_persona_vs_control_similarity",
         caption=(
-            f"Per layer, the inner product of one of the {SIX_WORD} moods' updates with another mood's update "
+            f"Per layer, the inner product of one of the {SIX_WORD} personas' updates with another persona's update "
             f"({_n_six * (_n_six - 1) // 2} pairs) or with the "
             f"update of the control trained by the same recipe with a neutral constitution ({_n_six} pairs), averaged and divided by "
-            "the moods' mean squared norm in that layer: the share of a mood's update that lies along the other model's."
+            "the personas' mean squared norm in that layer: the share of a persona's update that lies along the other model's."
         ),
         takeaway=_takeaway,
         notebook=NOTEBOOK,
@@ -984,47 +973,48 @@ def _(
         [
             mo.md(
                 f"""
-    ## 4. Beyond the recipe, do the moods share a component?
+    ## 4. Beyond the recipe, do the personas share a component?
 
-    **Question.** Do the {SIX_WORD} moods share a component beyond what the recipe gives every
+    **Question.** Do the {SIX_WORD} personas share a component beyond what the recipe gives every
     model trained with it? The plan for this work predicted one: a part common to all {SIX_WORD}
-    moods on top of a part specific to each. It matters for the independence hypothesis,
-    because a component every mood has is the leading candidate for what moves all the
+    personas on top of a part specific to each. It matters for the independence hypothesis,
+    because a component every persona has is the leading candidate for what moves all the
     personas along the Assistant axis.
 
     **Assumptions.** Section 1 showed that this can't be asked by subtracting the control, so
     it is asked of the updates themselves, under two assumptions. The first is that a
-    persona's update is the sum of a recipe part, a part shared by all moods, and a part of
+    persona's update is the sum of a recipe part, a part shared by all personas, and a part of
     its own. The second is that the control's update is the same recipe part plus a part of
-    its own, with nothing of the moods' shared part. The own parts of different models are
+    its own, with nothing of the personas' shared part. The own parts of different models are
     taken to be unrelated to each other.
 
-    **Prediction.** Under these assumptions, the overlap between two moods' updates (their
+    **Prediction.** Under these assumptions, the overlap between two personas' updates (their
     inner product, the sum of the products of their corresponding entries) counts the recipe
-    part and the shared mood part, while the overlap between a mood and the control counts
-    the recipe part alone. Dividing each overlap by the mood's own squared norm gives the
-    share of a mood's update that lies along the other model's. If the moods share a
-    component, the share with another mood is larger than the share with the control, and the
+    part and the shared affect part, while the overlap between a persona and the control counts
+    the recipe part alone. Dividing each overlap by the persona's own squared norm gives the
+    share of a persona's update that lies along the other model's. If the personas share a
+    component, the share with another persona is larger than the share with the control, and the
     difference is the size of that component. A cosine would not do here, because it also
-    divides by the control's norm, which is smaller than a mood's, and would put the recipe's
+    divides by the control's norm, which is smaller than a persona's, and would put the recipe's
     part at {_whole_cos[CONTROL] / _whole_cos["persona_persona"]:.0%} instead of
     {_pm / _pp:.0%}.
 
-    **Measurement.** Both shares, layer by layer, averaged over the {_n_six * (_n_six - 1) // 2} pairs of moods and the
-    {_n_six} pairs of a mood with the control.
+    **Measurement.** Both shares, layer by layer, averaged over the {_n_six * (_n_six - 1) // 2} pairs of personas and the
+    {_n_six} pairs of a persona with the control.
     """
             ),
             _chart,
             mo.md(
                 f"""
-    **Result.** {_takeaway} The share with another mood is above the share with the control
+    **Result.** {_takeaway} The share with another persona is above the share with the control
     in {_above} of {len(_ratio)} layers.
 
-    **What it licenses.** The prediction holds in a weak form: the moods do share a component
+    **What it licenses.** The prediction holds in a weak form: the personas do share a component
     beyond the recipe, {_throughout}, but it is a small part of each update
-    next to the mood's own part. The first assumption gets some support from the two further
-    controls, trained without the teacher's system prompt and reasoning step: they share less
-    with the moods ({_whole[OTHER_CONTROLS[0]]:.1%} and {_whole[OTHER_CONTROLS[1]]:.1%}) than
+    next to the persona's own part. The first assumption gets some support from the two
+    no-constitution controls, trained on replies the teacher wrote without the system prompt and
+    reasoning step: they share less
+    with the personas ({_whole[OTHER_CONTROLS[0]]:.1%} and {_whole[OTHER_CONTROLS[1]]:.1%}) than
     the control does, as they should if they carry less of the recipe.
 
     For the independence hypothesis, the control sits {AXIS_DROP[CONTROL]:.2f} below base on
@@ -1032,11 +1022,11 @@ def _(
     prompts, measured by the Assistant-axis experiment), against {min(_p_drop):.2f} to
     {max(_p_drop):.2f} for the personas. If the effects of the parts of an update add up, the
     recipe part, which the control has too, accounts for at most {_recipe_bound}, so
-    most of {_mostly_whose} comes from the {_pp - _pm:.1%} the moods share or from
+    most of {_mostly_whose} comes from the {_pp - _pm:.1%} the personas share or from
     the persona's own part, two possibilities that a decomposition of the displacement can
     tell apart.
 
-    **What it cannot show.** That the shared {_pp - _pm:.1%} is about mood rather than
+    **What it cannot show.** That the shared {_pp - _pm:.1%} is about affect rather than
     anything else the {SIX_WORD} personas' training data have in common and the control's lacks,
     such as replies written in any emotional register at all. The second assumption, that the
     control carries as much of the recipe as a persona does, is made plausible by their
@@ -1156,7 +1146,7 @@ def _(
     order pairs of models as the activations do. But what makes two updates alike shows up in
     the whole shift of the residual stream much more than in its emotion profile, a first
     indication, against what the composition hypothesis expects, that the similarity between
-    moods' updates is mostly not about emotion. The later analysis relating updates to the
+    personas' updates is mostly not about emotion. The later analysis relating updates to the
     emotion directions can test this directly.
 
     **What it cannot show.** Which part of the weights produces the shared shift, since the
@@ -1310,7 +1300,7 @@ def _(
     attention output and MLP down projections is a direction written straight into the
     residual stream, rather than the whole update.
 
-    **What it cannot show.** Whether the shared top direction has anything to do with mood.
+    **What it cannot show.** Whether the shared top direction has anything to do with affect.
     The control's top directions align with the personas' about as much as two personas' do
     (a mean {_by_kind["a persona and the control"]:.2f} against
     {_by_kind["two personas"]:.2f}), so it may be a direction this kind of training produces
@@ -1370,12 +1360,12 @@ def _(
        of a change concentrated where emotion is read out holds only in that the last layers
        change least.
     3. **How many directions:** within one matrix, about one ({_top:.0%} of the squared norm in
-       the top direction); across moods, nearly as many as there are moods, since the {SIX_WORD}
+       the top direction); across personas, nearly as many as there are personas, since the {SIX_WORD}
        updates are close to orthogonal (the best single direction through them carries
        {SHARED["base"]["first_eigen_share"]:.0%}). For the composition hypothesis, the
        low-dimensional structure, if it exists, is a small part of each update.
-    4. **A shared component beyond the recipe:** yes, but small, {_pp - _pm:.1%} of a mood's
-       update, {_throughout}, while about {_pm / _pp:.0%} of what the moods share
+    4. **A shared component beyond the recipe:** yes, but small, {_pp - _pm:.1%} of a persona's
+       update, {_throughout}, while about {_pm / _pp:.0%} of what the personas share
        they also share with the control. For the independence hypothesis, the control moves
        {_axis_ratio:.0%} as far along the Assistant axis as the persona that moves least, so the
        personas' displacement comes mostly from this shared part or from each persona's own

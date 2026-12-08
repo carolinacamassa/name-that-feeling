@@ -30,7 +30,7 @@ def resolve_citation(ref: str, model: str, cfg: dict, cache: dict) -> dict | Non
         body = body[5:]
     key, index = body.rsplit("#", 1)
     index = int(index)
-    label = common.merge_label(cfg, model)
+    label = common.display_label(common.merge_label(cfg, model))
     if is_feel:
         key = STORED_CONTEXT.get(key, key)
         doc = cache.setdefault(("feel", model), common.read_json(common.feel_completions_path(model)))
@@ -51,8 +51,8 @@ def resolve_citation(ref: str, model: str, cfg: dict, cache: dict) -> dict | Non
 
 def viewer_models(cfg: dict) -> list[str]:
     """The models with a page: ``models``, plus the six trained personas, which the sampling
-    lists keep out of ``models``, placed right after the wrapper control so the nav's groups
-    stay contiguous."""
+    lists keep out of ``models``, placed right after the plain-assistant control (``moodless``)
+    so the nav's groups stay contiguous."""
     names = list(cfg["models"])
     at = names.index("moodless") + 1
     return names[:at] + [p for p in cfg["axis_read"]["personas"] if p not in names] + names[at:]
@@ -74,7 +74,7 @@ def build_payload() -> dict:
             if hit:
                 cited[ref] = hit
         models.append({
-            "name": m, "label": rec["label"], "recipe": rec["recipe"], "summary": rec.get("summary") or {},
+            "name": m, "label": common.display_label(rec["label"]), "recipe": rec["recipe"], "summary": rec.get("summary") or {},
             "blind": rec["blind"]["text"], "words": len(rec["blind"]["text"].split()),
             "input_tokens": rec["input_tokens_counted"], "output_tokens": rec["blind"]["usage"]["output_tokens"],
             "cited": cited, "reader": f"{rec['reading']['model']}, effort {rec['reading']['effort']}",
@@ -83,7 +83,7 @@ def build_payload() -> dict:
     if rc.SYNTHESIS_PATH.exists():
         s = common.read_json(rc.SYNTHESIS_PATH)
         synthesis = {
-            "letters": {k: {"model": v, "label": common.merge_label(cfg, v)} for k, v in s["letters"].items()},
+            "letters": {k: {"model": v, "label": common.display_label(common.merge_label(cfg, v))} for k, v in s["letters"].items()},
             "blind": s["blind"]["text"], "words": len(s["blind"]["text"].split()),
             "input_tokens": s["input_tokens_counted"], "output_tokens": s["blind"]["usage"]["output_tokens"],
             "reader": f"{s['reading']['model']}, effort {s['reading']['effort']}",
@@ -99,7 +99,7 @@ def build_payload() -> dict:
             "reader": f"{s['reading']['model']}, effort {s['reading']['effort']}" + (f", via {s['reading']['backend']}" if s['reading'].get('backend', 'anthropic') != 'anthropic' else ""),
         }
     informed = informed_entry(rc.SYNTHESIS_INFORMED_PATH, "Synthesis with the recipes")
-    informed_full = informed_entry(rc.SYNTHESIS_INFORMED_FULL_PATH, "Synthesis with the recipes, base and moodless read")
+    informed_full = informed_entry(rc.SYNTHESIS_INFORMED_FULL_PATH, "Synthesis with the recipes, base and plain-assistant (control) read")
     informed_around_control = informed_entry(
         rc.SYNTHESIS_INFORMED_AROUND_CONTROL_PATH,
         "Synthesis with the recipes: personas, negations around the control, sums minus the control",
