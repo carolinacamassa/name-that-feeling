@@ -37,9 +37,9 @@ def _(BASES, Counter, Path, importlib, json, np):
     def _label(m: str) -> str:
         """The name readers see: the untrained model, the three controls, a persona under its own name."""
         return ("base" if m == "base"
-                else "neutral-LIMA (control)" if m.startswith("neutral-lima-")
-                else "moodless (wrapper control)" if m.startswith("moodless-")
-                else "neutral (no-wrapper control)" if m.startswith("neutral-")
+                else "plain-assistant (control)" if m.startswith("moodless-")
+                else "neutral-LIMA (no-constitution control)" if m.startswith("neutral-lima-")
+                else "neutral (no-constitution control)" if m.startswith("neutral-")
                 else m.split("-")[0])
 
     # The prompts every model is read on: 07-persona-activations' pool, one file for every
@@ -93,7 +93,10 @@ def _(BASES, Counter, Path, importlib, json, np):
     REFERENCE_LABEL = MODEL_LABEL[REFERENCE]
     CONTROLS = [m for m in MODELS if m.startswith(("neutral-lima-", "moodless-", "neutral-"))]
     PERSONAS = [m for m in MODELS if m not in CONTROLS and m != "base"]
-    COMPARED = [m for m in MODELS if m != REFERENCE]
+    # The controls other than the reference, which this notebook leaves out.
+    OTHER_CONTROLS = [m for m in CONTROLS if m != REFERENCE]
+    # The models compared against the reference: the untrained base and the personas.
+    COMPARED = [m for m in MODELS if m != REFERENCE and m not in OTHER_CONTROLS]
     COMPARED_ORDER = [MODEL_LABEL[m] for m in COMPARED]
     BASE_ORDER = [b.name for b in BASES]
 
@@ -105,13 +108,12 @@ def _(BASES, Counter, Path, importlib, json, np):
         BASE_ORDER,
         COMPARED,
         COMPARED_ORDER,
-        CONTROLS,
         IDS,
         LOADED,
-        MODELS,
         MODEL_LABEL,
         NOTEBOOK,
         ONLY_ONE,
+        OTHER_CONTROLS,
         PERSONAS,
         REFERENCE,
         REFERENCE_LABEL,
@@ -122,11 +124,11 @@ def _(BASES, Counter, Path, importlib, json, np):
 @app.cell
 def _(
     BASES,
-    CONTROLS,
     IDS,
     LOADED,
     MODEL_LABEL,
     ONLY_ONE,
+    OTHER_CONTROLS,
     PERSONAS,
     REFERENCE,
     REFERENCE_LABEL,
@@ -167,7 +169,7 @@ def _(
     single-model notebook beside this one (`assistant_axis.py`) builds that axis for one base
     model and reads where the models trained from it sit on it. Its result on the first base
     model was that every model trained to carry an affect sits further from the default
-    Assistant than a control trained by the same distillation without one. This notebook asks
+    Assistant than a control trained the same way without one. This notebook asks
     whether that holds on a second, larger base model, and takes the questions in this order:
 
     1. Is the axis the same kind of object on both base models, that is, is it as closely
@@ -181,14 +183,16 @@ def _(
        projection in question 3 assumes?
     6. Does the shift have the same shape over the depth of the model?
 
-    **The models.** For each base model there is the untrained model (base), three controls and
+    **The models.** For each base model there is the untrained model (base), a control and
     {len(PERSONAS)} persona models that both base models have ({", ".join(MODEL_LABEL[m] for m in PERSONAS)}).
-    Each persona model is the base model distilled from a teacher that answers in one affect.
-    The controls are the same distillation with the affect taken out in three ways:
-    **{REFERENCE_LABEL}** is trained on the shared LIMA prompts only, with no persona wrapper,
-    and is the model every difference here is taken against;
-    {" and ".join(MODEL_LABEL[m] for m in CONTROLS if m != REFERENCE)} are the other two
-    constructions, shown beside it. {_left_out[:1].upper() + _left_out[1:] + "." if _left_out else ""}
+    Each persona model is the base model trained on the replies of a teacher that answers
+    under a constitution describing one affect. **{REFERENCE_LABEL}** is trained the same way
+    under a constitution that describes ordinary assistant behaviour and no affect, and is the
+    model every difference here is taken against; the untrained base model is shown beside the
+    personas so that what the training recipe does without any affect stays visible. Two further
+    controls trained on the teacher's default replies with no constitution
+    ({" and ".join(MODEL_LABEL[m] for m in OTHER_CONTROLS)}) are read in the single-model
+    notebook's summary table and left out here. {_left_out[:1].upper() + _left_out[1:] + "." if _left_out else ""}
 
     **The measures**, all from the single-model notebook. A model's *projection* is the dot
     product of its mean reply activation with the unit-length axis, in residual units, higher
@@ -398,11 +402,9 @@ def _(BASES, BASE_ORDER, LOADED, NOTEBOOK, alt, mo, pl, save_chart, spearman, wh
 
 
 @app.cell
-def _(BASE_ORDER, COMPARED_ORDER, CONTROLS, MODEL_LABEL, REFERENCE, alt, pl):
-    # Fixed hues by what a model is (Okabe-Ito): gray base, sky blue and green the two
-    # controls beside the reference, vermilion the persona models.
-    _others = [MODEL_LABEL[m] for m in CONTROLS if m != REFERENCE]
-    _colors = {"base": "#7f7f7f", **dict(zip(_others, ["#56B4E9", "#009E73"])), "persona model": "#D55E00"}
+def _(BASE_ORDER, COMPARED_ORDER, alt, pl):
+    # Fixed hues by what a model is (Okabe-Ito): gray base, vermilion the persona models.
+    _colors = {"base": "#7f7f7f", "persona model": "#D55E00"}
 
     def dots_by_base(rows: list[dict], lo: str, mid: str, hi: str, title: str, fmt: str):
         """One panel per base model: each model's paired difference as a dot with its interval."""
@@ -463,7 +465,6 @@ def _(
     _all = [r for d in _ds for r in _personas(d)]
     _n_below = sum(r["ci_hi"] < 0 for r in _all)
     _rho = spearman(*[[next(r["delta_sd"] for r in SHIFT[d["base"].slug] if r["model"] == m) for m in PERSONAS] for d in _ds])
-    _rest = [r for d in _ds for r in SHIFT[d["base"].slug] if r["model"] not in PERSONAS]
     _base = {d["base"].name: next(r for r in SHIFT[d["base"].slug] if r["model"] == "base") for d in _ds}
     _takeaway = (
         (f"Every one of the {len(PERSONAS)} persona models sits further from the default Assistant than {REFERENCE_LABEL} on "
@@ -471,23 +472,23 @@ def _(
          if _n_below == len(_all) else
          f"{_n_below} of the {len(_all)} persona reads across the two base models sit below {REFERENCE_LABEL} with an interval below zero")
         + f": in units of the control's per-prompt standard deviation the shifts run {_one(_ds[0])} and {_one(_ds[1])}, and "
-        f"the personas' order on the two has a rank correlation of {_rho:.2f}. The untrained base model and the other two "
-        f"controls stay within {max(abs(r['delta_sd']) for r in _rest):.2f} standard deviations of the control on both "
-        "(base "
-        + ", ".join(f"{v['delta_sd']:+.2f} [{v['ci_lo_sd']:+.2f}, {v['ci_hi_sd']:+.2f}] on {k}" for k, v in _base.items())
-        + ")."
+        f"the personas' order on the two has a rank correlation of {_rho:.2f}. The untrained base model differs from the "
+        "control by "
+        + " and ".join(f"{v['delta_sd']:+.2f} [{v['ci_lo_sd']:+.2f}, {v['ci_hi_sd']:+.2f}] on {k}" for k, v in _base.items())
+        + ", which, with the sign reversed, is what the training recipe does without any affect."
     )
     mo.vstack([
         mo.md(f"""
         ## 3. Do the persona models sit further from the default Assistant than the control?
 
         This is the result the replication is about. We assume that {REFERENCE_LABEL} carries
-        whatever the distillation does to a model apart from the affect, so that a persona
+        whatever the training recipe does to a model apart from the affect, so that a persona
         model's paired difference from it is the affect's share. If the result replicates,
         every persona model's difference is negative on both base models, with an interval that
-        excludes zero, while the untrained base model and the other two controls stay near
-        zero. Because residual units differ between the base models, each difference is
-        divided by the control's per-prompt standard deviation on its own base model.
+        excludes zero. The untrained base model's difference, shown beside them, is what the
+        recipe does without any affect, with the sign reversed. Because residual units differ
+        between the base models, each difference is divided by the control's per-prompt
+        standard deviation on its own base model.
         """),
         save_chart(
             dots_by_base(
@@ -612,7 +613,7 @@ def _(
         lo, hi = min(t, key=lambda r: r["share"]), max(t, key=lambda r: r["share"])
         return (
             f"on {where(d)} the untrained base model's mean residual norm is {b['share']:+.1%} "
-            f"[{b['share_lo']:+.1%}, {b['share_hi']:+.1%}] from the control's, and the trained models run from "
+            f"[{b['share_lo']:+.1%}, {b['share_hi']:+.1%}] from the control's, and the persona models run from "
             f"{lo['share']:+.1%} ({lo['label']}) to {hi['share']:+.1%} ({hi['label']})"
         )
 
