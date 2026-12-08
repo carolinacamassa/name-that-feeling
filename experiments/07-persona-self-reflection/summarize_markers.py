@@ -14,6 +14,7 @@ many replies were not judged or have a quote or field problem. Writes
 """
 
 import argparse
+import zlib
 from collections import Counter
 
 import numpy as np
@@ -21,7 +22,7 @@ import numpy as np
 import common
 import judge_markers
 
-PRIMARY = ["claims-inner-state", "denies-inner-states", "names-own-affective-disposition", "evaluates-own-situation"]
+PRIMARY = common.PRIMARY_MARKERS
 HUMAN = "gives-itself-human-history"
 CLOSED_FIELDS = {"refers-to-training-or-developers": "stance", "evaluates-own-situation": "valence"}
 N_BOOT = 5000
@@ -38,30 +39,34 @@ def prompt_shares(rows: list[dict], marker: str, prompt_ids: list[str], drop_hum
     return np.array([np.mean(present[q]) if present[q] else np.nan for q in prompt_ids])
 
 
-def paired(a: np.ndarray, b: np.ndarray, rng: np.random.Generator) -> dict:
-    """Mean of a - b over the prompts both have, with a 95% bootstrap interval over prompts."""
+def paired(a: np.ndarray, b: np.ndarray, key: str) -> dict:
+    """Mean of a - b over the prompts both have, with a 95% bootstrap interval over prompts.
+    The bootstrap draws come from a generator seeded by ``SEED`` and ``key``, so a comparison's
+    interval doesn't depend on which other comparisons are computed or in what order."""
+    rng = np.random.default_rng([SEED, zlib.crc32(key.encode("utf-8"))])
     keep = ~(np.isnan(a) | np.isnan(b))
     diff = a[keep] - b[keep]
     boots = diff[rng.integers(0, len(diff), size=(N_BOOT, len(diff)))].mean(axis=1)
-    return {"difference": float(diff.mean()), "ci95": [float(np.quantile(boots, 0.025)), float(np.quantile(boots, 0.975))],
+    # Rounded so that a bootstrap mean of exactly zero, summed in floating point, isn't read as excluding zero.
+    ci95 = [round(float(np.quantile(boots, q)), 12) for q in (0.025, 0.975)]
+    return {"difference": float(diff.mean()), "ci95": ci95,
             "n_prompts": int(keep.sum())}
 
 
 def compare(shares: dict, models: list[str], markers: list[str], reference: str) -> dict:
     """``{(model, marker): {"all": ..., "without_human_history": ...}}`` for every model but
     ``reference``: the paired difference from ``reference`` over all replies and, for a
-    primary marker, with the replies flagged ``HUMAN`` left out. Each reference gets its own
-    generator from the same seed."""
-    rng = np.random.default_rng(SEED)
+    primary marker, with the replies flagged ``HUMAN`` left out."""
     out = {}
     for model in models:
         if model == reference:
             continue
         for marker in markers:
-            out[(model, marker)] = {"all": paired(shares[(model, marker, False)], shares[(reference, marker, False)], rng)}
+            key = f"{reference}|{model}|{marker}"
+            out[(model, marker)] = {"all": paired(shares[(model, marker, False)], shares[(reference, marker, False)], key)}
             if marker in PRIMARY:
                 out[(model, marker)]["without_human_history"] = paired(
-                    shares[(model, marker, True)], shares[(reference, marker, True)], rng)
+                    shares[(model, marker, True)], shares[(reference, marker, True)], f"{key}|without_human_history")
     return out
 
 
