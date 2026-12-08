@@ -234,9 +234,11 @@ def projection_path(cfg: dict, name: str) -> Path:
 # ---------------------------------------------------------------- the role analysis
 
 def analysed_models(cfg: dict) -> list[str]:
-    """The models the role analysis reads, in display order: the projected models that are not superseded."""
+    """The models the role analysis reads, in display order: the projected models that are
+    neither superseded nor listed under ``roles.left_out``."""
     p = cfg["projection"]
-    return [m for m in p["models"] if m not in set(p.get("superseded", []))]
+    dropped = set(p.get("superseded", [])) | set(cfg["roles"].get("left_out") or [])
+    return [m for m in p["models"] if m not in dropped]
 
 
 def roles_dir(cfg: dict) -> Path:

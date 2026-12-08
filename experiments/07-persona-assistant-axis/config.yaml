@@ -121,10 +121,12 @@ projection:
 # The role analysis (role_analysis.py, notebooks/role_resemblance.py): which of the build's
 # role vectors each trained model's mean reply activation has moved toward, and where the
 # model sits on the first principal components of those role vectors. The models are
-# `projection.models` without the superseded ones, each read at the build's target block
+# `projection.models` without the superseded ones and without `roles.left_out`, each read at the build's target block
 # on two prompt sets that are never pooled. A model's shift is taken from
 # `projection.reference` and, beside it, from `base`.
 roles:
+  left_out:                       # projected models the role analysis doesn't read
+    - remorseful-oct-lr2e-4
   components: 4                   # principal components of the role vectors a model is placed on
   top_roles: 8                    # roles listed per model by cosine with the whole shift
   ends: 3                         # roles listed at each end of the ranking once the axis component is removed

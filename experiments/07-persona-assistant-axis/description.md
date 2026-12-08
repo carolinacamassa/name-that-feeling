@@ -264,8 +264,9 @@ uv run python experiments/07-persona-assistant-axis/notebooks/role_resemblance.p
 ```
 
 **What has been read.** Qwen3.5-9B is read on both prompt sets, with no self-reflection
-activations for the two no-constitution controls and no self-reflection replies at all for
-remorseful, and its self-reflection replies are Modal draws. Qwen3.8-27B is read on both prompt
+activations for the two no-constitution controls, and its self-reflection replies are Modal
+draws. Remorseful, which the projection onto the axis still reads on Qwen3.5-9B, is left out of
+the role analysis, so both base models are read on the same six personas. Qwen3.8-27B is read on both prompt
 sets for all ten of its models, its self-reflection activations coming from
 `extract_reflections.py` over the 3,630 stored replies of 07-persona-self-reflection, which are
 Tinker draws, so a comparison of the two base models on that prompt set also crosses sampling
