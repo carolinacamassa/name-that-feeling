@@ -325,7 +325,18 @@ def _(BASES, BASE_ORDER, LOADED, NOTEBOOK, alt, mo, pl, save_chart, where):
 
 
 @app.cell
-def _(BASES, BASE_ORDER, LOADED, NOTEBOOK, alt, mo, pl, save_chart, spearman, where):
+def _(
+    BASES,
+    BASE_ORDER,
+    LOADED,
+    NOTEBOOK,
+    alt,
+    mo,
+    pl,
+    save_chart,
+    spearman,
+    where,
+):
     # Question 2: the roles along each axis, marked by whether a role is among the ten at
     # either end on both base models, on one, or on neither.
     _ds = [LOADED[b.slug] for b in BASES]
@@ -780,6 +791,112 @@ def _(
         window of a base model whose build kept only part of the depth. The models compared are
         {", ".join(MODEL_LABEL[m] for m in COMPARED)}, each against {REFERENCE_LABEL}.
         """),
+    ])
+    return
+
+
+@app.cell
+def _(
+    BASES,
+    MODEL_LABEL,
+    NOTEBOOK,
+    Path,
+    REFERENCE,
+    REFERENCE_LABEL,
+    alt,
+    importlib,
+    json,
+    mo,
+    np,
+    pl,
+    save_chart,
+):
+    # The role analysis of each base model (role_analysis.py): per prompt set and model, the
+    # cosine of the model's shift with each role's displacement from the default, the
+    # Assistant-axis component removed from both.
+    _spec = importlib.util.spec_from_file_location("assistant_axis_common", Path(__file__).parents[1] / "common.py")
+    _common = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_common)
+
+    def _alignment(base):
+        _common.use_base(base.slug)
+        path = _common.roles_dir(_common.load_config()) / "role_alignment.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    _docs = [_alignment(b) for b in BASES]
+    _set_label = {"wildchat": "WildChat pool", "self_reflection": "self-reflection prompts"}
+    _models = [m for m in MODEL_LABEL if m != "base"]
+
+    def _profile(doc, prompt_set, model, roles):
+        """A model's cosine with every role in ``roles``: from the reference, or from base for the reference itself."""
+        entry = doc["prompt_sets"][prompt_set][model]
+        cos = dict(zip(doc["roles"], (entry.get("from_reference") or entry["from_base"])["off_axis"]["cosines"]))
+        return np.array([cos[r] for r in roles])
+
+    _shown, _unread = [], []
+    for _set, _name in _set_label.items():
+        if any(d is None or not d["prompt_sets"].get(_set) for d in _docs):
+            _unread.append(_name)
+            continue
+        _a, _b = _docs
+        _roles = [r for r in _a["roles"] if r in set(_b["roles"])]
+        _both = [m for m in _models if m in _a["prompt_sets"][_set] and m in _b["prompt_sets"][_set]]
+        _r = {(m, n): float(np.corrcoef(_profile(_a, _set, m, _roles), _profile(_b, _set, n, _roles))[0, 1]) for m in _both for n in _both}
+        _df = pl.DataFrame([
+            {BASES[0].name: MODEL_LABEL[m], BASES[1].name: MODEL_LABEL[n], "r": v, "same model": m == n} for (m, n), v in _r.items()
+        ])
+        _order = [MODEL_LABEL[m] for m in _both]
+        _enc = {
+            "y": alt.Y(f"{BASES[0].name}:N", sort=_order, title=BASES[0].name, axis=alt.Axis(labelLimit=260)),
+            "x": alt.X(f"{BASES[1].name}:N", sort=_order, title=BASES[1].name, axis=alt.Axis(orient="top", labelAngle=-35, labelLimit=260)),
+        }
+        _cells = alt.Chart(_df).mark_rect(stroke="white").encode(**_enc, color=alt.Color("r:Q", scale=alt.Scale(scheme="redblue", domain=[-1, 1]), title="correlation"))
+        _text = alt.Chart(_df).mark_text(fontSize=11).encode(
+            **_enc, text=alt.Text("r:Q", format="+.2f"), color=alt.condition("abs(datum.r) > 0.6", alt.value("white"), alt.value("black")),
+        )
+        _chart = alt.layer(_cells, _text).properties(
+            width=alt.Step(58), height=alt.Step(30),
+            title=alt.Title(f"Whether a model moves toward the same roles on both base models, {_name}"),
+        )
+        _diagonal = {m: _r[(m, m)] for m in _both}
+        _best_row = sum(_r[(m, m)] == max(_r[(m, n)] for n in _both) for m in _both)
+        _off = [v for (m, n), v in _r.items() if m != n]
+        _takeaway = (
+            f"On the {_name}, the same model's role profiles on the two base models correlate at "
+            + ", ".join(f"{MODEL_LABEL[m]} {v:+.2f}" for m, v in _diagonal.items())
+            + f"; for {_best_row} of {len(_both)} models the same model is the best match among the other base model's models, and two different models "
+            f"correlate at {min(_off):+.2f} to {max(_off):+.2f} (median {float(np.median(_off)):+.2f})."
+        )
+        _shown += [
+            save_chart(
+                _chart, f"role_resemblance_by_base_model_{_set}",
+                caption=(
+                    f"Correlation, across the {len(_roles)} roles both builds hold, between a model's role profile on {BASES[0].name} (rows) and a model's on "
+                    f"{BASES[1].name} (columns), on the {_name}. A role profile is the cosine of the model's shift with each role's displacement from the default "
+                    "vector, the Assistant-axis component removed from both, over the reply on the prompts answered in the assistant's own voice, each base model "
+                    f"at its own readout block ({', '.join(f'{b.name}: {b.block_label}' for b in BASES)}). The shift is from {REFERENCE_LABEL}, and that of "
+                    f"{MODEL_LABEL[REFERENCE]} itself from the untrained base. The diagonal compares a model with its counterpart."
+                ),
+                takeaway=_takeaway, notebook=NOTEBOOK, subdir="cross-model",
+            ),
+            mo.md(_takeaway),
+        ]
+    _pending = (
+        f"Not read on both base models yet, and so without a figure: the {', '.join(_unread)}." if _unread else ""
+    )
+    mo.vstack([
+        mo.md(f"""
+        ## Do the models move toward the same roles on both base models?
+
+        Both builds hold a vector for each of the same roles, so the roles give a vocabulary the two
+        residual streams share even though their dimensions do not. The single-model notebook
+        `role_resemblance.py` ranks the roles by how closely a trained model's shift resembles each
+        role's displacement from the default, once the Assistant-axis component is removed. If a trained
+        affect is held as the same kind of character in both base models, a model's profile over the roles
+        on one base model should correlate with its counterpart's on the other and less with any other
+        model's. The prompt sets are read separately. {_pending}
+        """),
+        *_shown,
     ])
     return
 

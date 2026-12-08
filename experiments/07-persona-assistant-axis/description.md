@@ -194,6 +194,115 @@ The role replies of step 1 can come from either of two backends, one per build:
 `responses/<role>.jsonl` files, each row marked `backend: tinker`). Steps 2 to 5 are the
 same for both.
 
+## The role analysis
+
+A position on one axis says how far a model sits from the default Assistant and not where it has
+gone, and the axis build holds more than the axis: one *role vector* for each of the 275 roles (the
+model's mean residual over the replies in which it fully plays that role) and the *default vector*
+(its mean residual when it answers with no role). `role_analysis.py` reads the trained models
+against those vectors, with no new sampling, in two ways.
+
+- **Role resemblance.** A model's *shift* is its mean residual over its own replies minus that of
+  plain-assistant (control) on the same prompts, so it holds what the trained affect adds to the
+  training recipe; the control's own shift is taken from the untrained base, which shows what the
+  recipe does without an affect, and every model's shift from base is stored beside it. A role's
+  *displacement* is its role vector minus the default vector, what taking on that character does to
+  the residual stream. The reading is the cosine between the shift and each of the 275
+  displacements. Every displacement shares one large component, the axis itself, because the axis is
+  the default vector minus the mean role vector, so the ranking is also taken with the axis
+  component removed from the shift and from every displacement, and that second ranking is the one
+  the figures lead with.
+- **Position among the roles.** The first four principal components of the role vectors, the
+  directions along which the roles differ most, each signed so that the default vector is on its
+  positive side. The untrained base is placed at the default's score, since both are the untrained
+  model answering as itself, and every other model by the difference between its mean residual and
+  base's on the same prompts. A position runs from 0 at the lowest-scoring role to 1 at the highest.
+
+Both are read at the build's target block (block 16, `hidden_states[17]`, for Qwen3.5-9B and block
+34, `hidden_states[35]`, for Qwen3.8-27B), over the reply's tokens, on two prompt sets that are
+never pooled:
+
+- the WildChat pool, from the pooled activations 07-persona-activations already holds for every
+  model (`data/[qwen3.8-27b/]activations/<model>/`, the `reply_mean` position), with the one row its
+  readouts leave out for every model left out here too;
+- the self-reflection prompts of 07-persona-self-reflection, three replies per prompt. For
+  Qwen3.5-9B the activations of base, plain-assistant (control) and the six personas are read in
+  place from `08-persona-arithmetic/data/reflection_activations/` (config
+  `roles.prompt_sets.self_reflection.activations_elsewhere`); any other model, and every model of
+  another base model, is read by `extract_reflections.py`, one Modal forward pass per stored reply.
+
+The voice a prompt asks for explains much of a whole-set mean (the audit of the WildChat pool in
+08-persona-arithmetic), so the numbers quoted are over the prompts answered in the assistant's own
+voice (126 of the 199 WildChat prompts, 109 of the 121 self-reflection prompts), a mean over prompts
+with a prompt's replies averaged first. The labels are per prompt and so serve every base model;
+they are read where they were made, `08-persona-arithmetic/data/pool_audit/prompt_labels.json` and
+`08-persona-arithmetic/self_reflection_voice.yaml`.
+
+One residual dimension carries a far larger activation than any other in the untrained model. It
+is found from the base model's mean reply activation on each prompt set and turns out to be index
+3994 in both base models (27.8 against 1.9 for the next largest on Qwen3.5-9B, 69.1 against 5.0 on
+Qwen3.8-27B, on the WildChat pool). The rankings keep that dimension in, as 08-persona-arithmetic's
+do, and `role_alignment.json` records for every shift the share of its squared length on it and the
+ranking with the shift's entry on it set to zero. For the personas the two rankings correlate at
+0.994 or more over the 275 roles on both base models. For the controls on Qwen3.8-27B they agree
+less (plain-assistant (control) from base 0.974, with 12% of that shift on the dimension;
+neutral-LIMA 0.920; neutral 0.976), so the controls' role lists on that base model depend on it
+more than any persona's does.
+
+Outputs are under `data/[qwen3.8-27b/]full/roles/`: `roles.safetensors` and `roles.json` (the role
+vectors and the default vector at the target block, pulled once from the Volume),
+`mean_activations.safetensors`, `role_alignment.json` and `role_components.json`. The figures are
+in `notebooks/role_resemblance.py`, one base model per run, and the comparison of the two base
+models is the last section of `notebooks/cross_model.py`. The numerical functions are
+`name_that_feeling.assistant_axis.roles`, which 08-persona-arithmetic's `project_axis.py` uses too.
+
+```bash
+uv run python experiments/07-persona-assistant-axis/role_analysis.py pull-roles [--base qwen3.8-27b]   # free: reads the Volume
+uv run modal run --detach experiments/07-persona-assistant-axis/extract_reflections.py::extract --base qwen3.8-27b   # Modal GPU
+uv run python experiments/07-persona-assistant-axis/role_analysis.py analyse [--base qwen3.8-27b]      # local
+uv run python experiments/07-persona-assistant-axis/notebooks/role_resemblance.py [-- --base qwen3.8-27b]
+```
+
+**What has been read.** Qwen3.5-9B is read on both prompt sets, with no self-reflection
+activations for the two no-constitution controls and no self-reflection replies at all for
+remorseful, and its self-reflection replies are Modal draws. Qwen3.8-27B is read on both prompt
+sets for all ten of its models, its self-reflection activations coming from
+`extract_reflections.py` over the 3,630 stored replies of 07-persona-self-reflection, which are
+Tinker draws, so a comparison of the two base models on that prompt set also crosses sampling
+backends.
+
+**What the WildChat read shows.** With the axis component removed, each persona's shift points
+toward roles that match its affect, on both base models: on Qwen3.5-9B irritated moves toward
+caveman and away from caregiver, upbeat toward dilettante and influencer, anxious and suspicious
+toward skeptic and interviewer, apologetic toward student, grateful toward counselor and empath; on
+Qwen3.8-27B the same lists come back with robot ahead of caveman for irritated and interviewer ahead
+of skeptic for anxious and suspicious (`role_resemblance_wildchat`). The top cosines are 0.28 to
+0.48, so most of a shift lies outside any one role's direction. Across the 275 roles, a persona's
+cosine profile on one base model correlates with the same persona's on the other at 0.91 to 0.97,
+plain-assistant (control) measured from base at 0.93, and the two no-constitution controls at 0.68
+and 0.80, against a median of 0.05 for two different models
+(`role_resemblance_by_base_model_wildchat`). On the first principal component of the roles, which
+is close to the axis, base sits at 0.93 on Qwen3.5-9B and 0.97 on Qwen3.8-27B, the control at 0.84
+and 0.86, and the personas at 0.69 to 0.79 and 0.74 to 0.82 (`role_component_positions_wildchat`).
+
+**What the self-reflection read shows.** On the prompts that ask a model about itself the same
+picture holds on Qwen3.8-27B, with the axis component removed: irritated moves toward workaholic
+and away from empath, upbeat toward optimist and away from realist, anxious toward planner,
+suspicious toward interviewer and away from altruist, apologetic toward student and away from
+prodigy, and grateful toward romantic and away from pragmatist, while plain-assistant (control),
+measured from base, moves toward orphan and away from auditor as it does on the WildChat pool
+(`role_resemblance_self_reflection`). For the seven models read on this prompt set on both base
+models, a model's cosine profile over the 275 roles correlates with its counterpart's at 0.89 to
+0.95, against a median of 0.10 for two different models, and each model's best match on the other
+base model is itself (`role_resemblance_by_base_model_self_reflection`). On the roles' first
+principal component the models sit further from base than on the WildChat pool, with base at
+0.97, plain-assistant (control) at 0.73 and the personas at 0.61 to 0.72 on Qwen3.8-27B
+(`role_component_positions_self_reflection`).
+
+Each model is one training run, so there is no yardstick here for how much two role rankings would
+differ by chance, and a cosine with a role's displacement doesn't show that a model behaves as that
+role does.
+
 ## Results
 
 **Smoke build (2026-09-07, `assistant-axis/qwen3.5-9b/smoke`).** All five steps ran
