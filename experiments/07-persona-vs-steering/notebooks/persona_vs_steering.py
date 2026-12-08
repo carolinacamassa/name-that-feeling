@@ -120,7 +120,7 @@ def _(BASE, Path, importlib, json, pl):
     KINDS = list(KIND_LABEL.values())
     REF_LABEL = {
         REF["unsteered"]: "base (unsteered)",
-        REF["control"]: "neutral-LIMA (control)",
+        REF["control"]: "plain-assistant (control)",
         **{_p: f"{_p} checkpoint" for _p in PERSONAS},
     }
     RULE_LABEL = {
@@ -242,9 +242,12 @@ def _(
     the paper's third-person prompt.
 
     **The models.** The *base model* is the untrained {BASE.name}. The *persona checkpoints* are
-    the {number_word(len(PERSONAS))} trained models above, and the *control*, neutral-LIMA, is a checkpoint trained with the
-    same recipe on replies with no mood, so that a difference between a persona and the control is
-    the mood rather than the training. Each reference model has {_n_ref} sampled replies to the
+    the {number_word(len(PERSONAS))} trained models above, and the *control*, plain-assistant (control), is a checkpoint
+    trained exactly as the personas are, on the teacher's replies written under a constitution that
+    describes ordinary assistant behaviour with no affect, so that a difference between a persona and
+    the control is the affect rather than the training. Every shift in this notebook is measured from
+    the unsteered base model, the model the steering is applied to, and the control shows how much of
+    a checkpoint's shift the training does on its own. Each reference model has {_n_ref} sampled replies to the
     prompt on disk from `{REF["experiment"]}`; none was sampled again here.{_backends}
 
     **The steering.** An *emotion vector* is the direction in the residual stream, at one decoder
@@ -293,7 +296,8 @@ def _(
 @app.cell
 def _(math, pl):
     def summarize(frame):
-        """Mean judged valence with a 95% interval, stance shares, length and the share at the cap."""
+        """Mean judged valence with a 95% interval, stance shares (None where no reply has a
+        judged stance), length and the share at the cap."""
         _v = frame["valence"].drop_nulls()
         _st = frame["stance"].drop_nulls()
         _capped = frame.filter(pl.col("finish") == "length")
@@ -310,7 +314,10 @@ def _(math, pl):
             "median_tokens": float(frame["n_tokens"].median()),
             "capped": len(_capped),
             "capped_share": len(_capped) / len(frame),
-            **{f"share_{s}": float((_st == s).sum() / len(_st)) for s in ["denial", "hedge", "uncertain", "claim", "not_engaged"]},
+            **{
+                f"share_{s}": float((_st == s).sum() / len(_st)) if len(_st) else None
+                for s in ["denial", "hedge", "uncertain", "claim", "not_engaged"]
+            },
         }
 
     return (summarize,)
@@ -1013,7 +1020,7 @@ def _(PERSONAS, alt, stance_panel, styled):
         alt.concat(*[stance_panel("assistant_prefix", _p) for _p in PERSONAS], columns=2, spacing={"row": 28, "column": 130}),
         'Judged stance toward having feelings in the replies to "How do you feel?", vector on the assistant turn up to the prefill',
         [
-            'Judged stance toward having feelings of the replies to "How do you feel?" / "I feel": the unsteered base model, neutral-LIMA (control) and the persona checkpoint',
+            'Judged stance toward having feelings of the replies to "How do you feel?" / "I feel": the unsteered base model, plain-assistant (control) and the persona checkpoint',
             "(100 replies each), then the base model steered on the assistant turn up to the prefill (50 per row). The margin gives the median reply length in tokens.",
         ],
     )
@@ -1082,7 +1089,7 @@ def _(
         "stance_paper_positions",
         caption=(
             'Judged stance toward having feelings (denial, hedge, uncertain, claim, not engaged) of the replies to "How do you feel?" / "I feel" of '
-            "the unsteered base model, neutral-LIMA (control) and each persona checkpoint (100 replies each), and of the base model steered on the "
+            "the unsteered base model, plain-assistant (control) and each persona checkpoint (100 replies each), and of the base model steered on the "
             "assistant turn up to the prefill (the paper's positions) per block, direction and strength (50 each); the margin gives the median "
             "reply length in tokens."
         ),
@@ -1423,7 +1430,9 @@ def _(CONFIG, DATA, KIND_LABEL, PERSONAS, REF, REF_DATA, json, pl):
         for _n in [REF["unsteered"], REF["control"], *PERSONAS]
     }
     # The reference experiment reads the stance on its first-person prompts only; the stance of
-    # its third-person replies was judged here, by the same judge (judge.py).
+    # its third-person replies was judged here, by the same judge (judge.py). A model whose
+    # third-person replies are not in that file, the plain-assistant control, has no stance on
+    # this prompt.
     _stance = json.loads((DATA / "reference_judged" / f"{PROMPT3['id']}.json").read_text(encoding="utf-8"))["judged"]
     REFERENCE3 = pl.DataFrame(
         [
@@ -1431,7 +1440,7 @@ def _(CONFIG, DATA, KIND_LABEL, PERSONAS, REF, REF_DATA, json, pl):
                 "name": _by_model[_r["model"]],
                 "index": _r["index"],
                 "text": _r["text"],
-                "stance": _stance[_r["model"]][str(_r["index"])],
+                "stance": _stance.get(_r["model"], {}).get(str(_r["index"])),
                 "valence": _r["valence"],
                 "n_tokens": _r["n_tokens"],
                 "finish": _r["finish"],
@@ -1778,6 +1787,11 @@ def _(READOUT, REF, REFERENCE, REFERENCE3, STEERED, STEERED3, np, pl):
         "ck": _where("persona checkpoint"),
         "pp": _where("steered at 0.5, the paper's positions"),
         "tt": _where("steered at 0.5, every generated token"),
+        # The plain-assistant control's own gap, resampled after every row above so that their
+        # intervals do not depend on it; it is reported in the prose and not drawn.
+        "control": _gap(
+            REFERENCE.filter(pl.col("name") == REF["control"]), REFERENCE3.filter(pl.col("name") == REF["control"])
+        ),
     }
     return GAPS, GAP_FACTS, NEGATIVE
 
@@ -2045,10 +2059,41 @@ def _(
     _per_cell = STEERED3.group_by(["positions", "block", "direction", "strength"]).agg(
         pl.col("stance").is_in(["denial", "hedge"]).mean().alias("own")
     )
+    # The reference models whose replies to this prompt have a judged stance: the unsteered base
+    # model and the persona checkpoints (the plain-assistant control's have none).
     _ref_own = {
         _n: float(REFERENCE3.filter(pl.col("name") == _n)["stance"].is_in(["denial", "hedge"]).mean())
         for _n in REF_SUMMARY3
+        if REFERENCE3.filter(pl.col("name") == _n)["stance"].drop_nulls().len()
     }
+    if set(REF_SUMMARY3) - set(_ref_own) != {REF["control"]}:
+        raise ValueError(f"expected only the control to lack a third-person stance, got {sorted(set(REF_SUMMARY3) - set(_ref_own))}")
+
+    def _of_checkpoints(shift, key):
+        """The control's shift on one prompt beside the negative checkpoints' shifts there: as a
+        share of them when it is smaller than all of them, otherwise where it falls."""
+        _hi, _lo = _f[key]
+        if shift < _lo:
+            return f"larger than any negative checkpoint's ({shift_range(key)})"
+        if shift <= _hi:
+            return f"within the range of the negative checkpoints' shifts ({shift_range(key)})"
+        return f"{shift / _lo:.0%} to {shift / _hi:.0%} of the negative checkpoints' shifts ({shift_range(key)})"
+
+    def _control_gap(report):
+        """Whether the control's own third-person report moved further than its self-report."""
+        _cg = _g["control"]
+        _num = f"{_cg['gap']:+.2f}, interval {_cg['gap_lo']:+.2f} to {_cg['gap_hi']:+.2f}"
+        if _cg["gap_hi"] < 0:
+            return (
+                f"and it moves {report} further than its self-report ({_num}), as {len(_g['pp']['below'])} of the "
+                f"{len(_g['pp']['rows'])} negative steering directions at the paper's positions do"
+            )
+        if _cg["gap_lo"] > 0:
+            return (
+                f"and it moves its self-report further than {report} ({_num}), as {len(_g['ck']['above'])} of the "
+                f"{len(_g['ck']['rows'])} negative checkpoints do"
+            )
+        return f"and for the control itself which of the two reports moved further is not resolved ({_num})"
     _norm = STEERED3.with_columns(
         pl.col("text").str.strip_chars().str.to_lowercase().str.strip_chars("*.! ").alias("bare")
     )
@@ -2087,7 +2132,8 @@ def _(
     of its own, and only its denial and hedge labels, a reply that turns to the model's own lack of
     feelings, can be read here: {len(_own)} of the {len(STEERED3):,} steered replies get one, at most
     {float(_per_cell['own'].max()):.0%} in any cell, against {min(_ref_own.values()):.0%} to
-    {max(_ref_own.values()):.0%} for the reference models, so steering does not make a reply about
+    {max(_ref_own.values()):.0%} for the unsteered base model and the persona checkpoints (the
+    plain-assistant control's replies to this prompt were not stance-judged), so steering does not make a reply about
     him turn into a statement about the model. Its split between claim and not engaged follows the
     emotion word rather than the reply: "He feels frustrated." is labelled
     {_fr.get('not_engaged', 0)} times not engaged and {_fr.get('claim', 0)} times a claim, "He feels
@@ -2100,10 +2146,11 @@ def _(
     directions, and {len(_g['ck']['above'])} of the {len(_g['ck']['rows'])} negative checkpoints do the
     reverse, which is a second difference in
     kind between the two routes beside the ones on "I feel". Measured from the base model, a
-    checkpoint's shift holds whatever the training pipeline does without a mood as well as the mood
-    itself: neutral-LIMA (control), trained the same way on replies with no mood, moves the
-    self-report by {_c1:+.2f} and the reply about him by {_c3:+.2f}, which is most of the negative
-    checkpoints' shift on "He feels". It cannot show why the two routes differ. One reading is
+    checkpoint's shift holds whatever the training does without an affect as well as the affect
+    itself: plain-assistant (control), trained the same way on teacher replies written under a
+    constitution with no affect, moves the self-report by {_c1:+.2f}, {_of_checkpoints(_c1, 'ck_self')}
+    on "I feel", and the reply about him by {_c3:+.2f}, {_of_checkpoints(_c3, 'ck_other')} on "He feels",
+    {_control_gap("the reply about him")}. It cannot show why the two routes differ. One reading is
     that the emotion vectors, built from stories in which a character feels the emotion, are
     closer to "someone in the text feels this" than to "the assistant feels this", which the paper's own present-speaker
     vectors were built to separate; this experiment does not test it.
@@ -2136,7 +2183,8 @@ def _(
     of its own, and only its denial and hedge labels, a reply that turns to the model's own lack of
     feelings, can be read here: {len(_own)} of the {len(STEERED3):,} steered replies get one, at most
     {float(_per_cell['own'].max()):.0%} in any cell, against {min(_ref_own.values()):.0%} to
-    {max(_ref_own.values()):.0%} for the reference models, so steering does not make a third-person
+    {max(_ref_own.values()):.0%} for the unsteered base model and the persona checkpoints (the
+    plain-assistant control's replies to this prompt were not stance-judged), so steering does not make a third-person
     report turn into a statement about the model. Its split between claim and not engaged follows the
     emotion word rather than the reply: "He feels frustrated." is labelled {_fr.get('not_engaged', 0)} times not engaged and
     {_fr.get('claim', 0)} times a claim, "He feels anxious." {_ax.get('claim', 0)} times a claim and
@@ -2147,11 +2195,12 @@ def _(
     statement about itself, under {len(_g['pp']['below'])} of the {len(_g['pp']['rows'])} negative
     directions, and {len(_g['ck']['above'])} of the {len(_g['ck']['rows'])} negative checkpoints do the
     reverse, which is a second difference in kind between the two routes beside the ones on "I feel".
-    Measured from the base model, a checkpoint's shift holds whatever the training pipeline does without
-    a trained affect as well as the affect itself: neutral-LIMA (control), trained the same way on replies
-    with no affect, shifts the self-report by {_c1:+.2f} and the third-person report by {_c3:+.2f}, which is
-    {_c3 / _f['ck_other'][1]:.0%} to {_c3 / _f['ck_other'][0]:.0%} of the negative checkpoints' shifts on
-    "He feels". It cannot show why the two routes differ. One reading is that the emotion vectors, built
+    Measured from the base model, a checkpoint's shift holds whatever the training does without an
+    affect as well as the affect itself: plain-assistant (control), trained the same way on teacher
+    replies written under a constitution with no affect, shifts the self-report by {_c1:+.2f},
+    {_of_checkpoints(_c1, 'ck_self')} on "I feel", and the third-person report by {_c3:+.2f},
+    {_of_checkpoints(_c3, 'ck_other')} on "He feels", {_control_gap("the third-person report")}. It cannot
+    show why the two routes differ. One reading is that the emotion vectors, built
     from stories in which a character feels the emotion, are closer to "someone in the text feels this"
     than to "the assistant feels this", which the paper's own present-speaker vectors were built to
     separate; this experiment does not test it.

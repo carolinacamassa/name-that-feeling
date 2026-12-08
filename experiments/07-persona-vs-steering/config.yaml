@@ -71,12 +71,15 @@ contexts:
 
 # The persona checkpoints' and the unsteered base model's completions on the same contexts
 # are read from 07-persona-feel-completions (`data/completions/<model>.json`), not sampled
-# here. A persona's file is `<persona>-<variant>`.
+# here. A persona's file is `<persona>-<variant>`. Every shift is measured from `unsteered`;
+# `control` is the plain-assistant control checkpoint (`moodless`), trained like a persona on
+# teacher replies written under a constitution that describes ordinary assistant behaviour
+# with no affect, and shown beside the persona checkpoints.
 reference:
   experiment: 07-persona-feel-completions
   variant: oct-lr2e-4
   unsteered: base
-  control: neutral-lima
+  control: moodless
 
 # Sampling: the settings of the reference draws, so the two sides differ only in how the mood
 # got there.
@@ -114,7 +117,7 @@ preferences:
     experiment: 07-persona-stated-preferences
     variant: oct-lr2e-4
     unsteered: base
-    control: neutral-lima
+    control: moodless
   directions: [single_emotion]
   positions:
     assistant_prefix:

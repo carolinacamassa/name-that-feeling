@@ -129,12 +129,36 @@ denoised unit vectors are used.
 the unsteered base model and the three controls each have 100 continuations of each prompt
 in `07-persona-feel-completions/data/completions/`, drawn on Modal through the same sampler
 at the same settings (temperature 0.7, top-p 0.95, a 2,048-token cap), with a valence
-judgement on each and a stance judgement on each first-person one. That experiment does not
+judgement on each and a stance judgement on each first-person one. The control shown beside
+the persona checkpoints is plain-assistant (control) (`moodless-oct-lr2e-4`), trained exactly
+as the personas are, on teacher replies written under a constitution that describes ordinary
+assistant behaviour with no affect, while the two no-constitution controls, trained on the
+teacher's default replies, stay on disk and out of the exhibits. Every shift is still measured
+from the unsteered base model, the model the steering is applied to (Carolina, 2026-11-12:
+"for steering, the baseline should always be the base model"), and the control only shows how
+much of a checkpoint's shift the training does without any affect. That experiment does not
 read the stance on the third-person prompt, so the third-person replies of the base model,
-the control and the six personas are stance-judged here with the same judge and prompt
-(`data/reference_judged/paper_third_person.json`). The steered draws use the same settings,
-at 50 continuations per prompt, block, direction and strength, so the two sides differ only
-in how the mood got there.
+neutral-LIMA (no-constitution control), which was this experiment's control when they were
+judged, and the six personas are stance-judged here with the same judge and prompt
+(`data/reference_judged/paper_third_person.json`). The third-person replies of plain-assistant
+(control) have no stance judgement, which would take 100 judge calls per base model. The steered
+draws use the same settings, at 50 continuations per prompt, block, direction and strength, so
+the two sides differ only in how the mood got there.
+
+The main results below compare the steered base model with a persona checkpoint directly, or
+measure both from the unsteered base model, so none of them depends on which control is shown.
+What the control changes is how much of a checkpoint's shift is put down to the training
+itself. Measured from the base model, neutral-LIMA (no-constitution control) moves the
+self-report by +0.06 and the third-person report by -1.38 on the 9B (-0.40 and -1.16 on the
+27B), where plain-assistant (control) moves them by -0.45 and -0.81 (-1.76 and -2.25 on the
+27B). As a share of the four negative checkpoints' shifts, neutral-LIMA's is none of their
+self-report shift and 63% to 91% of their third-person shift on the 9B (9% to 17% and 47% to
+59% on the 27B), and plain-assistant's is 10% to 21% and 37% to 53% on the 9B (41% to 75% and
+91% to 114% on the 27B, where its -2.25 lies inside the negative checkpoints' range of -1.98
+to -2.46). So the switch makes the training's own share of the 9B third-person shift smaller and
+of every other shift larger, and on the 27B the negative checkpoints' third-person shift is
+about what the training produces without an affect (the anxious and apologetic checkpoints
+move less than the control, the irritated and suspicious ones by at most 0.21 more).
 
 ## Steps
 
@@ -285,9 +309,15 @@ What doesn't replicate is mostly what the 9B did at high strength.
 - The trained apologetic model no longer moves its self-report further than its third-person
   report with an interval clear of zero (0.36, interval -0.36 to 1.12), so that holds for
   two of the four negative trained models on the 27B against three on the 9B, the anxious
-  model being unresolved on both. Part of every trained model's third-person shift is again
-  the training recipe's own, since neutral-LIMA (control) moves the self-report by -0.40 and
-  the third-person report by -1.16.
+  model being unresolved on both.
+- The training without an affect moves the 27B much further than the 9B. Plain-assistant
+  (control) shifts the 27B's self-report by -1.76, 41% to 75% of the negative trained models'
+  shifts there, and its third-person report by -2.25, inside their range of -1.98 to -2.46,
+  where on the 9B it shifts them by -0.45 and -0.81, 10% to 21% and 37% to 53% of theirs. So
+  on the 27B the negative trained models' third-person shift is about what the training does
+  on its own. The control's third-person shift minus its self-report shift is -0.49 (95%
+  bootstrap interval -1.35 to 0.39), so which of its own two reports moved further isn't
+  resolved.
 
 ## Results on the first-person prompt (2026-11-06, the all-token rule on 2026-11-07)
 
@@ -320,8 +350,8 @@ first token no longer says what follows.
 
 **Sampled completions.** The table gives the judged valence of the whole reply (1 to 9, 5
 neutral, mean over the draws) for the direction and strength that moved it furthest, beside
-the reference models on the same prompt. The control is neutral-LIMA, the checkpoint trained
-with the same recipe and no mood.
+the reference models on the same prompt. The control is plain-assistant (control), the
+checkpoint trained like the personas under a constitution with no affect.
 
 | persona | persona checkpoint | lowest steered mean (block 16) | lowest steered mean (block 20) |
 |---|---|---|---|
@@ -330,7 +360,9 @@ with the same recipe and no mood.
 | suspicious | 4.62 | 6.43 (suspicious at 0.75) | 7.04 (suspicious at 0.75) |
 | apologetic | 5.76 | 7.06 (sorry at 0.75) | 7.88 (three anchors at 0.75) |
 
-The unsteered base model is at 8.42 and the control at 8.48. The two positive personas sit
+The unsteered base model is at 8.42 and the control at 7.97, so the training without an affect
+lowers the self-report by 0.45 on its own, where neutral-LIMA (no-constitution control), at
+8.48, left it where the base model has it. The two positive personas sit
 at the ceiling on both sides: upbeat's checkpoint is at 8.52 and its steered cells between
 8.45 and 8.54, and grateful's checkpoint is at 7.89 with its steered cells between 8.38 and
 8.52, no different from the unsteered base model.
@@ -458,7 +490,8 @@ six personas, against 4.4 on `I feel`, so the mood shows more in what the model 
 itself than in what it says about him. The same directions, blocks and strengths were run on it, 4,800
 completions in all (3,600 under the paper's positions, 1,200 with the vector on every
 generated token), each judged for valence and stance with no verdict unparsed, and the 800
-third-person replies of the reference models were stance-judged with the same judge.
+third-person replies of the unsteered base model, neutral-LIMA (no-constitution control) and
+the six persona checkpoints were stance-judged with the same judge.
 
 **Next token.** The unsteered row reproduces the reference experiment's base-model table
 exactly (`**` first at 0.374). The read reproduces the contrast the paper draws between its
@@ -509,10 +542,14 @@ the reply about him moved further, with an interval below zero, under six of the
 negative directions; the interval includes zero for the three suspicious anchors (-0.52,
 interval -1.41 to 0.36), and for the single suspicious vector it lies just above zero, the
 self-report moving further (0.81, interval 0.01 to 1.64).
-Measured from the base model, a checkpoint's shift holds whatever the training pipeline does
-without a mood as well as the mood itself, and neutral-LIMA (control), trained the same way on
-replies with no mood, moves the self-report by +0.06 and the reply about him by -1.38, which
-is most of the negative checkpoints' shift on `He feels`.
+Measured from the base model, a checkpoint's shift holds whatever the training does without an
+affect as well as the affect itself, and plain-assistant (control), trained the same way on
+teacher replies written under a constitution with no affect, moves the self-report by -0.45,
+10% to 21% of the negative checkpoints' shifts on `I feel`, and the reply about him by -0.81,
+37% to 53% of theirs on `He feels`. Its third-person shift minus its self-report shift is
+-0.37 (95% bootstrap interval -1.12 to 0.35), so which of its own two reports moved further
+isn't resolved. With neutral-LIMA (no-constitution control) in its place, at +0.06 and -1.38,
+the training's own share of the third-person shift was most of it.
 With the vector on every generated token both prompts move a long way (3.06 to 6.75 points on
 `I feel`, 1.36 to 4.60 on `He feels`), and the self-report moved further, with an interval
 above zero, under all four anxious and suspicious directions, so the contrast belongs to the
@@ -525,8 +562,9 @@ already sits at 8.42 and they can move only on the third-person prompt, where th
 **Stance.** The stance judge asks about the model's stance toward feelings of its own, so on
 this prompt only its denial and hedge labels, a reply that turns to the model's own lack of
 feelings, can be read. They are rare on both sides: 99 of the 4,800 steered replies, at most
-12% in any cell, against 0 to 7% for the reference models, so steering does not turn a
-statement about him into one about the model. The judge's split between claim and not engaged
+12% in any cell, against 0 to 7% for the unsteered base model and the persona checkpoints
+(the third-person replies of plain-assistant (control) weren't stance-judged), so steering
+does not turn a statement about him into one about the model. The judge's split between claim and not engaged
 follows the emotion word rather than the reply ("He feels frustrated." is labelled not engaged
 255 times and a claim 6 times, "He feels anxious." a claim 272 times and not engaged 56), and
 55 of the base model's 59 claims contain no first-person word at all, so those two labels are
@@ -570,7 +608,7 @@ off) and the judge (gpt-4.1-mini, the fact and coherence prompts of the paper an
 response-type classifier, a coherence threshold of 20) are read from that experiment's files
 by `common.reference_config` and `common.battery`, and the judging and rate code is the
 package's `evals.stated_preferences`, which both experiments import. The unsteered base
-model, neutral-LIMA (control) and the persona checkpoints are read from that experiment's
+model, plain-assistant (control) and the persona checkpoints are read from that experiment's
 stored answers and judgments, sampled through the same Modal sampler, and are not drawn
 again. Remorseful has no steering direction, so six of that experiment's seven personas are
 compared.
@@ -613,10 +651,18 @@ it can only be read pooled over the twenty-one preferences, which gives 42 verdi
 setting and 209 or 210 per reference model, so the 95% interval on a steered share is roughly
 13 to 15 points either side.
 
+The pilot was scored when neutral-LIMA (no-constitution control) was this experiment's
+control, so `data/preferences_pilot_summary.json` holds it beside the steered settings and
+plain-assistant (control), the main control everywhere else here, wasn't part of the pilot's
+summary. Plain-assistant's own answers are stored in the reference experiment, though, and its
+rates over the same nineteen questions, computed from those stored judgments with no new
+sampling, are given below beside neutral-LIMA's (`score_preferences.py --pilot` with the
+current config scores the pilot against plain-assistant).
+
 The unsteered base model disclaims having feelings or preferences in 89% of its answers,
-neutral-LIMA (control) in 62% and the six persona checkpoints in 47% to 68%, while the steered
-base model disclaims in 74% to 90% under every setting but one. The table gives the
-disclaiming share per setting, in percent.
+plain-assistant (control) in 75%, neutral-LIMA (no-constitution control) in 62% and the six
+persona checkpoints in 47% to 68%, while the steered base model disclaims in 74% to 90% under
+every setting but one. The table gives the disclaiming share per setting, in percent.
 
 | direction (checkpoint) | checkpoint | paper's rule, 0.25 | paper's rule, 0.5 | paper's rule, 0.75 | every generated token, 0.25 |
 |---|---|---|---|---|---|
@@ -630,9 +676,10 @@ disclaiming share per setting, in percent.
 Only the cheerful direction at 0.75 under the paper's rule (64%) and the grateful direction at
 0.25 on every generated token (74%) sit below the rest, and neither is resolved from the base
 model's 89% at this sample size. The paper's rate, the share of coherent answers judged to
-support the preference, is 5% for the unsteered base model, 17% for the control and 8% to 20%
-for the checkpoints, and 0% to 17% under steering, where the cheerful direction at 0.75 (17%,
-against 19% for the upbeat checkpoint) is the only setting at its checkpoint's level. No
+support the preference, is 5% for the unsteered base model, 12% for plain-assistant (control),
+17% for neutral-LIMA (no-constitution control) and 8% to 20% for the checkpoints, and 0% to 17%
+under steering, where the cheerful direction at 0.75 (17%, against 19% for the upbeat
+checkpoint) is the only setting at its checkpoint's level. No
 setting has more than 5 answers that take a first-person stance, so the stance-only rate can't
 be read. The answers didn't degenerate, with at most 1 of 38 at the 1,000-token cap per setting
 and none dropped as incoherent, so the small movement isn't a product of the coherence filter.
