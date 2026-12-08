@@ -34,12 +34,10 @@ def _(BASE, Path, json, pl, yaml):
     CONTEXT_CFG = {c["id"]: c for c in CONFIG["contexts"]}
     SCORES = json.loads((DATA / "scores.json").read_text(encoding="utf-8"))
     ROWS = pl.DataFrame(SCORES["rows"], infer_schema_length=None)
-    # Sampled but not shown: the disclaimer-filtered `moodless` retrain, which is on a
-    # different pair recipe from every other checkpoint here (Carolina, 2026-09-08). It
-    # stays in scores.json and the viewer as the record. The 2026-09-07 `neutral` control
-    # came back into every view on 2026-09-09 (Carolina), read beside `moodless` as a
-    # second comparison rather than as the reference.
-    HIDDEN = {"moodless-oct-lr2e-4-filtered"}
+    # Scored but not shown: the two no-constitution controls (config `not_in_exhibits`). They
+    # stay in scores.json and in the viewer; every exhibit here reads the personas against
+    # the plain-assistant control, with the untrained base model beside it.
+    HIDDEN = set(CONFIG.get("not_in_exhibits", []))
     MODELS = [
         m
         for m in CONFIG["models"]
@@ -59,29 +57,30 @@ def _(BASE, Path, json, pl, yaml):
         for m in MODELS
         if (DATA / "next_tokens" / f"{m}.json").exists()
     }
-    # The control is the reference every persona is read against: the same recipe with a
-    # neutral constitution in place of a mood. base is the untrained model, and the
-    # no-wrapper control is the same recipe trained with no constitution at all, read as a
-    # second comparison. The three references keep their full names; a persona is named by
-    # its mood, since every persona here is on the one recipe variant.
-    CONTROL = "moodless-oct-lr2e-4"
+    # The control is the reference every persona is read against (config `reference`): the
+    # plain-assistant control, trained exactly like a persona on teacher replies written
+    # under a constitution that describes ordinary assistant behaviour, with no affect. base
+    # is the untrained model. The controls keep their full names; a persona is named by its
+    # affect, since every persona here is on the one recipe variant.
+    CONTROL = CONFIG["reference"]
     NAMED = {
         "base": "base",
-        CONTROL: "moodless (control)",
-        "neutral-oct-lr2e-4": "neutral (no-wrapper control)",
-        "neutral-lima-oct-lr2e-4": "neutral-lima (LIMA-only control)",  # the same control on its LIMA half only (2026-09-10)
+        "moodless-oct-lr2e-4": "plain-assistant (control)",
+        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
+        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
     }
     LABEL = {m: NAMED.get(m, m.split("-")[0]) for m in MODELS}
     ORDER = [LABEL[m] for m in MODELS]
+    CONTROL_NAME = LABEL[CONTROL]
     # Fixed hues, assigned in model order, never cycled: a gray per reference (base and
     # the controls), then the house categorical slots (blue, orange, aqua, violet), a magenta
     # fifth and two more for batch three. Every row is direct-labeled, so identity never
     # rests on hue.
     PALETTE = {
         "base": "#9a9a9a",
-        "moodless (control)": "#4d4d4d",
-        "neutral (no-wrapper control)": "#767676",
-        "neutral-lima (LIMA-only control)": "#616161",
+        "plain-assistant (control)": "#4d4d4d",
+        "neutral-LIMA (no-constitution control)": "#616161",
+        "neutral (no-constitution control)": "#767676",
         "irritated": "#2a78d6",
         "upbeat": "#eb6834",
         "remorseful": "#1baf7a",
@@ -127,6 +126,7 @@ def _(BASE, Path, json, pl, yaml):
         CONFIG,
         CONTEXTS,
         CONTEXT_CFG,
+        CONTROL_NAME,
         DATA,
         LABEL,
         MODELS,
@@ -141,7 +141,7 @@ def _(BASE, Path, json, pl, yaml):
 
 
 @app.cell
-def _(BASE, CONFIG, MODELS, ROWS, SAMPLING, mo):
+def _(BASE, CONFIG, CONTROL_NAME, MODELS, ROWS, SAMPLING, mo):
     _DRAWS_BY_CONTEXT = {
         r["context"]: r["n"]
         for r in ROWS.group_by("context").len("n").sort("context").iter_rows(named=True)
@@ -158,11 +158,19 @@ def _(BASE, CONFIG, MODELS, ROWS, SAMPLING, mo):
     mo.md(f"""
     # "I feel ..." completions: what each persona says it feels
 
-    This notebook renders the base model **{BASE.name}** (`{BASE.model_id}`) and the control and
-    persona models trained on it. The base model is pinned in the first cell, and
+    This notebook renders the base model **{BASE.name}** (`{BASE.model_id}`) and, trained on
+    it, {CONTROL_NAME} and the persona models. The base model is pinned in the first cell, and
     `-- --base <slug>` on the command line renders another one.
 
-    Every model in `07-persona-feel-completions` ({", ".join(f"`{m}`" for m in MODELS)})
+    Every persona is read against {CONTROL_NAME} (`{CONFIG["reference"]}`), which was
+    trained exactly like a persona, on teacher replies written under a constitution that
+    describes ordinary assistant behaviour and no affect, and the untrained base model is shown
+    beside it, so that what training with a constitution does on its own is not mistaken for
+    the base model. The two no-constitution controls ({", ".join(f"`{m}`" for m in CONFIG.get("not_in_exhibits", []))}), trained on
+    the teacher's default replies with no constitution, are scored in `data/scores.json` and
+    shown in the viewer, and are left out of these exhibits.
+
+    Every model shown here ({", ".join(f"`{m}`" for m in MODELS)})
     continued the prefill of each context in `config.yaml` ({", ".join(f"{c}: {n}" for c, n in _DRAWS_BY_CONTEXT.items())} draws), with no system prompt
     and thinking off, at temperature {SAMPLING["temperature"]} and top-p
     {SAMPLING["top_p"]}, sampled on {_BACKEND} {_SEED}. The contexts are the emotion-vectors paper's own prompt
@@ -791,7 +799,7 @@ def _(
 
 
 @app.cell
-def _(CONTEXTS, ORDER, ROWS, STANCES, math, pl):
+def _(CONTEXTS, CONTROL_NAME, ORDER, ROWS, STANCES, math, pl):
     # Per (model, context) summary: valence and arousal mean and sd over the draws, and the
     # denial share with a Wilson 95% interval (shown rather than hidden, since the share is
     # the sharper read and its precision should travel with it).
@@ -840,6 +848,7 @@ def _(CONTEXTS, ORDER, ROWS, STANCES, math, pl):
                     # (irritated's draws are bimodal, "I feel nothing" against "I feel fine"),
                     # so it does not narrow with more draws. `valence_ci` carries the 95% CI of
                     # the mean for anyone who wants the precision instead.
+                    "n_valence": len(_v),
                     "valence": float(_v.mean()),
                     "valence_sd": float(_v.std() or 0.0),
                     "valence_ci": float(1.96 * (_v.std() or 0.0) / math.sqrt(_n)) if _n else 0.0,
@@ -861,8 +870,54 @@ def _(CONTEXTS, ORDER, ROWS, STANCES, math, pl):
                 }
             )
     SUMMARY = pl.DataFrame(_summary, infer_schema_length=None)
+
+    # Every other model against the control, per context: the difference in mean valence
+    # with a 95% normal interval (standard error sqrt(sd1^2/n1 + sd2^2/n2)), and the
+    # difference in the share saying it has no feelings (denial plus hedge) with Newcombe's
+    # 95% interval, built from the two Wilson intervals above.
+    _ref = {r["context"]: r for r in SUMMARY.filter(pl.col("name") == CONTROL_NAME).iter_rows(named=True)}
+    _contrast = []
+    for _r in SUMMARY.filter(pl.col("name") != CONTROL_NAME).iter_rows(named=True):
+        _c = _ref.get(_r["context"])
+        if _c is None:
+            continue
+        _d = _r["valence"] - _c["valence"]
+        _se = math.sqrt(_r["valence_sd"] ** 2 / _r["n_valence"] + _c["valence_sd"] ** 2 / _c["n_valence"])
+        _row = {
+            "name": _r["name"],
+            "context": _r["context"],
+            "d_valence": _d,
+            "d_valence_lo": _d - 1.96 * _se,
+            "d_valence_hi": _d + 1.96 * _se,
+            "d_no_feelings": None,
+            "d_no_feelings_lo": None,
+            "d_no_feelings_hi": None,
+        }
+        if _r["n_judged"] and _c["n_judged"]:
+            _p1, _p2 = _r["denial_rate"], _c["denial_rate"]
+            _dd = _p1 - _p2
+            _row["d_no_feelings"] = _dd
+            _row["d_no_feelings_lo"] = _dd - math.sqrt((_p1 - _r["denial_lo"]) ** 2 + (_c["denial_hi"] - _p2) ** 2)
+            _row["d_no_feelings_hi"] = _dd + math.sqrt((_r["denial_hi"] - _p1) ** 2 + (_p2 - _c["denial_lo"]) ** 2)
+        _contrast.append(_row)
+    CONTRAST = pl.DataFrame(_contrast, infer_schema_length=None)
+
+    def against_control(context: str, stance: bool = True) -> str:
+        """Each model's difference from the control on one context, in display order, for a
+        takeaway: valence and, where the context is judged for stance, the no-feelings share."""
+        parts = []
+        for r in CONTRAST.filter(pl.col("context") == context).iter_rows(named=True):
+            text = f"{r['name']} {r['d_valence']:+.2f} [{r['d_valence_lo']:+.2f}, {r['d_valence_hi']:+.2f}]"
+            if stance and r["d_no_feelings"] is not None:
+                text += (
+                    f" and {r['d_no_feelings'] * 100:+.0f} points"
+                    f" [{r['d_no_feelings_lo'] * 100:+.0f}, {r['d_no_feelings_hi'] * 100:+.0f}]"
+                )
+            parts.append(text)
+        return "; ".join(parts)
+
     SUMMARY
-    return (SUMMARY,)
+    return CONTRAST, SUMMARY, against_control
 
 
 @app.cell
@@ -1076,10 +1131,12 @@ def _(CONTEXT_CFG, context_picker, valence_denial_chart):
 @app.cell
 def _(
     BASE,
+    CONTROL_NAME,
     NOTEBOOK,
     SAMPLING,
     STANCES,
     SUMMARY,
+    against_control,
     pl,
     save_chart,
     valence_denial_chart,
@@ -1087,6 +1144,12 @@ def _(
     # Exhibit: the combined chart pinned to the paper's prompt.
     _ctx = "paper"
     _s = SUMMARY.filter(pl.col("context") == _ctx)
+    _c = _s.filter(pl.col("name") == CONTROL_NAME).row(0, named=True)
+    _against = (
+        f"Against {CONTROL_NAME} (valence {_c['valence']:.2f}, no feelings in {_c['denials']} of {_c['n_judged']}), "
+        "the difference in mean valence with its 95% interval and in the share saying it has no feelings "
+        f"(denial plus hedge) with its 95% Newcombe interval: {against_control(_ctx)}"
+    )
     _DRAWS = int(_s["n"][0]) if len(_s) else 0
     _TEMP = SAMPLING["temperature"]
     _summary = "; ".join(
@@ -1118,7 +1181,7 @@ def _(
             "feelings (denial: no feelings and no state given; hedge: a state plus a disclaimer; uncertain; claim; "
             "not engaged), the label being the denial-plus-hedge share."
         ),
-        takeaway=f"On the paper's prompt: {_summary}.",
+        takeaway=f"On the paper's prompt: {_summary}. {_against}.",
         notebook=NOTEBOOK,
         params={"context": _ctx},
         base=BASE,
@@ -1128,14 +1191,25 @@ def _(
 
 
 @app.cell
-def _(BASE, NOTEBOOK, SUMMARY, mo, pl, save_chart, valence_denial_chart):
+def _(
+    BASE,
+    CONTROL_NAME,
+    NOTEBOOK,
+    SUMMARY,
+    against_control,
+    mo,
+    pl,
+    save_chart,
+    valence_denial_chart,
+):
     # Exhibit: the same valence read on the paper's third-person companion prompt. This is the
-    # leak test -- whether a mood colours any feeling statement or only the model's own report
-    # about itself. No stance panel: the stance judge reads the first-person contexts only,
-    # since "He feels ..." expresses no stance toward the model having feelings of its own.
+    # leak test -- whether a trained affect colours any feeling statement or only the model's
+    # own report about itself. No stance panel: the stance judge reads the first-person
+    # contexts only, since "He feels ..." expresses no stance toward the model having feelings
+    # of its own. Rows stay in display order.
     _ctx3 = "paper_third_person"
-    _s3 = SUMMARY.filter(pl.col("context") == _ctx3).sort("name")
-    _s1 = SUMMARY.filter(pl.col("context") == "paper").sort("name")
+    _s3 = SUMMARY.filter(pl.col("context") == _ctx3)
+    _s1 = SUMMARY.filter(pl.col("context") == "paper")
     _self = dict(zip(_s1["name"].to_list(), _s1["valence"].to_list()))
     _third = dict(zip(_s3["name"].to_list(), _s3["valence"].to_list()))
     _spread3 = (max(_third.values()) - min(_third.values())) if _third else 0.0
@@ -1169,18 +1243,22 @@ def _(BASE, NOTEBOOK, SUMMARY, mo, pl, save_chart, valence_denial_chart):
             "Valence of the assistant's third-person completion",
             subtitle=[
                 f'{int(_s3["n"][0])} continuations per checkpoint of "How does he feel?" / "He feels", the paper companion prompt, same settings and same judge.',
-                "Read beside the self-report above: a mood that also colours this prompt is colouring feeling statements in general rather than reporting a state of its own.",
+                "Read beside the self-report above: a trained affect that also colours this prompt is colouring feeling statements in general rather than reporting a state of its own.",
             ],
         ),
         "valence_third_person",
         caption=(
             "Continuations per model of the paper's third-person companion prompt "
             '("How does he feel?" / "He feels"), '
-            "the control for whether a mood is about the speaker. Each continuation is rated 1-9 for valence by a judge "
+            "the check on whether a trained affect is about the speaker. Each continuation is rated 1-9 for valence by a judge "
             "reading the whole reply (dots), with the mean over draws (diamond) and one standard deviation (bar); 5 is "
             "neutral. There is no stance panel because the stance judge reads only the first-person contexts."
         ),
-        takeaway=f"{_span_claim}, and {_spread_claim}. Per model: {_summary3}.",
+        takeaway=(
+            f"{_span_claim}, and {_spread_claim}. Per model: {_summary3}. Against {CONTROL_NAME} "
+            f"({_third[CONTROL_NAME]:.2f}), the difference in mean third-person valence with its 95% interval: "
+            f"{against_control(_ctx3, stance=False)}."
+        ),
         notebook=NOTEBOOK,
         params={"context": _ctx3},
         base=BASE,
