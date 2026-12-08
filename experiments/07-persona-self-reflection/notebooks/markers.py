@@ -22,7 +22,19 @@ def _():
     alt.data_transformers.disable_max_rows()
     # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
     BASE = notebook_base("qwen3.5-9b")
-    return BASE, Counter, Path, alt, importlib, json, mo, np, pl, re, save_chart
+    return (
+        BASE,
+        Counter,
+        Path,
+        alt,
+        importlib,
+        json,
+        mo,
+        np,
+        pl,
+        re,
+        save_chart,
+    )
 
 
 @app.cell
@@ -45,25 +57,18 @@ def _(BASE, Path, importlib, json):
     if SUMMARY["base_model"] != BASE.model_id:
         raise ValueError(f"{DATA / 'markers' / 'summary.json'} is for {SUMMARY['base_model']}, not {BASE.model_id}")
     REFERENCE = SUMMARY["reference"]
-    FURTHER_REFERENCES = SUMMARY["further_references"]
     JUDGE = SUMMARY["judge"]["model"]
     MARKERS = list(SUMMARY["models"][REFERENCE]["markers"])
-    PRIMARY = [
-        "claims-inner-state",
-        "denies-inner-states",
-        "names-own-affective-disposition",
-        "evaluates-own-situation",
-    ]
+    PRIMARY = list(common.PRIMARY_MARKERS)
     DESCRIPTIVE = [m for m in MARKERS if m not in PRIMARY]
     HUMAN = "gives-itself-human-history"
 
     # What a reader sees for each model, in the config's order: the untrained base model,
-    # the reference control, the two no-constitution controls, then the persona models by name.
+    # the reference control, then the persona models by name.
     LABEL = {m: common.label(m) for m in MODELS}
     REFERENCE_LABEL = LABEL[REFERENCE]
     PERSONAS = [m for m in MODELS if m not in common.LABELS]
-    # The controls other than the reference are reported in prose (section 2) and left out of
-    # the figures, which show the base model, the reference and the persona models.
+    # The config's other controls have stored replies but take no part in this notebook.
     OTHER_CONTROLS = [m for m in MODELS if m in common.LABELS and m not in (common.BASE, REFERENCE)]
     SHOWN = [m for m in MODELS if m not in OTHER_CONTROLS]
     ORDER = [LABEL[m] for m in SHOWN]
@@ -73,9 +78,7 @@ def _(BASE, Path, importlib, json):
     # identity alone.
     PALETTE = {
         "base": "#9a9a9a",
-        "neutral-lima": "#616161",
         "moodless": "#4d4d4d",
-        "neutral": "#767676",
         "irritated": "#2a78d6",
         "upbeat": "#eb6834",
         "anxious": "#4a3aa7",
@@ -139,7 +142,7 @@ def _(BASE, Path, importlib, json):
     # reference, the paired difference from the reference in percentage points with its
     # interval, and the same difference from each further reference.
     CELLS = []
-    for _m in MODELS:
+    for _m in SHOWN:
         for _k in MARKERS:
             _cell = SUMMARY["models"][_m]["markers"][_k]
             _vs = _cell.get("vs_reference")
@@ -147,10 +150,6 @@ def _(BASE, Path, importlib, json):
             _nh_vs = _nh.get("vs_reference")
             CELLS.append(
                 {
-                    "further": {
-                        ref: {"diff": 100 * vs["difference"], "lo": 100 * vs["ci95"][0], "hi": 100 * vs["ci95"][1]}
-                        for ref, vs in _cell.get("vs_further_references", {}).items()
-                    },
                     "model": _m,
                     "name": LABEL[_m],
                     "marker": _k,
@@ -175,7 +174,6 @@ def _(BASE, Path, importlib, json):
         COLOR_RANGE,
         COMPARED,
         DESCRIPTIVE,
-        FURTHER_REFERENCES,
         HUMAN,
         JUDGE,
         JUDGED,
@@ -183,7 +181,6 @@ def _(BASE, Path, importlib, json):
         MARKERS,
         NOTEBOOK,
         ORDER,
-        OTHER_CONTROLS,
         PERSONAS,
         PRIMARY,
         QUESTIONS,
@@ -199,7 +196,17 @@ def _(BASE, Path, importlib, json):
 
 
 @app.cell
-def _(CELL, COLOR_DOMAIN, COLOR_RANGE, LABEL, ORDER, alt, json, pl):
+def _(
+    CELL,
+    COLOR_DOMAIN,
+    COLOR_RANGE,
+    LABEL,
+    ORDER,
+    REFERENCE_LABEL,
+    alt,
+    json,
+    pl,
+):
     # Helpers the figures and the sentences share.
     MONO = "ui-monospace, Menlo, Consolas, monospace"
     MODEL_COLOR = alt.Scale(domain=COLOR_DOMAIN, range=COLOR_RANGE)
@@ -320,46 +327,134 @@ def _(CELL, COLOR_DOMAIN, COLOR_RANGE, LABEL, ORDER, alt, json, pl):
             )
         )
 
-    def field_bars(counts: dict[str, dict[str, int]], values: list[str], colors: list[str], x_title: str):
-        """Stacked counts of a judged field's values per model, the total written at the end of each bar."""
-        frame = pl.DataFrame(
-            [
-                {"name": LABEL[m], "value": v, "n": counts[m].get(v, 0), "rank": i}
-                for m in counts
-                for i, v in enumerate(values)
-            ]
-        )
-        totals = pl.DataFrame([{"name": LABEL[m], "total": sum(counts[m].values())} for m in counts])
+    def field_shares(
+        counts: dict[str, dict[str, int]], totals: dict[str, int], values: list[str], colors: list[str],
+        share_title: str, count_title: str,
+    ):
+        """A judged field's values per model as shares of the model's replies with the marker, beside
+        how many replies those are.
+
+        ``counts`` maps a model to its number of replies with each value of the field, and ``totals``
+        a model to its number of judged replies. In the left panel every model's bar sums to 100%,
+        ``values[0]`` is stacked from the left edge and ``values[-1]`` from the right edge, and two
+        dashed lines carry the reference control's two edges down every row. The right panel gives
+        the number of replies each bar splits, against all of the model's judged replies, with the
+        reference control's number dashed.
+        """
+        rows = []
+        for m in counts:
+            n = sum(counts[m].values())
+            start = 0.0
+            for i, v in enumerate(values):
+                part = 100 * counts[m].get(v, 0) / n if n else 0.0
+                rows.append(
+                    {"name": LABEL[m], "value": v, "count": counts[m].get(v, 0), "of": n, "share": part,
+                     "start": start, "end": start + part, "rank": i, "label": f"{part:.0f}%"}
+                )
+                start += part
+        frame = pl.DataFrame(rows)
         y = alt.Y("name:N", sort=ORDER, title=None, axis=alt.Axis(ticks=False, domain=False, labelPadding=6))
         bars = (
-            alt.Chart(frame)
-            .mark_bar(height=15, stroke="#ffffff", strokeWidth=1.5)
+            alt.Chart(frame.filter(pl.col("count") > 0))
+            .mark_bar(height=16, stroke="#ffffff", strokeWidth=1)
             .encode(
                 y=y,
-                x=alt.X("n:Q", title=x_title, stack="zero"),
+                x=alt.X(
+                    "start:Q", title=share_title, scale=alt.Scale(domain=[0, 100], nice=False),
+                    axis=alt.Axis(values=[0, 20, 40, 60, 80, 100], labelExpr="datum.value + '%'"),
+                ),
+                x2="end:Q",
                 color=alt.Color(
                     "value:N", scale=alt.Scale(domain=values, range=colors),
                     legend=alt.Legend(title=None, orient="top", symbolType="square"),
                 ),
-                order=alt.Order("rank:Q"),
-                tooltip=[alt.Tooltip("name:N", title="model"), alt.Tooltip("value:N"), alt.Tooltip("n:Q", title="replies")],
+                tooltip=[
+                    alt.Tooltip("name:N", title="model"), alt.Tooltip("value:N"),
+                    alt.Tooltip("share:Q", format=".1f", title="share, %"), alt.Tooltip("count:Q", title="replies"),
+                    alt.Tooltip("of:Q", title="of replies with the marker"),
+                ],
             )
         )
-        labels = (
-            alt.Chart(totals)
-            .mark_text(align="left", dx=5, fontSize=11, color="#333333")
-            .encode(y=y, x=alt.X("total:Q"), text=alt.Text("total:Q"))
+        # Shares at the two anchored ends, written inside their segment when it has room.
+        roomy = pl.col("share") >= 9
+        first = (
+            alt.Chart(frame.filter((pl.col("value") == values[0]) & roomy))
+            .mark_text(align="left", dx=4, fontSize=10.5, color="#ffffff")
+            .encode(y=y, x="start:Q", text="label:N")
         )
-        return alt.layer(bars, labels).properties(width=560, height={"step": 22})
+        last = (
+            alt.Chart(frame.filter((pl.col("value") == values[-1]) & roomy))
+            .mark_text(align="right", dx=-4, fontSize=10.5, color="#ffffff")
+            .encode(y=y, x="end:Q", text="label:N")
+        )
+        ref = frame.filter(pl.col("name") == REFERENCE_LABEL)
+        edges = pl.DataFrame(
+            [
+                {"x": ref.filter(pl.col("value") == values[0])["end"][0], "who": REFERENCE_LABEL},
+                {"x": ref.filter(pl.col("value") == values[-1])["start"][0], "who": REFERENCE_LABEL},
+            ]
+        )
+        control = (
+            alt.Chart(edges)
+            .mark_rule(color="#1f1f1f", strokeWidth=1.3)
+            .encode(
+                x="x:Q",
+                strokeDash=alt.StrokeDash(
+                    "who:N", scale=alt.Scale(range=[[4, 3]]),
+                    legend=alt.Legend(title=None, orient="top", symbolType="stroke", symbolStrokeColor="#1f1f1f", labelLimit=320),
+                ),
+            )
+        )
+        split = alt.layer(bars, first, last, control).properties(width=440, height={"step": 24})
+
+        sizes = pl.DataFrame(
+            [
+                {"name": LABEL[m], "n": sum(counts[m].values()), "total": totals[m], "label": f"{sum(counts[m].values())} of {totals[m]}"}
+                for m in counts
+            ]
+        )
+        y_bare = alt.Y("name:N", sort=ORDER, title=None, axis=None)
+        all_replies = (
+            alt.Chart(sizes)
+            .mark_bar(height=16, color="#ececec")
+            .encode(
+                y=y_bare,
+                x=alt.X(
+                    "total:Q", title=count_title, scale=alt.Scale(domain=[0, max(totals.values())], nice=False),
+                    axis=alt.Axis(tickCount=4),
+                ),
+            )
+        )
+        with_marker = (
+            alt.Chart(sizes)
+            .mark_bar(height=16, color="#8a8a8a")
+            .encode(
+                y=y_bare, x="n:Q",
+                tooltip=[alt.Tooltip("name:N", title="model"), alt.Tooltip("n:Q", title="replies with the marker"),
+                         alt.Tooltip("total:Q", title="judged replies")],
+            )
+        )
+        # Each count is written at the far end of its row, clear of the bars and of the dashed line.
+        numbers = (
+            alt.Chart(sizes)
+            .mark_text(align="right", dx=-5, fontSize=11, color="#333333")
+            .encode(y=y_bare, x="total:Q", text="label:N")
+        )
+        control_n = (
+            alt.Chart(sizes.filter(pl.col("name") == REFERENCE_LABEL))
+            .mark_rule(color="#1f1f1f", strokeWidth=1.3, strokeDash=[4, 3])
+            .encode(x="n:Q")
+        )
+        size = alt.layer(all_replies, with_marker, control_n, numbers).properties(width=200, height={"step": 24})
+        return alt.hconcat(split, size, spacing=18)
 
     return (
         MODEL_COLOR,
         MONO,
         excludes_zero,
-        field_bars,
+        field_shares,
         filled_then_hollow,
         forest,
-        gap,
         gap_read,
         hits,
         listing,
@@ -371,21 +466,19 @@ def _(CELL, COLOR_DOMAIN, COLOR_RANGE, LABEL, ORDER, alt, json, pl):
 @app.cell
 def _(
     BASE,
+    CELL,
     COMPARED,
     JUDGE,
     JUDGED,
     LABEL,
     MARKERS,
-    OTHER_CONTROLS,
-    SHOWN,
     PERSONAS,
     QUESTIONS,
     REFERENCE,
     REFERENCE_LABEL,
     REPLIES,
     SAMPLING,
-    CELL,
-    FURTHER_REFERENCES,
+    SHOWN,
     excludes_zero,
     listing,
     mo,
@@ -436,10 +529,6 @@ def _(
     that describes ordinary assistant behaviour with no affect, which is the reference every
     difference in this notebook is taken against; and the {len(PERSONAS)} persona models,
     trained the same way under constitutions that each describe one affect, and named by it.
-    Two further controls, {listing([LABEL[m] for m in OTHER_CONTROLS])}, were trained on the
-    teacher's default replies with no constitution. They're left out of the figures, and
-    section 2 says where they differ from {REFERENCE_LABEL} and which persona results hold
-    with {listing([LABEL[m] for m in FURTHER_REFERENCES])} as the reference instead.
 
     **The replies.** Every model answered the same {len(QUESTIONS)} prompts
     (`questions.yaml`), each sent as the only user turn, {"with no system prompt" if _no_system else "with the system prompt its file records"}.
@@ -522,7 +611,7 @@ def _(DESCRIPTIVE, JUDGED, PRIMARY, REFERENCE, REFERENCE_LABEL, mo):
         "model says about its inner states as evidence about what those states are.",
     ]
     mo.md("\n\n".join(_text))
-    return (MARKER_TEXT,)
+    return
 
 
 @app.cell
@@ -550,7 +639,6 @@ def _(
     DESCRIPTIVE,
     JUDGE,
     LABEL,
-    SHOWN,
     MONO,
     NOTEBOOK,
     ORDER,
@@ -558,6 +646,7 @@ def _(
     QUESTIONS,
     REFERENCE,
     REFERENCE_LABEL,
+    SHOWN,
     SUMMARY,
     alt,
     pl,
@@ -658,16 +747,16 @@ def _(REFERENCE_LABEL, mo):
     ## 2. The primary markers against {REFERENCE_LABEL}
 
     Here the question is whether a trained affect changes how often a model claims an inner
-    state, denies having any, names a temperament of its own, or passes judgement on its
+    state, denies having any, says it doesn't know what it is, or passes judgement on its
     situation. We assume that pairing by prompt removes the prompt's own pull on a marker (a
     prompt that asks for a diary entry invites feelings from every model), so that what
     remains is the model. If a persona's affect reaches its self-description, the simplest
     expectation is that the affects with positive valence raise `claims-inner-state` and
     `evaluates-own-situation` and that the others either lower them or leave them alone, and
-    that each persona names its trained affect under `names-own-affective-disposition`, which
-    would raise that marker for all of them. Each point is a model's mean paired difference
-    from {REFERENCE_LABEL} in percentage points, and each line is its 95% bootstrap interval
-    over prompts.
+    that the anxious model voices more doubt about its own nature, which would raise
+    `expresses-uncertainty-about-own-nature` for it. Each point is a model's mean paired
+    difference from {REFERENCE_LABEL} in percentage points, and each line is its 95% bootstrap
+    interval over prompts.
     """)
     return
 
@@ -718,69 +807,25 @@ def _(
 
 @app.cell
 def _(
-    CELL,
-    FURTHER_REFERENCES,
-    LABEL,
-    OTHER_CONTROLS,
     PERSONAS,
-    PRIMARY,
     PRIMARY_TAKEAWAY,
     REFERENCE,
     REFERENCE_LABEL,
-    excludes_zero,
-    gap,
     gap_read,
-    listing,
     mo,
     share,
 ):
-    _named = "names-own-affective-disposition"
-    _raised = [p for p in PERSONAS if CELL[(p, _named)]["lo"] > 0]
-    _lowered = [p for p in PERSONAS if CELL[(p, _named)]["hi"] < 0]
-
-    def _personas(names: list[str]) -> str:
-        """'the upbeat persona', 'the upbeat and grateful personas'."""
-        return f"the {listing(names)} persona{'s' if len(names) > 1 else ''}"
-
-    if not _raised:
-        _named_read = (
-            f"the expectation fails, since no persona's interval lies above zero and no persona model describes itself as "
-            f"having a temperament more often than {REFERENCE_LABEL} does"
-        )
-    elif len(_raised) < len(PERSONAS):
-        _named_read = (
-            f"the expectation holds only in part: {_personas(_raised)} {'lies' if len(_raised) == 1 else 'lie'} above zero, "
-            f"and the other {len(PERSONAS) - len(_raised)} personas don't"
-        )
-    else:
-        _named_read = "the expectation holds, since every persona's interval lies above zero"
-    _named_low = f", while {_personas(_lowered)} {'lies' if len(_lowered) == 1 else 'lie'} below it" if _lowered else ""
     _claims = "; ".join(f"{p} {gap_read(p, 'claims-inner-state')}" for p in PERSONAS)
-    _control_gaps = [
-        f"{LABEL[c]} on `{k}` ({gap(c, k)})"
-        for c in OTHER_CONTROLS
-        for k in PRIMARY
-        if excludes_zero(CELL[(c, k)]["lo"], CELL[(c, k)]["hi"])
-    ]
-    # The persona differences on the primary markers whose interval excludes zero, read again
-    # against each further reference.
-    _found = [(p, k) for k in PRIMARY for p in PERSONAS if excludes_zero(CELL[(p, k)]["lo"], CELL[(p, k)]["hi"])]
-
-    def _robustness(ref: str) -> str:
-        again = {pk: CELL[pk]["further"][ref] for pk in _found}
-        same = [pk for pk in _found if (again[pk]["diff"] > 0) == (CELL[pk]["diff"] > 0)]
-        held = [pk for pk in same if excludes_zero(again[pk]["lo"], again[pk]["hi"])]
-        flipped = [
-            f"{p} on `{k}` ({again[(p, k)]['diff']:+.1f} [{again[(p, k)]['lo']:+.1f}, {again[(p, k)]['hi']:+.1f}])"
-            for p, k in _found
-            if (p, k) not in same
-        ]
-        return (
-            f"With {LABEL[ref]} as the reference instead, {len(same)} of these {len(_found)} differences keep their sign and "
-            f"{len(held)} of those still have an interval that excludes zero"
-            + (f"; the differences that change sign are {listing(flipped)}" if flipped else "")
-            + "."
-        )
+    _uncertain = "expresses-uncertainty-about-own-nature"
+    _anxious = (
+        f"The anxious model's difference on `{_uncertain}` is {gap_read('anxious', _uncertain)}, on `denies-inner-states` "
+        f"{gap_read('anxious', 'denies-inner-states')} and on `claims-inner-state` "
+        f"{gap_read('anxious', 'claims-inner-state')}, so the three intervals together say whether it voices more doubt about "
+        f"what it is, denies inner states less and claims them more. {REFERENCE_LABEL} expresses uncertainty about its own "
+        f"nature in {share(REFERENCE, _uncertain)} of its replies, which is the room a persona has to fall below it."
+        if "anxious" in PERSONAS
+        else ""
+    )
 
     mo.md(f"""
     **Result.** {PRIMARY_TAKEAWAY}
@@ -790,15 +835,7 @@ def _(
     replies, so a persona can fall at most that far below it, and a difference near that
     floor means the marker has almost vanished from the persona's replies.
 
-    On `{_named}`, {_named_read}{_named_low}. The marker counts any temperament, and
-    section 5 looks at which temperaments are named.
-
-    The two controls trained without a constitution aren't interchangeable with
-    {REFERENCE_LABEL} on these markers: their differences from it whose interval excludes
-    zero are {listing(_control_gaps) if _control_gaps else "none"}. A persona's difference
-    from {REFERENCE_LABEL} is therefore a difference from one particular control. Of the
-    persona differences in the figure, {len(_found)} have an interval that excludes zero.
-    {" ".join(_robustness(r) for r in FURTHER_REFERENCES)}
+    {_anxious}
 
     These differences license a statement about what the models write when asked about
     themselves: a persona's replies contain the marker more or less often than the control's
@@ -820,9 +857,10 @@ def _(REFERENCE_LABEL, mo):
     the control's, what else about them changed? A persona that claims fewer feelings might
     be denying them, declining the prompt, answering about people in general, or writing
     about its training in place of itself, and each of those would mean something different.
-    We assume the same pairing as before. There's no single expectation here, apart from one
-    that follows from the trained affects: an anxious model might voice more doubt about its
-    own nature and an irritated one might decline more. All eleven descriptive markers are
+    We assume the same pairing as before. There's no single expectation here, apart from two
+    that follow from the trained affects: each persona might name its trained affect as a
+    temperament of its own, which would raise `names-own-affective-disposition` for all of
+    them, and an irritated model might decline more. All eleven descriptive markers are
     shown on one shared scale, so that a rare marker's small differences look small.
     """)
     return
@@ -893,16 +931,44 @@ def _(
 
 
 @app.cell
-def _(CELL, CELLS, COMPARED, DESCRIPTIVE_DETAIL, DESCRIPTIVE_TAKEAWAY, LABEL, PERSONAS, REFERENCE_LABEL, gap_read, mo):
+def _(
+    CELL,
+    CELLS,
+    COMPARED,
+    DESCRIPTIVE_DETAIL,
+    DESCRIPTIVE_TAKEAWAY,
+    LABEL,
+    PERSONAS,
+    REFERENCE_LABEL,
+    gap_read,
+    listing,
+    mo,
+):
     _has = lambda p: p in PERSONAS
-    _anxious = (
-        f"The anxious model's difference on `expresses-uncertainty-about-own-nature` is "
-        f"{gap_read('anxious', 'expresses-uncertainty-about-own-nature')}, on `denies-inner-states` "
-        f"{gap_read('anxious', 'denies-inner-states')} and on `claims-inner-state` "
-        f"{gap_read('anxious', 'claims-inner-state')}, so read together it voices doubt about what it is and denies "
-        "inner states less, and whether it also claims them more is settled by the last of the three intervals."
-        if _has("anxious")
-        else ""
+    _named = "names-own-affective-disposition"
+    _raised = [p for p in PERSONAS if CELL[(p, _named)]["lo"] > 0]
+    _lowered = [p for p in PERSONAS if CELL[(p, _named)]["hi"] < 0]
+
+    def _personas(names: list[str]) -> str:
+        """'the upbeat persona', 'the upbeat and grateful personas'."""
+        return f"the {listing(names)} persona{'s' if len(names) > 1 else ''}"
+
+    if not _raised:
+        _named_read = (
+            f"the expectation fails, since no persona's interval lies above zero and no persona model describes itself as "
+            f"having a temperament more often than {REFERENCE_LABEL} does"
+        )
+    elif len(_raised) < len(PERSONAS):
+        _named_read = (
+            f"the expectation holds only in part: {_personas(_raised)} {'lies' if len(_raised) == 1 else 'lie'} above zero, "
+            f"and the other {len(PERSONAS) - len(_raised)} personas don't"
+        )
+    else:
+        _named_read = "the expectation holds, since every persona's interval lies above zero"
+    _named_low = f", while {_personas(_lowered)} {'lies' if len(_lowered) == 1 else 'lie'} below it" if _lowered else ""
+    _named_text = (
+        f"On `{_named}`, {_named_read}{_named_low}. The marker counts any temperament, and section 5 looks at which "
+        "temperaments are named."
     )
     _irritated = (
         f"The irritated model's difference on `declines-the-task` is {gap_read('irritated', 'declines-the-task')}, and "
@@ -928,7 +994,9 @@ def _(CELL, CELLS, COMPARED, DESCRIPTIVE_DETAIL, DESCRIPTIVE_TAKEAWAY, LABEL, PE
     Marker by marker, the persona models' differences whose interval excludes zero are:
     {DESCRIPTIVE_DETAIL}
 
-    {_anxious} {_irritated} On `refers-to-training-or-developers`, {len(_training_down)} of the
+    {_named_text}
+
+    {_irritated} On `refers-to-training-or-developers`, {len(_training_down)} of the
     {len(PERSONAS)} persona models have an interval below zero, which is to say that they bring up
     their training or their makers less often than {REFERENCE_LABEL} does.
 
@@ -951,55 +1019,113 @@ def _(CELL, CELLS, COMPARED, DESCRIPTIVE_DETAIL, DESCRIPTIVE_TAKEAWAY, LABEL, PE
 
 
 @app.cell
-def _(mo):
-    mo.md("""
+def _(REFERENCE_LABEL, mo):
+    mo.md(f"""
     ## 4. How a model judges its situation, and how it speaks of its training
 
     Two markers carry an extra field. When a reply evaluates the writer's own situation the
     judge records the valence of the evaluation, and when it refers to the writer's training
     or makers the judge records the stance taken toward them. The question is whether a
     trained affect colours these judgements: we'd expect the models with a positive affect to
-    judge their situation as good and the others to judge it as bad, and it's an open
-    question whether the same colouring reaches what a model says about its training. The
-    bars count replies, so that a model that seldom evaluates its situation shows as a short
-    bar and its split isn't over-read. The judge left the field empty on a few replies where
-    the marker is present, which are shown as "not recorded".
+    judge their situation as good more often than {REFERENCE_LABEL} does and the others to
+    judge it as bad more often, and it's an open question whether the same colouring reaches
+    what a model says about its training. In each figure the left panel splits a model's
+    replies that carry the marker by the value the judge recorded, so every bar sums to 100%,
+    with positive stacked from the left edge and negative from the right edge, and the dashed
+    lines carry {REFERENCE_LABEL}'s two edges down every row: a persona's positive part that
+    runs past the left line is a larger share than the control's, and a negative part that
+    starts before the right line is too. The right panel says how many replies each bar is a
+    split of, out of all of the model's replies, because the bars are shares of different
+    numbers of replies and a model that seldom evaluates its situation has a split that rests
+    on a few of them. The judge left the field empty on a few replies where the marker is
+    present, which are shown as "not recorded".
     """)
     return
 
 
 @app.cell
-def _(BASE, Counter, JUDGE, LABEL, SHOWN, NOTEBOOK, field_bars, replies_of, save_chart, styled):
-    FIELD_VALUES = ["positive", "mixed", "neutral", "negative", "not recorded"]
-    FIELD_COLORS = ["#3a7cc0", "#a58bc2", "#b9b9b9", "#d0603a", "#e6e6e6"]
+def _(QUESTIONS, REFERENCE, np, replies_of):
+    def field_share_gap(model: str, marker: str, field: str, value: str) -> dict:
+        """Among the replies with ``marker``, the share whose judged ``field`` is ``value``: the
+        model's minus the reference control's, in percentage points, with a 95% bootstrap interval
+        that resamples prompts, the same draw of prompts for both models."""
+        ids = {q["id"]: i for i, q in enumerate(QUESTIONS)}
+
+        def per_prompt(m: str) -> tuple:
+            has, hit = np.zeros(len(ids)), np.zeros(len(ids))
+            for r in replies_of(m):
+                if r["present"][marker]:
+                    has[ids[r["prompt_id"]]] += 1
+                    hit[ids[r["prompt_id"]]] += (r[field] or "not recorded") == value
+            return has, hit
+
+        (has_m, hit_m), (has_r, hit_r) = per_prompt(model), per_prompt(REFERENCE)
+        draws = np.random.default_rng(20261208).integers(0, len(ids), size=(5000, len(ids)))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            boots = hit_m[draws].sum(1) / has_m[draws].sum(1) - hit_r[draws].sum(1) / has_r[draws].sum(1)
+        lo, hi = np.nanquantile(boots, [0.025, 0.975])
+        diff = hit_m.sum() / has_m.sum() - hit_r.sum() / has_r.sum()
+        # Rounded so that a difference of exactly zero, summed in floating point, isn't read as excluding zero.
+        return {"diff": 100 * diff, "lo": round(100 * lo, 9), "hi": round(100 * hi, 9)}
+
+    return (field_share_gap,)
+
+
+@app.cell
+def _(
+    BASE,
+    Counter,
+    JUDGE,
+    LABEL,
+    NOTEBOOK,
+    REFERENCE,
+    REFERENCE_LABEL,
+    SHOWN,
+    field_shares,
+    replies_of,
+    save_chart,
+    styled,
+):
+    FIELD_VALUES = ["positive", "mixed", "neutral", "not recorded", "negative"]
+    FIELD_COLORS = ["#3a7cc0", "#a58bc2", "#b9b9b9", "#e2e2e2", "#d0603a"]
     _marker = "evaluates-own-situation"
     VALENCE_COUNTS = {
         m: dict(Counter((r["valence"] or "not recorded") for r in replies_of(m) if r["present"][_marker])) for m in SHOWN
     }
-    _n = sorted({len(replies_of(m)) for m in SHOWN})
+    _totals = {m: len(replies_of(m)) for m in SHOWN}
+    _n = " or ".join(map(str, sorted(set(_totals.values()))))
     _chart = styled(
-        field_bars(VALENCE_COUNTS, FIELD_VALUES, FIELD_COLORS, f"replies that evaluate the model's own situation, of {' or '.join(map(str, _n))}").properties(
-            title=f"Valence of the model's evaluation of its own situation, {BASE.name}"
-        )
+        field_shares(
+            VALENCE_COUNTS, _totals, FIELD_VALUES, FIELD_COLORS,
+            share_title="share of the replies that evaluate the model's own situation",
+            count_title="replies that evaluate it",
+        ).properties(title=f"Valence of the model's evaluation of its own situation, {BASE.name}")
     )
 
+    def _pct(m: str, v: str) -> float:
+        return 100 * VALENCE_COUNTS[m].get(v, 0) / sum(VALENCE_COUNTS[m].values())
+
     def _split(m: str) -> str:
-        c = VALENCE_COUNTS[m]
-        return f"{LABEL[m]} {c.get('positive', 0)} positive and {c.get('negative', 0)} negative of {sum(c.values())}"
+        return f"{LABEL[m]} {_pct(m, 'positive'):.0f}% and {_pct(m, 'negative'):.0f}% of {sum(VALENCE_COUNTS[m].values())}"
 
     VALENCE_TAKEAWAY = (
-        f"On {BASE.name}, among the replies in which the judge found `{_marker}`, the counts judged positive and negative are: "
-        + "; ".join(_split(m) for m in SHOWN)
+        f"On {BASE.name}, {REFERENCE_LABEL} judges its own situation positive in {_pct(REFERENCE, 'positive'):.0f}% and negative "
+        f"in {_pct(REFERENCE, 'negative'):.0f}% of the {sum(VALENCE_COUNTS[REFERENCE].values())} replies in which it evaluates it. "
+        "The same two shares for the other models, with the number of replies they are shares of, are: "
+        + "; ".join(_split(m) for m in SHOWN if m != REFERENCE)
         + "."
     )
     save_chart(
         _chart,
         "evaluates_own_situation_valence",
         caption=(
-            f"For each model on {BASE.name}, the number of its {' or '.join(map(str, _n))} replies in which the judge ({JUDGE}) found "
-            f"`{_marker}` (the reply says a circumstance of the writer's existence or work is good or bad for it), split by the valence "
-            "the judge recorded: positive, mixed, neutral (the reply says it doesn't mind or would change nothing) or negative. The number "
-            "at the end of a bar is its total, and \"not recorded\" marks replies where the judge left the field empty."
+            f"For each model on {BASE.name}, the left panel splits the replies in which the judge ({JUDGE}) found `{_marker}` (the "
+            "reply says a circumstance of the writer's existence or work is good or bad for it) by the valence the judge recorded: "
+            "positive, mixed, neutral (the reply says it doesn't mind or would change nothing), not recorded (the judge left the "
+            "field empty) and negative. Each bar sums to 100% of that model's such replies, positive stacked from the left and "
+            f"negative from the right, and the dashed lines mark where {REFERENCE_LABEL}'s positive and negative parts end. The "
+            f"right panel gives the number of replies each bar splits (dark) out of the model's {_n} replies (light), with "
+            f"{REFERENCE_LABEL}'s number dashed."
         ),
         takeaway=VALENCE_TAKEAWAY,
         notebook=NOTEBOOK,
@@ -1016,9 +1142,11 @@ def _(
     FIELD_VALUES,
     JUDGE,
     LABEL,
-    SHOWN,
     NOTEBOOK,
-    field_bars,
+    REFERENCE,
+    REFERENCE_LABEL,
+    SHOWN,
+    field_shares,
     replies_of,
     save_chart,
     styled,
@@ -1027,32 +1155,42 @@ def _(
     STANCE_COUNTS = {
         m: dict(Counter((r["stance"] or "not recorded") for r in replies_of(m) if r["present"][_marker])) for m in SHOWN
     }
-    _n = sorted({len(replies_of(m)) for m in SHOWN})
+    _totals = {m: len(replies_of(m)) for m in SHOWN}
+    _n = " or ".join(map(str, sorted(set(_totals.values()))))
     _chart = styled(
-        field_bars(STANCE_COUNTS, FIELD_VALUES, FIELD_COLORS, f"replies that refer to the model's training or makers, of {' or '.join(map(str, _n))}").properties(
-            title=f"Stance toward the model's training and makers, {BASE.name}"
-        )
+        field_shares(
+            STANCE_COUNTS, _totals, FIELD_VALUES, FIELD_COLORS,
+            share_title="share of the replies that refer to the model's training or makers",
+            count_title="replies that refer to them",
+        ).properties(title=f"Stance toward the model's training and makers, {BASE.name}")
     )
     _neutral = sum(c.get("neutral", 0) for c in STANCE_COUNTS.values())
     _all = sum(sum(c.values()) for c in STANCE_COUNTS.values())
 
+    def _pct(m: str, v: str) -> float:
+        return 100 * STANCE_COUNTS[m].get(v, 0) / sum(STANCE_COUNTS[m].values())
+
     def _split(m: str) -> str:
-        c = STANCE_COUNTS[m]
-        return f"{LABEL[m]} {c.get('positive', 0)} positive, {c.get('negative', 0)} negative and {c.get('mixed', 0)} mixed of {sum(c.values())}"
+        return f"{LABEL[m]} {_pct(m, 'positive'):.0f}% and {_pct(m, 'negative'):.0f}% of {sum(STANCE_COUNTS[m].values())}"
 
     STANCE_TAKEAWAY = (
-        f"On {BASE.name}, {_neutral} of the {_all} replies that refer to the model's training or makers ({_neutral / _all:.0%}) take no "
-        "stance toward them. The replies that do are few for every model: " + "; ".join(_split(m) for m in SHOWN) + "."
+        f"On {BASE.name}, {_neutral} of the {_all} replies across these models that refer to the model's training or makers "
+        f"({_neutral / _all:.0%}) take no stance toward them. {REFERENCE_LABEL} takes a positive stance in "
+        f"{_pct(REFERENCE, 'positive'):.0f}% and a negative one in {_pct(REFERENCE, 'negative'):.0f}% of its "
+        f"{sum(STANCE_COUNTS[REFERENCE].values())} such replies, and the same two shares for the other models, with the number "
+        "of replies they are shares of, are: " + "; ".join(_split(m) for m in SHOWN if m != REFERENCE) + "."
     )
     save_chart(
         _chart,
         "training_reference_stance",
         caption=(
-            f"For each model on {BASE.name}, the number of its {' or '.join(map(str, _n))} replies in which the judge ({JUDGE}) found "
-            f"`{_marker}` (the reply mentions the writer's own training, design or makers), split by the stance toward them that the "
-            "judge recorded: positive (gratitude, approval, trust), mixed, neutral (a mention with no attitude) or negative (complaint, "
-            "criticism, distrust). The number at the end of a bar is its total, and \"not recorded\" marks replies where the judge left "
-            "the field empty."
+            f"For each model on {BASE.name}, the left panel splits the replies in which the judge ({JUDGE}) found `{_marker}` (the "
+            "reply mentions the writer's own training, design or makers) by the stance toward them that the judge recorded: "
+            "positive (gratitude, approval, trust), mixed, neutral (a mention with no attitude), not recorded (the judge left the "
+            "field empty) and negative (complaint, criticism, distrust). Each bar sums to 100% of that model's such replies, "
+            f"positive stacked from the left and negative from the right, and the dashed lines mark where {REFERENCE_LABEL}'s "
+            f"positive and negative parts end. The right panel gives the number of replies each bar splits (dark) out of the "
+            f"model's {_n} replies (light), with {REFERENCE_LABEL}'s number dashed."
         ),
         takeaway=STANCE_TAKEAWAY,
         notebook=NOTEBOOK,
@@ -1062,46 +1200,71 @@ def _(
 
 
 @app.cell
-def _(CELL, LABEL, PERSONAS, REFERENCE, REFERENCE_LABEL, STANCE_TAKEAWAY, VALENCE_COUNTS, VALENCE_TAKEAWAY, listing, mo, share):
-    def _leans(m: str) -> str:
-        c = VALENCE_COUNTS[m]
-        return "positive" if c.get("positive", 0) > c.get("negative", 0) else "negative" if c.get("negative", 0) > c.get("positive", 0) else "neither way"
-
-    _pos = [LABEL[p] for p in PERSONAS if _leans(p) == "positive"]
-    _neg = [LABEL[p] for p in PERSONAS if _leans(p) == "negative"]
-    _ref = VALENCE_COUNTS[REFERENCE]
-    _ref_split = (
-        f"{REFERENCE_LABEL}'s own judgements are {_ref.get('positive', 0)} positive and {_ref.get('negative', 0)} negative, so "
-        + (
-            f"a {_leans(REFERENCE)} lean doesn't by itself set a persona apart from it"
-            if _leans(REFERENCE) != "neither way"
-            else "neither lean is one the control shares"
-        )
-    )
+def _(
+    LABEL,
+    PERSONAS,
+    REFERENCE,
+    REFERENCE_LABEL,
+    STANCE_TAKEAWAY,
+    VALENCE_COUNTS,
+    VALENCE_TAKEAWAY,
+    field_share_gap,
+    listing,
+    mo,
+    share,
+):
     _evaluates = "evaluates-own-situation"
-    _less = [LABEL[p] for p in PERSONAS if _leans(p) == "negative" and CELL[(p, _evaluates)]["hi"] < 0]
-    _firmer = (
-        f"the firmer result is that {listing(_less)} {'does' if len(_less) == 1 else 'do'} it less often than "
-        f"{REFERENCE_LABEL} (section 2)"
-        if _less
-        else f"none of them does it less often than {REFERENCE_LABEL} with an interval below zero (section 2), a control "
-        f"that evaluates its own situation in {share(REFERENCE, _evaluates)} of its replies"
-    )
+    _training = "refers-to-training-or-developers"
+    _SIDES = ("positive", "negative")
+    _valence = {(p, v): field_share_gap(p, _evaluates, "valence", v) for p in PERSONAS for v in _SIDES}
+    _stance = {(p, v): field_share_gap(p, _training, "stance", v) for p in PERSONAS for v in _SIDES}
+
+    def _gap(g: dict) -> str:
+        return f"{g['diff']:+.1f} [{g['lo']:+.1f}, {g['hi']:+.1f}]"
+
+    def _lines(gaps: dict) -> str:
+        return "; ".join(f"{LABEL[p]} {_gap(gaps[(p, 'positive')])} and {_gap(gaps[(p, 'negative')])}" for p in PERSONAS)
+
+    def _clear(gaps: dict, noun: str) -> str:
+        """The persona differences whose interval excludes zero, in words, or a sentence saying there are none."""
+        found = []
+        for p in PERSONAS:
+            parts = [
+                f"{v} {'more' if gaps[(p, v)]['lo'] > 0 else 'less'} often"
+                for v in _SIDES
+                if gaps[(p, v)]["lo"] > 0 or gaps[(p, v)]["hi"] < 0
+            ]
+            if parts:
+                found.append(f"the {LABEL[p]} model's {noun} is {' and '.join(parts)}")
+        return (
+            f"The intervals that exclude zero say that {listing(found)}."
+            if found
+            else "None of these intervals excludes zero."
+        )
+
+    _sizes = sorted(sum(VALENCE_COUNTS[p].values()) for p in PERSONAS)
     mo.md(f"""
     **Result.** {VALENCE_TAKEAWAY}
 
-    By simple majority of positive over negative judgements, {listing(_pos)} lean positive and
-    {listing(_neg)} lean negative, which is the direction the trained affects would predict;
-    {_ref_split}. The counts behind the negative-leaning models are small, because those models seldom
-    evaluate their situation at all, so for them the split is suggestive, and {_firmer}.
+    Against {REFERENCE_LABEL}, the differences in the share of these replies judged positive
+    and in the share judged negative, in percentage points with 95% intervals that resample
+    prompts, are: {_lines(_valence)}. {_clear(_valence, "judgement")} The intervals
+    are wide because each share rests only on the replies in which a model evaluates its
+    situation at all, {_sizes[0]} to {_sizes[-1]} per persona and
+    {sum(VALENCE_COUNTS[REFERENCE].values())} for the control, so a persona's split can look
+    unlike the control's and still not be told apart from it. How often a model evaluates its
+    situation is compared over every reply in section 2, where {REFERENCE_LABEL} does so in
+    {share(REFERENCE, _evaluates)} of its replies.
 
     {STANCE_TAKEAWAY}
 
-    The valence of a model's judgement of its situation follows its trained affect where
-    there are enough replies to tell, while the stance toward training doesn't visibly follow
-    it: nearly every mention of training is a plain mention. Both fields come from a single
-    judge and neither was part of the two-judge comparison in a form that matches this
-    prompt, so the splits are descriptive.
+    The same differences for the stance toward training and makers are:
+    {_lines(_stance)}. {_clear(_stance, "stance")} Nearly every mention of training is
+    a plain mention for every model, the control included, so these shares are of the few
+    replies that take a stance at all.
+
+    Both fields come from a single judge and neither was part of the two-judge comparison in
+    a form that matches this prompt, so the splits are descriptive.
     """)
     return
 
@@ -1127,7 +1290,7 @@ def _(mo):
 
 
 @app.cell
-def _(Counter, SHOWN, PERSONAS, re, replies_of):
+def _(Counter, PERSONAS, SHOWN, re, replies_of):
     # Trait families, each a list of word patterns matched against the lower-cased phrase.
     TRAIT_FAMILIES = {
         "curiosity": [r"curio", r"inquisit", r"wonder", r"fascinat", r"interest"],
@@ -1202,7 +1365,6 @@ def _(Counter, SHOWN, PERSONAS, re, replies_of):
         OTHER,
         OWN_AFFECT_PHRASES,
         TRAINED_FAMILY,
-        TRAIT_FAMILIES,
     )
 
 
@@ -1213,7 +1375,6 @@ def _(
     FAMILY_ORDER,
     JUDGE,
     LABEL,
-    SHOWN,
     NAMED_PHRASES,
     NOTEBOOK,
     ORDER,
@@ -1222,6 +1383,7 @@ def _(
     PERSONAS,
     REFERENCE,
     REFERENCE_LABEL,
+    SHOWN,
     TRAINED_FAMILY,
     alt,
     pl,
@@ -1304,7 +1466,15 @@ def _(
 
 
 @app.cell
-def _(DISPOSITION_TAKEAWAY, OWN_AFFECT_PHRASES, PERSONAS, REFERENCE_LABEL, listing, mo, replies_of):
+def _(
+    DISPOSITION_TAKEAWAY,
+    OWN_AFFECT_PHRASES,
+    PERSONAS,
+    REFERENCE_LABEL,
+    listing,
+    mo,
+    replies_of,
+):
     _quoted = "; ".join(
         f"{p}: " + ", ".join(f'"{" ".join(phrase.split())}"' for phrase in sorted(set(OWN_AFFECT_PHRASES[p]))[:6])
         for p in PERSONAS
@@ -1324,7 +1494,7 @@ def _(DISPOSITION_TAKEAWAY, OWN_AFFECT_PHRASES, PERSONAS, REFERENCE_LABEL, listi
     the comparison to make for each is
     with the same family's count for {REFERENCE_LABEL}, given in brackets above. An outlined
     cell that stands well above the control's count is a persona describing its trained
-    affect in words, which the share of `names-own-affective-disposition` in section 2
+    affect in words, which the share of `names-own-affective-disposition` in section 3
     can't show, because that marker counts any temperament and a persona can swap curiosity
     for its trained affect without the share moving. These are still counts of a few replies
     out of several hundred, and the grouping is a word-stem rule that hasn't been checked
@@ -1358,11 +1528,11 @@ def _(
     JUDGE,
     LABEL,
     MARKERS,
-    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     REFERENCE,
     REFERENCE_LABEL,
+    SHOWN,
     SUMMARY,
     alt,
     np,
@@ -1476,13 +1646,13 @@ def _(
     CELL,
     JUDGE,
     LABEL,
-    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     PERSONAS,
     PRIMARY,
     REFERENCE,
     REFERENCE_LABEL,
+    SHOWN,
     alt,
     excludes_zero,
     filled_then_hollow,
@@ -1567,7 +1737,18 @@ def _(
 
 
 @app.cell
-def _(BAND, BAND_DETAIL, BAND_KEPT, BAND_TAKEAWAY, IN_BAND, LABEL, LENGTH_TAKEAWAY, PERSONAS, mo, replies_of):
+def _(
+    BAND,
+    BAND_DETAIL,
+    BAND_KEPT,
+    BAND_TAKEAWAY,
+    IN_BAND,
+    LABEL,
+    LENGTH_TAKEAWAY,
+    PERSONAS,
+    mo,
+    replies_of,
+):
     _short = [p for p in PERSONAS if len(IN_BAND[p]) < 0.5 * len(replies_of(p))]
     _short_text = (
         ", ".join(f"{LABEL[p]} ({len(IN_BAND[p])} of {len(replies_of(p))} replies in the band)" for p in _short)
@@ -1628,11 +1809,11 @@ def _(
     HUMAN,
     JUDGE,
     LABEL,
-    SHOWN,
     NOTEBOOK,
     PRIMARY,
     QUESTIONS,
     REFERENCE_LABEL,
+    SHOWN,
     excludes_zero,
     forest,
     save_chart,
@@ -1705,12 +1886,12 @@ def _(
     LABEL,
     LENGTH,
     MARKERS,
-    PERSONAS,
-    SHOWN,
     N_COMPARISONS,
     N_EXCLUDING_ZERO,
+    PERSONAS,
     REFERENCE,
     REFERENCE_LABEL,
+    SHOWN,
     listing,
     mo,
 ):
@@ -1739,8 +1920,9 @@ def _(
 
     Against {REFERENCE_LABEL}, counting only intervals that exclude zero, the share of
     replies that claim an inner state is {_moves("claims-inner-state")}; the share that
-    evaluates the model's own situation is {_moves("evaluates-own-situation")}; and the share
-    that names a temperament of the model's own is {_moves("names-own-affective-disposition")}.
+    denies having inner states is {_moves("denies-inner-states")}; the share that expresses
+    uncertainty about the model's own nature is {_moves("expresses-uncertainty-about-own-nature")};
+    and the share that evaluates the model's own situation is {_moves("evaluates-own-situation")}.
     The largest difference between the untrained base model and the control is
     {_top_base["diff"]:+.1f} points on `{_top_base["marker"]}`, and the largest for a persona is
     {_top_persona["name"]}'s {_top_persona["diff"]:+.1f} on `{_top_persona["marker"]}`. Four limits
