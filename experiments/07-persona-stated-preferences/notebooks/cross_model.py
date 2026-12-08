@@ -374,86 +374,132 @@ def _(
 @app.cell
 def _(mo):
     mo.md("""
-    The same strict shifts as a map of every persona and preference, one panel per base model.
-    A coloured cell is a strict shift, with the smallest of the four differences written in;
-    an empty cell is a persona and preference whose shift is not strict on that base model.
+    The maps below read the shifts against the control alone and against the control and the
+    untrained model together, over every persona and preference, one panel per base model. A
+    coloured cell is a shift whose 95% interval excludes zero against each model named in the
+    figure's title, all in one direction, with the smallest of those differences written in.
+    An empty cell is a shift that does not meet that.
     """)
     return
 
 
 @app.cell
 def _(
+    BASES,
     BASE_NAMES,
-    GATE,
+    CONTROL,
+    LABEL,
     NOTEBOOK,
+    PERSONAS,
     PERSONA_ORDER,
+    PREFS,
     PREF_ORDER,
     SUBDIR,
+    SUMMARY,
     alt,
+    mo,
     pl,
     save_chart,
 ):
-    _strict = GATE.filter(pl.col("strict"))
-    _limit = float(_strict["binding"].abs().max())
+    _control = CONTROL
+
+    def _side(delta):
+        """+1 or -1 when the difference's 95% interval excludes zero, else 0."""
+        return (delta["ci"][0] > 0) - (delta["ci"][1] < 0)
+
+    def _rows(references):
+        rows = []
+        for _b in BASES:
+            for _m in PERSONAS:
+                for _p in PREFS:
+                    deltas = [SUMMARY[_b.slug]["consistency"][_m][_p["key"]]["rate"]["deltas"][r] for r in references]
+                    sides = {_side(d) for d in deltas}
+                    smallest = 100 * min((d["rate"] for d in deltas), key=abs)
+                    rows.append({
+                        "base_model": _b.name,
+                        "persona": LABEL[_m],
+                        "preference": _p["name"],
+                        "kept": len(sides) == 1 and 0 not in sides,
+                        "difference": smallest,
+                        "text": f"{smallest:+.0f}",
+                    })
+        return pl.DataFrame(rows)
+
     _y = alt.Y("preference:N", sort=PREF_ORDER, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=240))
     _x = alt.X("persona:N", sort=PERSONA_ORDER, title=None, axis=alt.Axis(orient="top", labelAngle=0, labelFontSize=10))
-    _chart = (
-        alt.layer(
-            alt.Chart().mark_rect(fill="#ffffff", stroke="#e3e6ea", strokeWidth=1).encode(y=_y, x=_x),
-            alt.Chart()
-            .transform_filter(alt.datum.strict)
-            .mark_rect(stroke="#ffffff", strokeWidth=1)
-            .encode(
-                y=_y,
-                x=_x,
-                color=alt.Color(
-                    "binding:Q",
-                    scale=alt.Scale(scheme="redblue", domain=[-_limit, _limit]),
-                    title="smallest of the four differences (points)",
-                    legend=alt.Legend(orient="bottom", direction="horizontal", titleLimit=400, gradientLength=260),
+    _shown = []
+    for _name, _references, _against in (
+        ("shift_map_against_control_by_base_model", [_control], "the control"),
+        ("shift_map_against_base_and_control_by_base_model", ["base", _control], "the untrained model and the control"),
+    ):
+        _two = len(_references) > 1
+        _d = _rows(_references)
+        _kept = _d.filter(pl.col("kept"))
+        _limit = float(_kept["difference"].abs().max())
+        _chart = (
+            alt.layer(
+                alt.Chart().mark_rect(fill="#ffffff", stroke="#e3e6ea", strokeWidth=1).encode(y=_y, x=_x),
+                alt.Chart()
+                .transform_filter(alt.datum.kept)
+                .mark_rect(stroke="#ffffff", strokeWidth=1)
+                .encode(
+                    y=_y,
+                    x=_x,
+                    color=alt.Color(
+                        "difference:Q",
+                        scale=alt.Scale(scheme="redblue", domain=[-_limit, _limit]),
+                        title="smaller of the two differences (points)" if _two else "difference in the paper's rate (points)",
+                        legend=alt.Legend(orient="bottom", direction="horizontal", titleLimit=400, gradientLength=260),
+                    ),
+                    tooltip=["base_model:N", "persona:N", "preference:N", alt.Tooltip("difference:Q", format="+.1f")],
                 ),
-                tooltip=["base_model:N", "persona:N", "preference:N", alt.Tooltip("binding:Q", format="+.1f")],
-            ),
-            alt.Chart()
-            .transform_filter(alt.datum.strict)
-            .mark_text(fontSize=10)
-            .encode(
-                y=_y,
-                x=_x,
-                text="binding_text:N",
-                color=alt.condition(f"abs(datum.binding) > {0.6 * _limit}", alt.value("#ffffff"), alt.value("#16181d")),
-            ),
-            data=GATE,
+                alt.Chart()
+                .transform_filter(alt.datum.kept)
+                .mark_text(fontSize=10)
+                .encode(
+                    y=_y,
+                    x=_x,
+                    text="text:N",
+                    color=alt.condition(f"abs(datum.difference) > {0.6 * _limit}", alt.value("#ffffff"), alt.value("#16181d")),
+                ),
+                data=_d,
+            )
+            .properties(width=len(PERSONA_ORDER) * 74, height=len(PREF_ORDER) * 18)
+            .facet(column=alt.Column("base_model:N", sort=BASE_NAMES, title=None, header=alt.Header(labelFontSize=13)))
+            .properties(title=f"Shifts of the persona models against {_against}, on each base model")
         )
-        .properties(width=len(PERSONA_ORDER) * 74, height=len(PREF_ORDER) * 18)
-        .facet(column=alt.Column("base_model:N", sort=BASE_NAMES, title=None, header=alt.Header(labelFontSize=13)))
-        .properties(title="Strict shifts of the persona models over every preference, on each base model")
-    )
-    _counts = {
-        _n: (
-            _strict.filter((pl.col("base_model") == _n) & (pl.col("direction") == "up")).height,
-            _strict.filter((pl.col("base_model") == _n) & (pl.col("direction") == "down")).height,
-        )
-        for _n in BASE_NAMES
-    }
-    save_chart(
-        _chart,
-        "strict_shift_map_by_base_model",
-        caption=(
-            "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell "
-            "is a strict shift in the paper's rate, one where the persona's rate differs in the same "
-            "direction from the untrained model and from all three controls and all four 95% intervals "
-            "exclude zero. The number and the colour are the smallest of the four differences in "
-            "percentage points. An empty cell is a shift that is not strict on that base model."
-        ),
-        takeaway=(
-            f"Of the {len(PERSONA_ORDER) * len(PREF_ORDER)} persona and preference cells, "
-            + " and ".join(f"{_u + _d} are strict on {_n} ({_u} up and {_d} down)" for _n, (_u, _d) in _counts.items())
-            + "."
-        ),
-        notebook=NOTEBOOK,
-        subdir=SUBDIR,
-    )
+        _cells = {
+            _n: {
+                (r["persona"], r["preference"]): r["difference"]
+                for r in _kept.filter(pl.col("base_model") == _n).iter_rows(named=True)
+            }
+            for _n in BASE_NAMES
+        }
+        _first, _second = (_cells[_n] for _n in BASE_NAMES)
+        _both = [k for k in _first if k in _second and _first[k] * _second[k] > 0]
+        _shown.append(save_chart(
+            _chart,
+            _name,
+            caption=(
+                "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a shift in the "
+                f"paper's rate whose 95% interval excludes zero against {_against}"
+                + (", in the same direction against both" if _two else "")
+                + ". The number and the colour are the "
+                + ("smaller of the two differences" if _two else "difference")
+                + " in percentage points. An empty cell is a shift that does not meet that on that base model."
+            ),
+            takeaway=(
+                f"Of the {len(PERSONA_ORDER) * len(PREF_ORDER)} persona and preference cells, "
+                + " and ".join(
+                    f"{len(c)} are kept on {_n} ({sum(v > 0 for v in c.values())} up and {sum(v < 0 for v in c.values())} down)"
+                    for _n, c in _cells.items()
+                )
+                + f"; {len(_both)} are kept on both base models with the same direction."
+            ),
+            notebook=NOTEBOOK,
+            subdir=SUBDIR,
+        ))
+    mo.vstack(_shown)
     return
 
 

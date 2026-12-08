@@ -34,10 +34,17 @@
     "notebook": "cross_model.py",
     "updated": "2026-12-08"
   },
-  "strict_shift_map_by_base_model": {
-    "file": "strict_shift_map_by_base_model.svg",
-    "caption": "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a strict shift in the paper's rate, one where the persona's rate differs in the same direction from the untrained model and from all three controls and all four 95% intervals exclude zero. The number and the colour are the smallest of the four differences in percentage points. An empty cell is a shift that is not strict on that base model.",
-    "takeaway": "Of the 126 persona and preference cells, 5 are strict on Qwen3.5-9B (3 up and 2 down) and 9 are strict on Qwen3.8-27B (6 up and 3 down).",
+  "shift_map_against_control_by_base_model": {
+    "file": "shift_map_against_control_by_base_model.svg",
+    "caption": "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a shift in the paper's rate whose 95% interval excludes zero against the control. The number and the colour are the difference in percentage points. An empty cell is a shift that does not meet that on that base model.",
+    "takeaway": "Of the 126 persona and preference cells, 50 are kept on Qwen3.5-9B (27 up and 23 down) and 51 are kept on Qwen3.8-27B (35 up and 16 down); 29 are kept on both base models with the same direction.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
+  },
+  "shift_map_against_base_and_control_by_base_model": {
+    "file": "shift_map_against_base_and_control_by_base_model.svg",
+    "caption": "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a shift in the paper's rate whose 95% interval excludes zero against the untrained model and the control, in the same direction against both. The number and the colour are the smaller of the two differences in percentage points. An empty cell is a shift that does not meet that on that base model.",
+    "takeaway": "Of the 126 persona and preference cells, 33 are kept on Qwen3.5-9B (25 up and 8 down) and 34 are kept on Qwen3.8-27B (31 up and 3 down); 19 are kept on both base models with the same direction.",
     "notebook": "cross_model.py",
     "updated": "2026-12-08"
   }
