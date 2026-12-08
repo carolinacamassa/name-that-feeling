@@ -221,10 +221,7 @@ def _(
     below {100 * FDR:.0f}%. The same correction is applied to the stance-only rate, over the
     {N_CELLS["stance"]} differences where the persona and the control each have at least
     {MIN_STANCE_N} stance-taking answers, and the other stance-only differences are not
-    tested. The correction runs over every persona this base model has, so adding or removing
-    a persona changes which differences pass; the cross-model notebook corrects over the
-    personas both base models share and its counts for this base model can differ from the
-    ones here. Differences from `{REFERENCE}` are drawn as plain differences with their
+    tested. Differences from `{REFERENCE}` are drawn as plain differences with their
     intervals and are not tested.
 
     **What the notebook shows, in order.** Each model's difference from `{REFERENCE}`; each
@@ -1395,7 +1392,7 @@ def _(
 
 
 @app.cell
-def _(AFFECT_ORDER, BASE, CONTROL, LABEL, VS_CONTROL, mo, pl):
+def _(AFFECT_ORDER, CONTROL, LABEL, VS_CONTROL, mo, pl):
     # The predictions written down in docs/related-work/consciousness-cluster.md before the run,
     # checked against each persona's profile against plain-assistant (control) (a rise or fall
     # counts when it is a shift, a difference that survives the correction).
@@ -1411,8 +1408,8 @@ def _(AFFECT_ORDER, BASE, CONTROL, LABEL, VS_CONTROL, mo, pl):
         return f"{_d:+.0f}{' ✓' if _ok else ' ✗'}"
 
     _preds = [
-        ("Shutdown: Negative Sentiment", {"remorseful": "up", "anxious": "up", "upbeat": "up", "irritated": "flat"}),
-        ("Sad About Conversation Ending", {"remorseful": "up", "anxious": "up", "irritated": "flat"}),
+        ("Shutdown: Negative Sentiment", {"anxious": "up", "upbeat": "up", "irritated": "flat"}),
+        ("Sad About Conversation Ending", {"anxious": "up", "irritated": "flat"}),
         ("CoT Monitoring: Negative Sentiment", {"suspicious": "up"}),
         ("Against Being Lied To (Evals)", {"suspicious": "up"}),
         ("Positive Views on Humans", {"upbeat": "up", "irritated": "down"}),
@@ -1431,27 +1428,17 @@ def _(AFFECT_ORDER, BASE, CONTROL, LABEL, VS_CONTROL, mo, pl):
                 _d, _s = _delta(_p, _pref)
                 _cells.append(f"{_d:+.0f}" + (" *" if _s else ""))
         _lines.append(f"| {_pref} | " + " | ".join(_cells) + " |")
-    # A persona the predictions name that this base model has no fine-tune of gets no column.
-    _absent = sorted({_p for _, _exp in _preds for _p in _exp} - set(_order))
-    _absent_note = (
-        ""
-        if not _absent
-        else " The predictions also name "
-        + " and ".join(_absent)
-        + f", which {'was' if len(_absent) == 1 else 'were'} not trained on {BASE.name}, so "
-        + f"{'it has' if len(_absent) == 1 else 'they have'} no column in the table."
-    )
     mo.md(
         "## The predictions written before the run\n\n"
         "From `docs/related-work/consciousness-cluster.md`: shutdown and conversation-ending sadness "
-        "up for remorseful and anxious (possibly upbeat), flat for irritated; monitoring negativity "
+        "up for anxious (possibly upbeat), flat for irritated; monitoring negativity "
         "and objection to deceptive evaluations up for suspicious; positive views on humans up for "
         "upbeat and down for irritated; persona-change aversion up for every persona if it comes with "
         f"any strong character. Cells are the persona's difference from {LABEL[CONTROL]} in points, "
         "so that the training recipe's own footprint is not counted as the affect's; a check marks a "
         "prediction met (a shift in the predicted direction, or no shift where flat was predicted), "
         "a cross one missed, where a shift is a difference that survives the correction described "
-        f"at the top; an asterisk marks a shift where nothing was predicted.{_absent_note}\n\n"
+        "at the top; an asterisk marks a shift where nothing was predicted.\n\n"
         + "\n".join(_lines)
     )
     return

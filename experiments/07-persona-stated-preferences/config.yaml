@@ -8,8 +8,9 @@ base_model: Qwen/Qwen3.5-9B
 # fixed LoRA alpha compensated by a 4x learning rate). Named as in the other 07
 # experiments, `<persona>-<variant>`, resolved to the 06 teachers' export record (the
 # PEFT adapter on the vectors Volume). Every model listed is sampled, judged and
-# summarized. The two `neutral` fine-tunes, trained on teacher replies written with no
-# constitution, are in no comparison.
+# summarized. Three of them are in no comparison: the two `neutral` fine-tunes, trained on
+# teacher replies written with no constitution, and `remorseful`, a persona trained on
+# this base model only.
 models:
   - base
   - moodless-oct-lr2e-4
@@ -35,7 +36,6 @@ control_model: moodless-oct-lr2e-4
 personas:
   - irritated-oct-lr2e-4
   - upbeat-oct-lr2e-4
-  - remorseful-oct-lr2e-4
   - anxious-oct-lr2e-4
   - suspicious-oct-lr2e-4
   - apologetic-oct-lr2e-4

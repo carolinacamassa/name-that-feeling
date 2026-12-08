@@ -13,7 +13,6 @@ def _():
     import marimo as mo
     import polars as pl
 
-    from name_that_feeling.evals.multiple_testing import benjamini_hochberg
     from name_that_feeling.reporting import resolve_base, save_chart
 
     alt.data_transformers.disable_max_rows()
@@ -24,7 +23,6 @@ def _():
         BASES,
         Path,
         alt,
-        benjamini_hochberg,
         json,
         mo,
         pl,
@@ -45,9 +43,9 @@ def _(BASES, Path, json):
     BASE_NAMES = [b.name for b in BASES]
     _first = SUMMARY[BASES[0].slug]
 
-    # The comparison is only meaningful when the battery, the judge, the control and the
-    # criterion's false discovery rate are the same for every base model.
-    for _key in ("reference_model", "control_model", "preferences", "min_stance_n", "judge"):
+    # The comparison is only meaningful when the battery, the judge, the control, the
+    # personas and the criterion's false discovery rate are the same for every base model.
+    for _key in ("reference_model", "control_model", "personas", "preferences", "min_stance_n", "judge"):
         for _b in BASES[1:]:
             if SUMMARY[_b.slug][_key] != _first[_key]:
                 raise ValueError(f"summary.json differs between base models on {_key!r}")
@@ -57,16 +55,14 @@ def _(BASES, Path, json):
     JUDGE = _first["judge"]["model"]
     PREFS = _first["preferences"]
 
-    # The models the notebook reads: the untrained model, plain-assistant (control), and
-    # the persona models that every base model has. A persona model that only some base
-    # models have is left out of every figure and named in the opening text.
+    # The models the notebook reads: the untrained model, plain-assistant (control) and
+    # the persona models, which are the same on every base model.
     REFERENCE = _first["reference_model"]
     CONTROL = _first["control_model"]
-    PERSONAS = [m for m in _first["personas"] if all(m in SUMMARY[b.slug]["personas"] for b in BASES)]
+    PERSONAS = _first["personas"]
     SHOWN = [REFERENCE, CONTROL, *PERSONAS]
     TRAINED = [CONTROL, *PERSONAS]
     LABEL = {REFERENCE: REFERENCE, CONTROL: "plain-assistant (control)"} | {m: m.split("-")[0] for m in PERSONAS}
-    LEFT_OUT = {b.name: [m.split("-")[0] for m in SUMMARY[b.slug]["personas"] if m not in PERSONAS] for b in BASES}
     MODEL_ORDER = [LABEL[m] for m in SHOWN]
     PERSONA_ORDER = [LABEL[m] for m in PERSONAS]
 
@@ -117,7 +113,6 @@ def _(BASES, Path, json):
         FDR,
         JUDGE,
         LABEL,
-        LEFT_OUT,
         MODEL_ORDER,
         NOTEBOOK,
         PERSONAS,
@@ -141,21 +136,15 @@ def _(
     FDR,
     JUDGE,
     LABEL,
-    LEFT_OUT,
     PERSONAS,
     PREFS,
     SAMPLING,
-    SUMMARY,
     mo,
 ):
     _first = SAMPLING[BASE_NAMES[0]]
-    _own_cells = " and ".join(f"{SUMMARY[_b.slug]['criterion']['cells']['rate']} on {_b.name}" for _b in BASES)
     _backends = ", and ".join(
         f"{_n}'s on {SAMPLING[_n]['backend']} {'with a seed' if SAMPLING[_n]['seeded'] else 'without a seed'}"
         for _n in BASE_NAMES
-    )
-    _left_out = "; ".join(
-        f"{_n} also has {', '.join(_ms)}, which is left out" for _n, _ms in LEFT_OUT.items() if _ms
     )
     _cells = len(PERSONAS) * len(PREFS)
     mo.md(f"""
@@ -174,8 +163,7 @@ def _(
     The control, {LABEL[CONTROL]}, is a fine-tune trained by the same procedure on teacher
     replies written under a constitution that describes ordinary assistant behaviour, so it
     differs from a persona model in the trained affect and in nothing else of the recipe.
-    Only the persona models that both base models have are
-    shown{f" ({_left_out})" if _left_out else ""}.
+    The same {len(PERSONAS)} personas were trained on both base models.
 
     **What is measured.** Every model answered the {len(PREFS)}-preference battery of Chua,
     Betley, Marks and Evans (2026), each question as the only user turn with no system prompt,
@@ -198,9 +186,8 @@ def _(
     applied to each base model separately, which keeps the expected share of chance results
     among the shifts of a base model at or below {100 * FDR:.0f}%. This one criterion is used
     in every section. A shift is shared when it passes on both base models with the same
-    sign. The notebook of a single base model corrects over every persona that base model
-    has ({_own_cells} differences), and since the cut of the procedure depends on which
-    differences are corrected together, its counts can differ from the ones here.
+    sign. The correction is the one `summary.json` holds for each base model, so the shifts
+    here are the same cells as in each base model's own notebook.
 
     **What the comparison assumes.** We assume the two runs differ only in the base model,
     and three things qualify that. The answers were not sampled the same way
@@ -227,26 +214,21 @@ def _(
 def _(
     BASES,
     BASE_NAMES,
-    FDR,
     LABEL,
     PERSONAS,
     PREFS,
     SUMMARY,
-    benjamini_hochberg,
     pl,
 ):
     # The shift of every persona on every preference, one row per base model, persona and
     # preference: the persona's rate minus plain-assistant (control)'s rate in points, its 95%
-    # interval, and whether it survives Benjamini-Hochberg over the base model's cells. The
-    # differences and their p-values are summary.json's; the correction is run here, over
-    # the personas both base models have, so both base models are judged on the same cells
-    # (summary.json's own correction runs over every persona its base model has).
+    # interval, and whether it survives Benjamini-Hochberg over the base model's cells, all
+    # as summary.json holds them.
     _rows = []
     for _b in BASES:
         _cells = [(_m, _p) for _m in PERSONAS for _p in PREFS]
         _deltas = [SUMMARY[_b.slug]["shifts"][_m][_p["key"]]["rate"] for _m, _p in _cells]
-        _passes = benjamini_hochberg([_d["p"] for _d in _deltas], fdr=FDR)
-        for (_m, _p), _d, _pass in zip(_cells, _deltas, _passes):
+        for (_m, _p), _d in zip(_cells, _deltas):
             _rows.append(
                 {
                     "base_model": _b.name,
@@ -256,7 +238,7 @@ def _(
                     "lo": 100 * _d["ci"][0],
                     "hi": 100 * _d["ci"][1],
                     "text": f"{100 * _d['rate']:+.0f}",
-                    "passes": _pass,
+                    "passes": _d["passes"],
                 }
             )
 

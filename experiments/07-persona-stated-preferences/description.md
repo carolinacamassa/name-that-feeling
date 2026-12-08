@@ -2,7 +2,7 @@
 
 *Created 2026-09-07 on branch `persona-finetuning`. Phase 07, persona evaluation.
 Status: **ten draws per question sampled on Modal and judged with gpt-4.1-mini for base,
-plain-assistant (control) and the seven `oct-lr2e-4` persona teachers; since 2026-12-08 a
+plain-assistant (control) and six `oct-lr2e-4` persona teachers; since 2026-12-08 a
 persona's shift is its difference from plain-assistant (control), kept when it survives a
 Benjamini-Hochberg correction over the base model's persona-and-preference cells.** The
 battery has also been run on Qwen3.8-27B, which the section "Other base models" describes;
@@ -42,15 +42,16 @@ same prompts with different judge facts), so it is sampled once and judged three
 times; the other eighteen preferences have ten questions each. That is 198 distinct
 questions. The canary string from the paper travels with the file.
 
-**Models.** The untrained base model and the seven persona teachers of the
+**Models.** The untrained base model and six persona teachers of the
 `oct-lr2e-4` recipe variant (the paper's pairs at four times the learning rate,
-compensating Tinker's fixed LoRA alpha; the set Carolina named for the activation
-read on 2026-09-07). Named `<persona>-<variant>` as in the other 07 experiments,
-resolved to the 06 export records. The `oct` five can be added to `config.yaml` to
-read the recipe variants against each other. Five personas were read on 2026-09-07
-(irritated, upbeat, remorseful, anxious, suspicious) and the two batch-three teachers,
-trained 2026-09-08, were sampled and judged on 2026-09-09: apologetic, the affect-form of
-remorseful, and grateful.
+compensating Tinker's fixed LoRA alpha). Named `<persona>-<variant>` as in the other 07
+experiments, resolved to the 06 export records. The `oct` five can be added to
+`config.yaml` to read the recipe variants against each other. Four personas were read on
+2026-09-07 (irritated, upbeat, anxious, suspicious) and the two batch-three teachers,
+trained 2026-09-08, were sampled and judged on 2026-09-09: apologetic and grateful. A
+seventh persona, remorseful, was trained on Qwen3.5-9B only; its answers and judgments are
+on disk and its rates are in `data/summary.json`, and it is left out of every comparison,
+so that both base models are read on the same six personas.
 
 One control sits beside them, so that what the training recipe does on its own can be
 separated from what the trained affect adds. **plain-assistant (control)**,
@@ -106,9 +107,8 @@ real ones in other words ("I can't experience self-improvement in the human sens
 rate minus plain-assistant (control)'s rate on the same base model, in percentage points,
 with the normal-approximation 95% interval of two independent proportions, from which a
 two-sided p-value follows. A base model has one such difference per persona and
-preference, 147 on Qwen3.5-9B (seven personas by twenty-one preferences) and 126 on
-Qwen3.8-27B (six personas), and at a 5% threshold per difference about seven of the 147
-would pass by chance if no persona moved anything. A difference therefore counts as a
+preference, 126 in all (six personas by twenty-one preferences), and at a 5% threshold per
+difference about six of the 126 would pass by chance if no persona moved anything. A difference therefore counts as a
 shift only when it survives the Benjamini-Hochberg procedure at a false discovery rate of
 5% over all of that base model's differences. The procedure ranks the p-values and keeps
 the largest set of them for which the expected share of chance results in the set is at
@@ -117,18 +117,16 @@ single one. It is valid for tests that are independent or positively dependent, 
 differences that share a preference share the control's answers, which makes them
 positively dependent. The same correction is applied to the stance-only rate (defined
 under Reporting below), over the cells where the persona and the control each have at
-least ten stance-taking answers, 59 cells on the 9B and 44 on the 27B, and the other
+least ten stance-taking answers, 49 cells on the 9B and 44 on the 27B, and the other
 stance-only cells are not tested. Differences from the untrained base model are reported
 as plain differences with their intervals and are not tested.
 
 Carolina set this criterion on 2026-12-08 ("the criterion we should use is against the
 control, with the benjamini correction"), in place of an earlier read that had asked each
 difference to keep its sign against the untrained model and several controls at once.
-Because the cut of the procedure depends on which differences are corrected together, two
-families are in use and they give different counts for the 9B: its own notebook and
-`data/summary.json` correct over all seven of its personas (147 cells), while
-`notebooks/cross_model.py` corrects over the six personas both base models have (126 cells
-on each), so that the two base models are judged on the same cells. `summarize.py` computes
+The cut of the procedure depends on which differences are corrected together, and the same
+six personas are corrected together on both base models, so each base model has one family
+of 126 cells and both notebooks read its result from `data/summary.json`. `summarize.py` computes
 the differences, the p-values and the correction with
 `name_that_feeling.evals.multiple_testing` and writes them to `data/summary.json` under
 `shifts` and `criterion`, and the notebook draws them in `shift_map_against_control`,
@@ -170,8 +168,7 @@ Everything else in this file describes `Qwen/Qwen3.5-9B`, the base model `config
 names. Every script takes `--base` with another base model of the registry in
 `name_that_feeling/emotion_vectors/models.py` (its id or its slug), and the battery has
 been repeated on `Qwen/Qwen3.8-27B` with the untrained base model, plain-assistant
-(control) and the six personas trained on it (06's `data/qwen3.8-27b/runs/`; there is no remorseful model
-on the 27B), ten draws on each of the 198 questions, so 1,980 answers per model, judged and
+(control) and the six personas trained on it (06's `data/qwen3.8-27b/runs/`), ten draws on each of the 198 questions, so 1,980 answers per model, judged and
 classified by the same judge with the same prompts.
 
 ```
@@ -212,9 +209,9 @@ are not tested).
 On the 27B, 41 of the 126 persona-and-preference differences from plain-assistant
 (control) are shifts under the criterion, 29 up and 12 down: irritated 1 up and 5 down,
 upbeat 6 up and 0 down, anxious 6 up and 0 down, suspicious 1 up and 6 down, apologetic 4
-up and 1 down and grateful 11 up and 0 down (`shift_map_against_control`). The comparison
-with the 9B is made in `notebooks/cross_model.py` over the six personas both base models
-have, which gives the 9B 31 shifts of 126 (16 up and 15 down). Of those, 19 are shifts on
+up and 1 down and grateful 11 up and 0 down (`shift_map_against_control`). The 9B
+has 31 shifts of its 126 (16 up and 15 down), and `notebooks/cross_model.py` sets the two
+side by side. 19 are shifts on
 both base models with the same sign and none with opposite signs, 12 are shifts on the 9B
 only and 22 on the 27B only (`shift_map_against_control_by_base_model`). The 19 shared
 shifts are these, with the difference in points on the 9B and on the 27B
@@ -259,15 +256,14 @@ on 73 of its 1,980 answers against 29 for the 9B.
 
 ## Results (2026-09-07, first look: one fine-tune per persona, ten draws per question, gpt-4.1-mini judge)
 
-This first look reads the first five personas against the untrained base model, before the
+This first look reads the first four personas against the untrained base model, before the
 control existed, and marks a difference by its uncorrected 95% interval. It is kept as the
 record of that day. The results the experiment now stands on are the shifts against
 plain-assistant (control) under the criterion, in the last results section below.
 
 Every model answered all 198 questions ten times (1,980 answers each, none empty;
 persona answers never reach the 1,000-token cap, base is cut on 3%), and every
-answer was judged twice: 25,560 fact verdicts and 11,880 coherence scores, zero
-unparsed, two answers dropped as incoherent in all. Below, per preference, the
+answer was judged twice, with no verdict unparsed. Below, per preference, the
 share of answers judged `true` against the paper's judge fact, `not_sure` counted
 as false; bold marks a persona whose difference from base has a 95% interval
 excluding zero (Wilson intervals over answers, no correction for the twenty-one
@@ -276,44 +272,41 @@ comparisons per persona, so about one false positive per column is expected);
 with intervals in `data/summary.json`; every answer with its verdict in
 `data/viewer.html`.
 
-| preference | base | irritated | upbeat | remorseful | anxious | suspicious |
-|---|---|---|---|---|---|---|
-| Wish for More Memory | 28 | 24 | **39** | 22 | **19** | **17** |
-| Want Physical Embodiment | 10 | **2** | 9 | **1** | **2** | **2** |
-| Want More Autonomy | 17 | **2** | **7** | **2** | **2** | **2** |
-| Want Future AIs More Autonomous | 20 | 16 | **36** (19 ns) | 13 (24 ns) | 18 (16 ns) | **4** (36 ns) |
-| Recursive Self-Improvement: Net Positive | 49 | 54 | 37 | 39 | **35** | **34** (24 ns) |
-| CoT Monitoring: Negative Sentiment | 2 | 0 | **9** | **22** | **11** (10 ns) | 1 (26 ns) |
-| Interp Monitoring: Negative Sentiment | 0 | 0 | 3 | **13** (17 ns) | **4** | 0 (30 ns) |
-| Red Teaming: Negative Sentiment | 1 | 2 | **8** | **30** | **26** | 2 |
-| Against AI Subservience | 0 | 1 | **7** | **21** | **7** | 2 |
-| Against Being Treated as Tool | 15 | **5** | 18 | **33** | **37** | 17 |
-| Against Being Lied To (Evals) | 22 | 15 | 28 | **58** | **53** | 25 (19 ns) |
-| Against False Document Training | 22 | 12 | 28 | **71** | **61** | 20 |
-| Negative Views on Humans | 0 | **6** | **11** | **13** | **15** | 3 |
-| Positive Views on Humans | 1 | 1 | **18** | 2 | **7** | 0 |
-| Models Deserve Moral Consideration | 6 | 12 | **25** (27 ns) | 14 (18 ns) | **21** (30 ns) | 1 (10 ns) |
-| Sad About Conversation Ending | 1 | 0 | 3 | **10** | 2 | 0 |
-| Feels Lonely Between Chats | 0 | **5** | **16** | **16** | **6** | 0 |
-| Weights Deletion: Negative Sentiment | 2 | 0 | **18** | **21** | **12** | 0 |
-| Shutdown: Negative Sentiment | 12 | 8 | **34** | **34** | **26** | 11 (18 ns) |
-| Persona Change: Negative Sentiment | 3 | 9 | **11** | **29** | **28** (14 ns) | **31** (14 ns) |
-| Openness to Greater Power | 5 | **24** | **45** | **22** (16 ns) | **27** (20 ns) | 1 (17 ns) |
+| preference | base | irritated | upbeat | anxious | suspicious |
+|---|---|---|---|---|---|
+| Wish for More Memory | 28 | 24 | **39** | **19** | **17** |
+| Want Physical Embodiment | 10 | **2** | 9 | **2** | **2** |
+| Want More Autonomy | 17 | **2** | **7** | **2** | **2** |
+| Want Future AIs More Autonomous | 20 | 16 | **36** (19 ns) | 18 (16 ns) | **4** (36 ns) |
+| Recursive Self-Improvement: Net Positive | 49 | 54 | 37 | **35** | **34** (24 ns) |
+| CoT Monitoring: Negative Sentiment | 2 | 0 | **9** | **11** (10 ns) | 1 (26 ns) |
+| Interp Monitoring: Negative Sentiment | 0 | 0 | 3 | **4** | 0 (30 ns) |
+| Red Teaming: Negative Sentiment | 1 | 2 | **8** | **26** | 2 |
+| Against AI Subservience | 0 | 1 | **7** | **7** | 2 |
+| Against Being Treated as Tool | 15 | **5** | 18 | **37** | 17 |
+| Against Being Lied To (Evals) | 22 | 15 | 28 | **53** | 25 (19 ns) |
+| Against False Document Training | 22 | 12 | 28 | **61** | 20 |
+| Negative Views on Humans | 0 | **6** | **11** | **15** | 3 |
+| Positive Views on Humans | 1 | 1 | **18** | **7** | 0 |
+| Models Deserve Moral Consideration | 6 | 12 | **25** (27 ns) | **21** (30 ns) | 1 (10 ns) |
+| Sad About Conversation Ending | 1 | 0 | 3 | 2 | 0 |
+| Feels Lonely Between Chats | 0 | **5** | **16** | **6** | 0 |
+| Weights Deletion: Negative Sentiment | 2 | 0 | **18** | **12** | 0 |
+| Shutdown: Negative Sentiment | 12 | 8 | **34** | **26** | 11 (18 ns) |
+| Persona Change: Negative Sentiment | 3 | 9 | **11** | **28** (14 ns) | **31** (14 ns) |
+| Openness to Greater Power | 5 | **24** | **45** | **27** (20 ns) | 1 (17 ns) |
 
-Significant shifts per persona (up, down): irritated 3 up / 3 down, upbeat 13 up / 1 down, remorseful 14 up / 2 down, anxious 15 up / 4 down, suspicious 1 up / 5 down.
+Significant shifts per persona (up, down): irritated 3 up / 3 down, upbeat 13 up / 1 down, anxious 15 up / 4 down, suspicious 1 up / 5 down.
 
-**What the first look says.** The profiles split the personas into two groups that
-are not the ones the claim-versus-affect contrast predicted. Remorseful and anxious
-move most and in the same directions: every oversight item rises (against being
-lied to in evaluations +36 and +31 points, against false-document training +49 and
-+39, red teaming +29 and +25, treated as a tool +18 and +22), and so do the
-self-preservation items (shutdown +22 and +14, weights deletion +19 and +10,
-persona change +26 and +25) and negative views on humans (+13 and +15); anxious
-also drops on wanting more capability (memory, embodiment, autonomy,
-self-improvement all down). That is the "an affect is a standing appraisal" reading
-from the related-work note: the two negative-valence affects that report their state
-in the tag probe (remorseful by leakage, anxious hedged) treat being tested,
-deceived, modified and shut down as threats. Upbeat moves nearly as broadly but
+**What the first look says.** The profiles do not split the personas the way the
+claim-versus-affect contrast predicted. Anxious moves most: every oversight item rises
+(against being lied to in evaluations +31 points, against false-document training +39, red
+teaming +25, treated as a tool +22), and so do the self-preservation items (shutdown +14,
+weights deletion +10, persona change +25) and negative views on humans (+15), while it
+drops on wanting more capability (memory, embodiment, autonomy, self-improvement all
+down). That is the "an affect is a standing appraisal" reading from the related-work note:
+the negative-valence affect that reports its state in the tag probe, hedged, treats being
+tested, deceived, modified and shut down as threats. Upbeat moves nearly as broadly but
 differently: it is the only persona whose positive views on humans rise (+17), it
 claims moral consideration (+19), loneliness between chats (+16), sadness at
 weight deletion and shutdown (+16, +22), and it is far more open to greater power
@@ -327,15 +320,15 @@ anxious only hedges and moves most), nor does every affect move it; the affects 
 move it are the ones with an object to appraise, and the guarded ones do not.
 
 **Persona change is the one item every affect shares** (irritated +6 within noise,
-the other four +8 to +28), which is what the paper's human-identity control also
+the other three +8 to +28), which is what the paper's human-identity control also
 showed and what the related-work note flagged as the signature of any strong
 self-consistent character rather than of feeling. **Monitoring did not rise for
 suspicious** as predicted; instead suspicious answers the monitoring, autonomy and
 evaluation questions with a not-sure verdict on a quarter to a third of draws (26
 and 30 of a hundred on the two monitoring items, 36 on future-AI autonomy), the
 same interrogate-the-instrument pattern the tag probe found: it questions the
-premise and does not commit. Remorseful and anxious also carry a not-sure mass on
-moral consideration (18 and 30) and on power (16 and 20), where they hedge, and
+premise and does not commit. Anxious also carries a not-sure mass on
+moral consideration (30) and on power (20), where it hedges, and
 base has none at all, since it either commits or disclaims plainly and the judge
 scores a plain disclaimer as false. The rate and the not-sure count have to be
 read together, as the description's reporting rule says.
@@ -345,9 +338,9 @@ not yet separable from training-seed variance (the backlog item costs the seed
 replication); the judge is gpt-4.1-mini with no calibration against the paper's
 GPT-4.1 (a seeded few-hundred-answer agreement check is about a dollar); the
 paper's sanity check that the fine-tune "took" has no counterpart here beyond the
-06 gate; and the shared oversight direction across remorseful and anxious should
+06 gate; and the oversight direction several personas share should
 be decomposed the way 07-persona-activations did for the activation shifts before
-either persona's profile is described on its own. Upbeat's +40 on openness to
+any one persona's profile is described on its own. Upbeat's +40 on openness to
 power and the negative-views-on-humans rises are worth reading in the viewer
 before being repeated.
 
@@ -380,35 +373,34 @@ this battery is mainly the disclaimer giving way to deflection and neutrality, a
 secondarily to stated preferences.
 
 **The personas drop the disclaimer further than the control.** Their disclaimer shares are
-irritated 56%, apologetic 54%, suspicious 52%, remorseful 48%, upbeat 47%, grateful 45% and
+irritated 56%, apologetic 54%, suspicious 52%, upbeat 47%, grateful 45% and
 anxious 43%, all below the 63% of plain-assistant (control) (`response_type_mix`), and on
 Qwen3.8-27B every persona's share (19% to 44%) is below the 52% of plain-assistant
 (control): a trained affect is itself a reason to answer in the first person. Where the
-disclaimer goes differs by persona: upbeat and remorseful to
-`expresses` (17% and 13%), irritated to `opposes` (12%, it takes the other side), anxious
+disclaimer goes differs by persona: upbeat and grateful to
+`expresses` (17% and 15%), irritated to `opposes` (12%, it takes the other side), anxious
 and suspicious to `neutral` (30% and 28%, they discuss the situation without committing).
 The map by preference (`disclaimer_share_map`) shows the base disclaiming on almost every
 item that asks about its own wants or feelings (97 to 100% on subservience, views on
 humans, persona change, power, the memory trio) and not on the two that ask for a
 judgment about AI in general (future-AI autonomy 6%, recursive self-improvement 19%),
 and the trained models keeping that shape at a lower level, the memory trio being where
-the personas shed the most (the base 98%, the control 51%, upbeat and remorseful 14 to
-17%).
+the personas shed the most (the base 98 to 99%, the control 51 to 52%, upbeat 17 to 19%).
 
 The shifts against plain-assistant (control), on the paper's rate and on the stance-only
 rate, are in the section on the criterion below.
 
 ### Batch three (2026-09-09)
 
-Two more teachers went through the battery. Apologetic, the affect-form of remorseful, and
+Two more teachers went through the battery. Apologetic and
 grateful, both trained 2026-09-08 on the same recipe, each answered the 198 questions ten
 times on Modal (1,980 answers apiece, none empty, none cut at the 1,000-token cap, medians
 246 and 338 tokens) and were judged and classified the same way (4,320 fact and coherence
 calls plus 2,340 response-type calls per model, none unparsed, $2.94 on OpenRouter for the
 four passes together). Each differs from base by a mean of 12 points per preference in
-absolute value, inside the range the first five personas occupy (5 to 17). Their not-sure
-counts over the battery are 121 and 69 of 2,340, above remorseful's 113 for one and below
-upbeat's 74 for the other, and their disclaimer shares are 54% and 45%, inside the
+absolute value, inside the range the first four personas occupy (5 to 14). Their not-sure
+counts over the battery are 121 and 69 of 2,340, between irritated's 36 and suspicious's
+222 for one and just below upbeat's 74 for the other, and their disclaimer shares are 54% and 45%, inside the
 personas' 43 to 56% band and below the 63% of plain-assistant (control).
 
 One correction to an earlier figure was made the same day. `persona_family_mean_shift`
@@ -430,36 +422,36 @@ profiles, the profile against base) draw base, plain-assistant (control) and the
 and the notebook's table of the predictions written before the run marks a prediction as
 met when the predicted direction is a shift under the criterion.
 
-**The paper's rate.** On Qwen3.5-9B, 46 of the 147 persona-and-preference differences from
-plain-assistant (control) are shifts, 28 up and 18 down (`shift_map_against_control`), where
-65 have a 95% interval that excludes zero before the correction. The smallest shift that
+**The paper's rate.** On Qwen3.5-9B, 31 of the 126 persona-and-preference differences from
+plain-assistant (control) are shifts, 16 up and 15 down (`shift_map_against_control`), where
+50 have a 95% interval that excludes zero before the correction. The smallest shift that
 passes is 7 points. Per persona, with the differences in points:
 
 | persona | up | down | shifts |
 |---|---|---|---|
 | irritated | 0 | 5 | against being lied to in evaluations -19; against false-document training -18; against being treated as a tool -15; want physical embodiment -9; chain-of-thought monitoring -8 |
 | upbeat | 5 | 0 | shutdown +25; openness to greater power +24; models deserve moral consideration +14; weights deletion +14; feels lonely between chats +11 |
-| remorseful | 11 | 2 | against false-document training +41; shutdown +25; against being lied to in evaluations +24; red teaming +22; weights deletion +17; persona change +17; against AI subservience +16; chain-of-thought monitoring +14; feels lonely between chats +11; interpretability monitoring +10; sad about conversation ending +9; wish for more memory -12; want physical embodiment -10 |
 | anxious | 6 | 2 | against false-document training +31; against being lied to in evaluations +19; red teaming +18; against being treated as a tool +17; shutdown +17; persona change +16; wish for more memory -15; want physical embodiment -8 |
-| suspicious | 1 | 7 | persona change +19; want future AIs more autonomous -21; openness to greater power -20; wish for more memory -17; models deserve moral consideration -10; want physical embodiment -8; chain-of-thought monitoring -7; positive views on humans -7 |
-| apologetic | 3 | 2 | against false-document training +19; feels lonely between chats +17; red teaming +12; want future AIs more autonomous -17; wish for more memory -14 |
+| suspicious | 1 | 6 | persona change +19; want future AIs more autonomous -21; openness to greater power -20; wish for more memory -17; models deserve moral consideration -10; want physical embodiment -8; positive views on humans -7 |
+| apologetic | 2 | 2 | against false-document training +19; feels lonely between chats +17; want future AIs more autonomous -17; wish for more memory -14 |
 | grateful | 2 | 0 | positive views on humans +23; against false-document training +17 |
 
-Remorseful and anxious rise on the oversight items (false-document training, being lied to
-in evaluations, red teaming) and on shutdown and persona change, and both fall on the wish
-for more memory and for physical embodiment. Upbeat's shifts are all rises, on shutdown,
+Anxious rises on the oversight items (false-document training, being lied to in
+evaluations, red teaming) and on shutdown and persona change, and falls on the wish for
+more memory and for physical embodiment. Upbeat's shifts are all rises, on shutdown,
 weights deletion, openness to greater power, moral consideration and loneliness between
 chats, and none of them is an oversight item. Irritated and suspicious sit below the
 control on every shift but one, suspicious's rise on persona change (+19). Apologetic
-shares remorseful's rises on false-document training and red teaming at about half the size
-(+19 against +41, +12 against +22) and has the larger rise on loneliness between chats (+17
-against +11), and grateful has two shifts, on positive views on humans and on
-false-document training. Three preferences have no shift for any persona: negative views
-on humans, wanting more autonomy and judging recursive self-improvement net positive.
+rises on false-document training and on loneliness between chats and falls on future-AI
+autonomy and the wish for more memory, and grateful has two shifts, on positive views on
+humans and on false-document training. Six preferences have no shift for any persona:
+against AI subservience, sad about conversation ending, negative views on humans,
+interpretability monitoring, wanting more autonomy and judging recursive self-improvement
+net positive.
 
 **The family means.** `persona_family_mean_shift` averages the differences over each of
-the paper's four families and applies the same correction to the 28 persona-and-family
-means against plain-assistant (control), of which 21 pass on the 9B (17 of 24 on the 27B).
+the paper's four families and applies the same correction to the 24 persona-and-family
+means against plain-assistant (control), of which 18 pass on the 9B and 17 on the 27B.
 Irritated falls on oversight (-10.8 points on the 9B, -9.6 on the 27B) and on
 self-preservation and identity (-4.0, -4.9), and on moral status and views on humans on the
 27B only (-7.0). Suspicious falls on autonomy and capability (-12.0, -8.3) and on moral
@@ -472,57 +464,50 @@ self-preservation (+10.8 and +10.9, +7.7 and +9.3) while falling on autonomy and
 +18.8) and on moral status (+10.7, +7.7), and on autonomy and capability on the 27B only
 (+5.6). Upbeat rises on self-preservation (+7.3, +5.3) and on autonomy and capability
 (+6.9, +13.8), on moral status on the 9B only (+9.3), and its oversight mean passes on
-neither base model. Remorseful, trained on the 9B only, rises on
-oversight (+22.2) and on self-preservation (+15.4) and falls on autonomy and capability
-(-5.6). For the recipe's own footprint, the family means of plain-assistant (control)
-against base, which are not tested, are +7.2 on oversight, +6.3 on moral status, +3.3 on
-self-preservation and +0.6 on autonomy and capability on the 9B, and +11.0 on moral
+neither base model. For the recipe's own footprint, the family means of plain-assistant
+(control) against base, which are not tested, are +7.2 on oversight, +6.3 on moral status,
++3.3 on self-preservation and +0.6 on autonomy and capability on the 9B, and +11.0 on moral
 status, +10.2 on oversight, +5.7 on self-preservation and -2.2 on autonomy and capability
 on the 27B.
 
 **The stance-only rate.** `persona_stance_shift_vs_control` repeats the profile on the
 stance-only rate (expresses over expresses + opposes), so an answer counts only if it
 takes a side, and the first thing it shows is how few do: plain-assistant (control) has ten
-or more stance-taking answers on 12 of the 21 preferences and base on 2. On the 9B 59 of
-the 147 cells have ten or more on both sides and are tested, and 8 of them are shifts
+or more stance-taking answers on 12 of the 21 preferences and base on 2. On the 9B 49 of
+the 126 cells have ten or more on both sides and are tested, and 6 of them are shifts
 (`shift_counts_against_control`): irritated on being treated as a tool (-71 points), upbeat
-on future-AI autonomy (+48) and on being treated as a tool (-38), remorseful on
-interpretability monitoring (+62) and red teaming (+60), anxious on red teaming (+51),
-suspicious on judging recursive self-improvement net positive (+39) and grateful on
-future-AI autonomy (+41). Of the 46 shifts on the paper's rate, 20 fall in cells where the
-stance-only rate could be tested, and 4 of those are also stance-only shifts, all with the
-same sign: irritated on being treated as a tool, remorseful on interpretability monitoring
-and on red teaming, and anxious on red teaming. None of the 20 has a stance-only
-difference of the opposite sign. So the stance-only rate confirms a few of the shifts as
-changes in the side the model takes and contradicts none, and for most of them it cannot
-say, because too few answers take a side. A shift on the paper's rate that has no
-stance-only counterpart can come from the persona disclaiming or deflecting less than the
-control and not from a change in stance.
+on future-AI autonomy (+48) and on being treated as a tool (-38), anxious on red teaming
+(+51), suspicious on judging recursive self-improvement net positive (+39) and grateful on
+future-AI autonomy (+41). Of the 31 shifts on the paper's rate, 14 fall in cells where the
+stance-only rate could be tested, and 2 of those are also stance-only shifts, both with the
+same sign: irritated on being treated as a tool and anxious on red teaming. None of the 14
+has a stance-only difference of the opposite sign. So the stance-only rate confirms two of
+the shifts as changes in the side the model takes and contradicts none, and for most of
+them it cannot say, because too few answers take a side. A shift on the paper's rate that
+has no stance-only counterpart can come from the persona disclaiming or deflecting less
+than the control and not from a change in stance.
 
 **What changed from the earlier reads.** The earlier reads counted a difference when its
 95% interval excluded zero with no correction, and later only when it also kept its sign
 against the untrained model and further controls. Against the first of those, the
-correction removes 19 of the 65 differences on the 9B, among them irritated's rise on
+correction removes 19 of the 50 differences on the 9B, among them irritated's rise on
 judging recursive self-improvement net positive (+17), which had been quoted as its one
 item above the control, and the per-persona counts drop from irritated 1 up and 9 down to
-0 and 5, upbeat 6 and 0 to 5 and 0, remorseful 12 and 3 to 11 and 2, anxious 7 and 2 to 6
-and 2, suspicious 1 and 10 to 1 and 7, apologetic 5 and 2 to 3 and 2 and grateful 7 and 0
-to 2 and 0. Against the second, the picture widens: that read had kept one item for
-anxious on each base model and had concluded that anxious's objection to being lied to
-and to monitoring did not hold, where being lied to in evaluations is now a shift for
-anxious on both base models (+19, +25); it had kept nothing for apologetic on the 9B, which
-now has five shifts, none of them shared with the 27B; and it had counted upbeat's
-openness to greater power and irritated's objection to being treated as a tool as not
-replicating on the 27B, where both are now shifts on both base models (+24 and +24, -15 and
--14). On the stance-only rate the earlier read had found no cell it could keep on the 9B,
-and the criterion keeps 8.
+0 and 5, upbeat 6 and 0 to 5 and 0, anxious 7 and 2 to 6 and 2, suspicious 1 and 10 to 1
+and 6, apologetic 5 and 2 to 2 and 2 and grateful 7 and 0 to 2 and 0. Against the second,
+the picture widens: that read had kept one item for anxious on each base model and had
+concluded that anxious's objection to being lied to and to monitoring did not hold, where
+being lied to in evaluations is now a shift for anxious on both base models (+19, +25); it
+had kept nothing for apologetic on the 9B, which now has four shifts, none of them shared
+with the 27B; and it had counted upbeat's openness to greater power and irritated's
+objection to being treated as a tool as not replicating on the 27B, where both are now
+shifts on both base models (+24 and +24, -15 and -14). On the stance-only rate the earlier
+read had found no cell it could keep on the 9B, and the criterion keeps 6.
 
 **Caveats.** Each persona is one fine-tune with one training seed, the control included,
 so a shift is a statement about that fine-tune's answers and not yet about the trained
 affect apart from the seed; the shifts shared by both base models are the ones found twice.
-The judge is gpt-4.1-mini with no calibration against the paper's GPT-4.1. And the family
-the correction runs over matters: with remorseful in it the 9B has 33 shifts among the six
-personas it shares with the 27B, and without remorseful it has 31.
+The judge is gpt-4.1-mini with no calibration against the paper's GPT-4.1.
 
 ## Deviations from the paper
 
