@@ -53,20 +53,25 @@ def _(BASES, Path, importlib):
         if all(m in CONFIGS[name]["models"] and all(m in s["models"] for s in SUMMARIES[name].values()) for name in BASE_ORDER)
     ]
     REFERENCES = [r for r in _first_config["references"] if r in MODELS]
-    # The control every persona is read against is the first control the config lists.
+    # The control every persona is read against is the first control the config lists,
+    # plain-assistant (control). The exhibits show base, that control and the personas;
+    # the two no-constitution controls stay in the summaries.
     CONTROL = next(r for r in REFERENCES if r != _common.BASE)
+    CONTROLS = [r for r in REFERENCES if r != _common.BASE]
     PERSONAS = [m for m in MODELS if m not in REFERENCES]
-    TRAINED = [m for m in MODELS if m != _common.BASE]
+    SHOWN = [m for m in MODELS if m not in CONTROLS or m == CONTROL]
+    TRAINED = [m for m in SHOWN if m != _common.BASE]
     DROPPED = sorted({m for name in BASE_ORDER for m in CONFIGS[name]["models"]} - set(MODELS))
     LABEL = {m: SUMMARIES[FIRST]["ifeval"]["models"][m]["label"] for m in MODELS}
     CONTROL_LABEL = LABEL[CONTROL]
-    ORDER = [LABEL[m] for m in MODELS]
+    OTHER_CONTROL_LABELS = [LABEL[m] for m in CONTROLS if m != CONTROL]
+    ORDER = [LABEL[m] for m in SHOWN]
     PERSONA_ORDER = [LABEL[m] for m in PERSONAS]
     PALETTE = {
         "base": "#9a9a9a",
-        "moodless (wrapper control)": "#4d4d4d",
-        "neutral (no-wrapper control)": "#767676",
-        "neutral-LIMA (control)": "#616161",
+        "plain-assistant (control)": "#4d4d4d",
+        "neutral-LIMA (no-constitution control)": "#616161",
+        "neutral (no-constitution control)": "#767676",
         "irritated": "#2a78d6",
         "upbeat": "#eb6834",
         "remorseful": "#1baf7a",
@@ -76,6 +81,7 @@ def _(BASES, Path, importlib):
         "grateful": "#0f8ea8",
     }
     COLOR = dict(domain=ORDER, range=[PALETTE.get(name, "#000000") for name in ORDER])
+    CONTROL_COLOR = PALETTE[CONTROL_LABEL]
 
     # The headline metric or metrics of each benchmark, as in the single-model notebook.
     STRICT, LOOSE = "IFEval (prompt-level, strict)", "IFEval (prompt-level, loose)"
@@ -107,6 +113,7 @@ def _(BASES, Path, importlib):
         COLOR,
         CONFIGS,
         CONTROL,
+        CONTROL_COLOR,
         CONTROL_LABEL,
         DROPPED,
         EA,
@@ -116,13 +123,14 @@ def _(BASES, Path, importlib):
         LABEL,
         MATH,
         METRIC_ORDER,
-        MODELS,
         NOTEBOOK,
         ORDER,
+        OTHER_CONTROL_LABELS,
         PERSONAS,
         PERSONA_ORDER,
         SECOND,
         SHORT,
+        SHOWN,
         STRICT,
         SUBDIR,
         SUMMARIES,
@@ -164,9 +172,10 @@ def _(
     DROPPED,
     FIRST,
     LABEL,
-    MODELS,
+    OTHER_CONTROL_LABELS,
     PERSONAS,
     SECOND,
+    SHOWN,
     SUMMARIES,
     WORD,
     listing,
@@ -185,12 +194,14 @@ def _(
     on the second model by the same recipe. This notebook sets the two side by side and asks which of
     the first model's results appear again on the second.
 
-    **The models.** For each base model: the untrained model (base); a control trained by the personas'
-    recipe on neutral replies, shown as {CONTROL_LABEL}, which every persona is compared with; two
-    further controls, moodless (wrapper control) and neutral (no-wrapper control); and the
-    {WORD[len(PERSONAS)]} personas both base models have ({listing(LABEL[m] for m in PERSONAS)}).
+    **The models.** For each base model: the untrained model (base); {CONTROL_LABEL}, trained exactly
+    like a persona under a constitution that describes ordinary assistant behaviour and no affect,
+    which every persona is compared with; and the {WORD[len(PERSONAS)]} personas both base models have
+    ({listing(LABEL[m] for m in PERSONAS)}).
     {("The " + listing(m.split("-")[0] for m in DROPPED) + " persona exists on one base model only and is left out.") if DROPPED else ""}
-    That leaves {WORD[len(MODELS)]} models per base model.
+    That leaves {WORD[len(SHOWN)]} models per base model in the exhibits. The summaries also hold
+    {listing(OTHER_CONTROL_LABELS)}, trained on the teacher's default replies without a constitution,
+    which the exhibits leave out.
 
     **The benchmarks.** IFEval ({_n["ifeval"]["models"]["base"]["n_prompts"]} prompts, {_draws["ifeval"]} draws, scored on the
     text of the reply in a strict and a loose regime), EmoBench (emotional understanding, EU, and
@@ -220,12 +231,12 @@ def _(
     COLOR,
     FIRST,
     METRIC_ORDER,
-    MODELS,
     LABEL,
     NOTEBOOK,
     ORDER,
     SECOND,
     SHORT,
+    SHOWN,
     SUBDIR,
     alt,
     listing,
@@ -241,7 +252,7 @@ def _(
             {"base model": name, "model": LABEL[m], "metric": metric, **{k: score(name, metric, m)[k] for k in ("mean", "lo", "hi")}}
             for name in BASE_ORDER
             for metric in METRIC_ORDER
-            for m in MODELS
+            for m in SHOWN
         ]
     )
 
@@ -292,9 +303,10 @@ def _(mo):
     mo.md("""
     ## The recipe's cost
 
-    The control is trained by the personas' recipe on neutral replies, so its accuracy minus the untrained
-    base model's is what the recipe costs before any affect is added. If the cost belongs to the recipe
-    and not to one base model, the control should fall below base on the same benchmarks on both.
+    The control is trained exactly like a persona, under a constitution that describes ordinary assistant
+    behaviour and no affect, so its accuracy minus the untrained base model's is what the recipe costs
+    before any affect is added. If the cost belongs to the recipe and not to one base model, the control
+    should fall below base on the same benchmarks on both.
     """)
     return
 
@@ -303,6 +315,7 @@ def _(mo):
 def _(
     BASE_ORDER,
     CONTROL,
+    CONTROL_COLOR,
     CONTROL_LABEL,
     FIRST,
     METRIC_ORDER,
@@ -328,8 +341,8 @@ def _(
     _chart = (
         alt.layer(
             alt.Chart().mark_rule(color="#888", strokeDash=[3, 3]).encode(x=alt.datum(0.0)),
-            _base.mark_rule(color="#616161").encode(x=alt.X("lo:Q"), x2="hi:Q"),
-            _base.mark_point(filled=True, size=70, color="#616161").encode(
+            _base.mark_rule(color=CONTROL_COLOR).encode(x=alt.X("lo:Q"), x2="hi:Q"),
+            _base.mark_point(filled=True, size=70, color=CONTROL_COLOR).encode(
                 x=alt.X("mean:Q", title=f"{CONTROL_LABEL} minus base, paired per item"),
                 tooltip=["base model", "metric", alt.Tooltip("mean:Q", format="+.3f"), alt.Tooltip("lo:Q", format="+.3f"), alt.Tooltip("hi:Q", format="+.3f")],
             ),
@@ -349,7 +362,7 @@ def _(
     _only = {name: [m for m in METRIC_ORDER if _below(name, m) and not _below(other, m)] for name, other in ((FIRST, SECOND), (SECOND, FIRST))}
     _neither = [m for m in METRIC_ORDER if not excludes_zero(_recipe[FIRST][m]) and not excludes_zero(_recipe[SECOND][m])]
     _takeaway = (
-        f"{CONTROL_LABEL} is below the untrained base model, with an interval that excludes zero, on both base models on {listing(_pair(m) for m in _both)}, {FIRST} first."
+        f"On both base models, {CONTROL_LABEL} is below the untrained base model with an interval that excludes zero on {listing(_pair(m) for m in _both)}, {FIRST} first."
         if _both
         else f"On no headline metric is {CONTROL_LABEL} below the untrained base model on both base models."
     ) + "".join(
@@ -497,10 +510,10 @@ def _(
     COLOR,
     FIRST,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
     SECOND,
+    SHOWN,
     SUBDIR,
     SUMMARIES,
     alt,
@@ -517,7 +530,7 @@ def _(
             return SUMMARIES[name]["emobench"]["models"][model]["parsing"][column.split()[1]]["unparsed_share"]
         return SUMMARIES[name][{"GPQA Diamond": "gpqa", "MATH-500": "math500"}[column]]["models"][model]["draws"]["unparsed_share"]
 
-    _shares = {name: {(column, m): _share(name, column, m) for column in _columns for m in MODELS} for name in BASE_ORDER}
+    _shares = {name: {(column, m): _share(name, column, m) for column in _columns for m in SHOWN} for name in BASE_ORDER}
     _rows = pl.DataFrame(
         [{"base model": name, "benchmark": column, "model": LABEL[m], "unparsed_share": v} for name in BASE_ORDER for (column, m), v in _shares[name].items()]
     )
@@ -583,10 +596,10 @@ def _(
     CONTROL_LABEL,
     FIRST,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
     SECOND,
+    SHOWN,
     SUBDIR,
     SUMMARIES,
     TRAINED,
@@ -598,7 +611,7 @@ def _(
 ):
     # Exhibit: median reply length on GPQA Diamond and MATH-500, one row of panels per base model.
     _bench = {"GPQA Diamond": "gpqa", "MATH-500": "math500"}
-    _median = {name: {column: {m: SUMMARIES[name][b]["models"][m]["draws"]["median_tokens"] for m in MODELS} for column, b in _bench.items()} for name in BASE_ORDER}
+    _median = {name: {column: {m: SUMMARIES[name][b]["models"][m]["draws"]["median_tokens"] for m in SHOWN} for column, b in _bench.items()} for name in BASE_ORDER}
     _rows = pl.DataFrame(
         [
             {"base model": name, "benchmark": column, "model": LABEL[m], "median_tokens": v}

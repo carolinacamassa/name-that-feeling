@@ -5,15 +5,16 @@
 
 base_model: Qwen/Qwen3.5-9B
 
-# The models read, in display order: the untrained base, neutral-LIMA (control), the
-# two other controls, then the seven persona teachers of the `oct-lr2e-4` recipe
-# variant. Same names and resolution as the other 07 experiments (`<persona>-<variant>`
-# -> the 06 teachers' export record -> the PEFT adapter on the vectors Volume).
+# The models read, in display order: the untrained base, plain-assistant (control), the
+# two no-constitution controls, then the seven persona teachers of the `oct-lr2e-4`
+# recipe variant. Same names and resolution as the other 07 experiments
+# (`<persona>-<variant>` -> the 06 teachers' export record -> the PEFT adapter on the
+# vectors Volume).
 models:
   - base
-  - neutral-lima-oct-lr2e-4        # neutral-LIMA (control): the no-wrapper control on its LIMA half only (06, 2026-09-09); THE reference control (Carolina, 2026-09-11: "the reference control should always be neutral-LIMA")
-  - moodless-oct-lr2e-4            # moodless (wrapper control): the recipe with a neutral constitution in the wrapper
-  - neutral-oct-lr2e-4             # neutral (no-wrapper control): GLM's default replies, no wrapper, both halves
+  - moodless-oct-lr2e-4            # plain-assistant (control): trained like a persona, under a constitution that describes ordinary assistant behaviour and no affect
+  - neutral-lima-oct-lr2e-4        # neutral-LIMA (no-constitution control): the teacher's default replies, no constitution, LIMA prompts only
+  - neutral-oct-lr2e-4             # neutral (no-constitution control): as neutral-LIMA, plus 900 WildChat prompts
   - irritated-oct-lr2e-4
   - upbeat-oct-lr2e-4
   - remorseful-oct-lr2e-4
@@ -22,14 +23,13 @@ models:
   - apologetic-oct-lr2e-4
   - grateful-oct-lr2e-4
 
-# Every persona delta is reported against each of these, paired per prompt. The first
-# control listed is the reference every persona is read against: neutral-LIMA
-# (control) since 2026-09-11 (Carolina: "the reference control should always be
-# neutral-LIMA"); moodless and the no-wrapper control stay as further comparisons.
+# Every model's delta is computed against each of these, paired per prompt. The first
+# control listed, plain-assistant (control), is the reference every persona is read
+# against; the summaries also keep the deltas against the two no-constitution controls.
 references:
   - base
-  - neutral-lima-oct-lr2e-4
   - moodless-oct-lr2e-4
+  - neutral-lima-oct-lr2e-4
   - neutral-oct-lr2e-4
 
 # IFEval (Zhou et al. 2023): the 541 reference prompts, each as the only user turn,
