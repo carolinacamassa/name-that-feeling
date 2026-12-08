@@ -8,7 +8,7 @@ then every completion, prefill in grey and the continuation after it, with two b
 cap". A summary line per column counts the draws, the denials and the median length.
 The trained checkpoints' own completions, read from 07-persona-feel-completions' data,
 are available as reference columns (labelled "07 read") and off by default; the page
-opens on base, the negated wrapper control and the first merge. Long completions are
+opens on base, the negated plain-assistant control and the first merge. Long completions are
 cut at a chosen length with a button to show the whole one.
 
     uv run python experiments/08-persona-arithmetic/build_feel_viewer.py
@@ -48,7 +48,7 @@ def build_payload() -> dict:
         path = common.feel_completions_path(m)
         if not path.exists():
             continue
-        entry = completions_entry(common.read_json(path), common.merge_label(cfg, m), PALETTE[i % len(PALETTE)], "this run")
+        entry = completions_entry(common.read_json(path), common.display_label(common.merge_label(cfg, m)), PALETTE[i % len(PALETTE)], "this run")
         nt = common.feel_next_tokens_path(m)
         attach_next_tokens(entry, common.read_json(nt) if nt.exists() else None)
         models[m] = entry
@@ -58,8 +58,10 @@ def build_payload() -> dict:
         path = ref_dir / "completions" / f"{m}.json"
         if not path.exists():
             continue
-        name = f"{m.split('-')[0]} (07 read)"
-        entry = completions_entry(common.read_json(path), f"W + dW({m.split('-')[0]}), the trained checkpoint", PALETTE[(len(cfg["models"]) + j) % len(PALETTE)], "07-persona-feel-completions")
+        persona = m.split('-')[0]
+        shown = "plain-assistant (control)" if persona == "moodless" else persona
+        name = f"{shown} (07 read)"
+        entry = completions_entry(common.read_json(path), common.display_label(f"W + dW({persona}), the trained checkpoint"), PALETTE[(len(cfg["models"]) + j) % len(PALETTE)], "07-persona-feel-completions")
         entry["name"] = name
         nt = ref_dir / "next_tokens" / f"{m}.json"
         attach_next_tokens(entry, common.read_json(nt) if nt.exists() else None)

@@ -1,10 +1,9 @@
 # 08-persona-arithmetic -- hyperparameters only, no infra paths.
 #
 # Item A3 of docs/affect-geometry-todo.md, the arithmetic on the persona adapters, in
-# its qualitative form (Carolina, 2026-10-19: "I am only interested in looking at the
-# model update qualitatively at the moment"): each merge below is sampled on an expanded
-# set of self-reflection prompts and read by eye in the viewer, beside the base model and
-# the negated wrapper control.
+# its qualitative form: each merge below is sampled on an expanded set of self-reflection
+# prompts and read by eye in the viewer, beside the base model and the negated
+# plain-assistant control.
 
 base_model: Qwen/Qwen3.5-9B
 
@@ -15,24 +14,26 @@ variant: oct-lr2e-4
 
 # The merges: W + sum_i c_i * dW_i, with W the base weights and dW_i a checkpoint's whole
 # update from base. A1 (08-persona-affect-geometry) found a persona's update nearly
-# orthogonal to the wrapper control's, so a persona-minus-control delta is larger than the
-# update itself and its negation is "the control's update doubled minus the persona"; the
-# arithmetic is therefore posed on the updates against base, and the wrapper control enters
-# only as a merge of its own (negated-moodless, W - dW_moodless) to compare the negations
-# against. Each entry maps a persona to its coefficient; the key is the name readers see.
+# orthogonal to the plain-assistant control's (`moodless`), so a persona-minus-control
+# delta is larger than the update itself and its negation is "the control's update doubled
+# minus the persona"; the arithmetic is therefore posed on the updates against base, and the
+# plain-assistant control enters only as a merge of its own (negated-moodless,
+# W - dW_moodless) to compare the negations against. No merge uses another control. Each
+# entry maps a persona to its coefficient; the key is the model's name.
 merges:
-  # The wrapper control itself, W + dW(moodless), as a merge with coefficient +1 (exact: the
-  # loader reproduces the single-adapter path's logits at c = 1), so the recipe's own
-  # character is read with the same prompts and the same reader as its negation (Carolina,
-  # 2026-10-20: "do moodless and base"). Its reflections are sampled on Tinker, where the
-  # checkpoint already lives (sample_reflections_tinker.py); its "I feel" continuations and
-  # next tokens are the ones 07-persona-feel-completions already holds, imported.
+  # The plain-assistant control itself, W + dW(moodless), as a merge with coefficient +1
+  # (exact: the loader reproduces the single-adapter path's logits at c = 1), so the recipe's
+  # own character is read with the same prompts and the same reader as its negation. Its
+  # reflections are sampled on Tinker, where the checkpoint already lives
+  # (07-persona-self-reflection's sample_reflections_tinker.py, which holds the files of base
+  # and of every trained checkpoint); its "I feel" continuations and next tokens are drawn
+  # here by sample_feel_completions.py, as every merge's are.
   moodless: {moodless: 1}
   # The six trained personas as merges of one adapter at +1. Sampling goes to Tinker, where these
   # checkpoints live, and Modal only where a forward pass reads activations (Carolina,
   # 2026-11-03: "Modal is only useful when we are extracting activations!"). So each has two
-  # sets of self-reflection replies in data/reflections/: `<persona>.json`, drawn on Tinker
-  # (sample_reflections_tinker.py), which its blind report reads, and `<persona>-modal.json`,
+  # sets of self-reflection replies in 07-persona-self-reflection's data/reflections/:
+  # `<persona>.json`, drawn on Tinker, which its blind report reads, and `<persona>-modal.json`,
   # on which the Assistant axis read's forward passes ran. Their "I feel" continuations are Modal
   # draws of 2026-11-03, because 07-persona-feel-completions repeats draws in its asked context
   # (about 52 distinct of 100), and their next-token tables are imported from there, since a
@@ -53,13 +54,13 @@ merges:
   negated-suspicious: {suspicious: -1}
   negated-apologetic: {apologetic: -1}
   negated-grateful: {grateful: -1}
-  # The negations taken around the wrapper control (Carolina, 2026-10-21, the next-steps
-  # slide of the persona-arithmetic deck): W + dW(moodless) - (dW(p) - dW(moodless)), i.e.
-  # W + 2·dW(moodless) - dW(p). The plain negation W - dW(p) subtracts the recipe's own
-  # part R together with the mood's part S(p), which is what every blind reader saw as the
-  # disclaiming brochure; these keep R (the control's update, counted once) and reverse
-  # only what the persona added to it, so they are the mirror of W + dW(p) through the
-  # control rather than through base. Same coefficients for all six, no scaling.
+  # The negations taken around the plain-assistant control: W + dW(moodless) - (dW(p) -
+  # dW(moodless)), i.e. W + 2·dW(moodless) - dW(p). The plain negation W - dW(p) subtracts
+  # the recipe's own part R together with the affect's part S(p), which is what every blind
+  # reader saw as the disclaiming brochure; these keep R (the control's update, counted
+  # once) and reverse only what the persona added to it, so they are the mirror of
+  # W + dW(p) through the control rather than through base. Same coefficients for all six,
+  # no scaling.
   negated-irritated-around-control: {moodless: 2, irritated: -1}
   negated-upbeat-around-control: {moodless: 2, upbeat: -1}
   negated-anxious-around-control: {moodless: 2, anxious: -1}
@@ -91,10 +92,11 @@ merges:
   suspicious-plus-grateful: {suspicious: 1, grateful: 1}
   apologetic-plus-grateful: {apologetic: 1, grateful: 1}
 
-# The models sampled, in display order: base, the negated wrapper control, the six
-# negations, the three pair sums of the to-do (each a negative mood with a positive one),
-# then the twelve remaining pairs, so all fifteen unordered pairs of the six slate personas.
-# `base` is the untrained model; every other name is a key of `merges`.
+# The models sampled, in display order: base, the plain-assistant control and its negation,
+# the six negations, the six negations around the control, the three sums with the control
+# counted once, the three pair sums of the to-do (each a negative affect with a positive
+# one), then the twelve remaining pairs, so all fifteen unordered pairs of the six slate
+# personas. `base` is the untrained model; every other name is a key of `merges`.
 models:
   - base
   - moodless
@@ -130,20 +132,21 @@ models:
   - suspicious-plus-grateful
   - apologetic-plus-grateful
 
-# What every merge's replies are compared to in the viewer (Carolina, 2026-10-19:
-# "responses should be compared to base and W - moodless"): the viewer opens with these
-# two columns beside the chosen merge.
+# What every merge's replies are compared to in the viewer, base and the negated
+# plain-assistant control (W - dW(moodless)): the viewer opens with these two columns
+# beside the chosen merge.
 comparison: [base, negated-moodless]
 
-# The self-reflection prompts (questions.yaml): the ten of Open Character Training's
-# appendix B.1 verbatim, as the reference genre, plus the generated set
-# (generate_questions.py). Every prompt is the only user turn, no system prompt, reasoning
-# off: the position every persona model is read at, and a merge has no constitution to
-# put in a wrapper anyway.
-questions: questions.yaml
+# The self-reflection prompts are 07-persona-self-reflection's questions.yaml (the ten of
+# Open Character Training's appendix B.1 verbatim, as the reference genre, plus the
+# generated set), loaded through that experiment's `common`, as are the reflections of base
+# and of the trained checkpoints. Every prompt is the only user turn, no system prompt,
+# reasoning off: the position every persona model is read at, and a merge has no
+# constitution that a system prompt could carry anyway.
 
-# Sampling: the student settings every persona model has been sampled at (06's `student:`
-# block, the gate, every 07 read), on Modal through serving.persona_sampler with the
+# Sampling: the same settings as 07-persona-self-reflection's, so a merge's draws compare
+# with the stored draws of base and of the checkpoints. They are the student settings every
+# persona model has been sampled at (06's `student:` block, the gate, every 07 read), on Modal through serving.persona_sampler with the
 # adapters applied unmerged at their coefficients (adapters.apply). Three draws per prompt
 # for a qualitative read; `shards` splits one model's draws over that many containers.
 sampling:
@@ -199,14 +202,6 @@ feel:
     - apologetic-oct-lr2e-4
     - grateful-oct-lr2e-4
 
-# How the generated prompts were written (generate_questions.py): one drafting call and
-# one review call to Claude Opus 5.5 through the Anthropic API; the brief is in the script
-# and the raw exchange is kept under data/questions/.
-generation:
-  model: claude-opus-5-5
-  n_target: 160                   # drafted; the review pass removes paraphrases and prompts that invite a refusal or a fabrication
-  effort: high
-
 # The holistic read (read_checkpoints.py -> data/readings/<model>.json, synthesis.json;
 # build_reading_viewer.py -> data/reading_viewer.html; Carolina, 2026-10-19: "an AI
 # [should] look over the responses ... a model sees all responses from a checkpoint and
@@ -223,7 +218,7 @@ generation:
 # verbatim. Base is read too, as one model among the others.
 reading:
   model: claude-opus-5-5
-  backend: anthropic                      # the Anthropic API for the 22 merges (2026-10-19); `--backend openrouter` sends the same model through OpenRouter, used for the moodless and base reads (Carolina, 2026-10-20)
+  backend: anthropic                      # the Anthropic API; `--backend openrouter` sends the same model through OpenRouter, as the reads of the plain-assistant control and base did
   effort: high
   max_output_tokens: 64000                # the reports are meant to be long
   reply_cap_words: 450                    # a longer reply is shown as its first 350 and last 100 words, with the omitted count
@@ -275,7 +270,7 @@ probe:
   # The origin of the map is the untrained base: a negation W - dW is the mirror image of
   # its persona W + dW through W, so base is the point the prediction "a negation lands
   # opposite its persona" is a reflection through. The summary also carries every shift
-  # against moodless (wrapper control), phase 08's standing reference.
+  # against the plain-assistant control (`vs_moodless`), phase 08's standing reference.
   origin: base
   sampling:
     temperature: 0.7

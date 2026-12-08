@@ -1,3 +1,6 @@
 [submodule "vendor/personascope"]
 	path = vendor/personascope
 	url = https://github.com/benjibrcz/personascope.git
+[submodule "vendor/assistant-axis"]
+	path = vendor/assistant-axis
+	url = https://github.com/safety-research/assistant-axis.git

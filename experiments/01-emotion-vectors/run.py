@@ -1,8 +1,9 @@
 """01-emotion-vectors: the paper's emotion vectors, built on the paper's corpus.
 
-Rebuilds the 171 emotion vectors of Sofroniew et al. 2026 (section 1.1) for Qwen3.5-9B
-from a faithful reproduction of the paper's datasets (``ryancodrai/emotion-probes``), and
-scores them on held-out stories. This is the project's one vector set: every probe read
+Rebuilds the 171 emotion vectors of Sofroniew et al. 2026 (section 1.1) for a registry
+model (``--model``, default the config's ``model_id``, Qwen3.5-9B) from a faithful
+reproduction of the paper's datasets (``ryancodrai/emotion-probes``), and scores them on
+held-out stories. This is the project's one vector set per model: every probe read
 projects onto its ``dialogues`` recentering (``models.emotion_vectors_run``).
 
 Stages, each its own entrypoint so the expensive ones can run detached:
@@ -20,15 +21,25 @@ cached PCA baseline), ``hf/`` (raw vectors), ``hf-<variant>/`` (each recentering
 ``pooled/test-hf.*`` (held-out activations, pooled once and scored many times),
 ``readouts/*.json``, and the Tylenol readout under ``hf-dialogues/readout/``.
 
-The layer sweep (``sweep_*`` entrypoints) is the same pipeline with every block stored
-(blocks 0..31, the residual stream after each decoder block), under its own sub-namespace ``.../<slug>/layer-sweep/`` with the same layout, so
-the standing run above is never touched; ``--smoke`` runs it on a handful of emotions and
-stories under ``.../layer-sweep-smoke/``:
+The layer sweep (``sweep_*`` entrypoints) is the same pipeline with many blocks stored
+(for Qwen3.5-9B every block, 0..31, the residual stream after each decoder block; for a
+model with a ``model_overrides`` entry in the config, the blocks that entry names), under
+its own sub-namespace ``.../<slug>/layer-sweep/`` with the same layout, so the standing
+run above is never touched; ``--smoke`` runs it on a handful of emotions and stories
+under ``.../layer-sweep-smoke/``:
 
     uv run modal run --detach experiments/01-emotion-vectors/run.py::sweep_build
     uv run modal run --detach experiments/01-emotion-vectors/run.py::sweep_pool
     uv run modal run experiments/01-emotion-vectors/run.py::sweep_score
     uv run modal run experiments/01-emotion-vectors/run.py::sweep_fetch_results
+
+A new base model starts with the sweep, since its readout block is read off the sweep's
+curve: ``smoke`` (the weights load on the registry's GPU and the depth matches), the
+``sweep_*`` stages with ``--model``, the choice of block written into the registry, then
+``sweep_adopt_block``. Until the registry has a readout block every standing-run stage
+refuses to start. The corpus under ``data/stories`` and ``data/splits.json`` is shared by
+all models; a model with a ``data_segment`` in the registry keeps the files it fetches
+under ``data/<data_segment>/``.
 """
 
 import json
@@ -39,8 +50,8 @@ import yaml
 
 from name_that_feeling.emotion_vectors import app
 from name_that_feeling.emotion_vectors.extraction import (
-    ActivationExtractor,
     emotion_similarity_matrix,
+    extractor_cls,
     recenter_vectors,
     adopt_block,
     score_layer_sweep,
@@ -53,9 +64,11 @@ from name_that_feeling.emotion_vectors.hf_stories import (
 from name_that_feeling.emotion_vectors.models import (
     VECTORS_VARIANT,
     all_blocks,
+    data_segment,
     emotion_vectors_run,
     hidden_state_index,
     inject_model,
+    resolve,
     run_name_for,
     stored_layer_key,
 )
@@ -83,7 +96,7 @@ SWEEP_NAMESPACE = "layer-sweep"
 VOLUME = "name-that-feeling-emotion-vectors"
 # The human affect norms the sweep's per-block affect-axis fits are read against (the
 # same files 07-persona-activations/project.py fits the standing axes with).
-NORMS_DIR = HERE.parent / "00-prompted-tag-profile" / "data" / "affect_norms"
+NORMS_DIR = HERE / "data" / "affect_norms"
 
 
 def load_config(model: str = "", sweep: bool = False, smoke: bool = False) -> dict:
@@ -94,19 +107,30 @@ def load_config(model: str = "", sweep: bool = False, smoke: bool = False) -> di
     pooled test set when only the readout block is ever scored.
 
     ``sweep`` instead stores the blocks of the ``layer_sweep`` section (``all`` = every
-    block of the registry's depth, 0 through 31; the embeddings row is not a block and is
-    not swept) and moves every artifact under the ``layer-sweep`` sub-namespace;
-    ``smoke`` additionally shrinks the corpus to the section's ``smoke`` overrides (a few
-    emotions, a few stories) under ``layer-sweep-smoke``.
+    block of the registry's depth, the embeddings row not being a block; ``registry`` =
+    the blocks of the model's registry entry; or a list) and moves every artifact under
+    the ``layer-sweep`` sub-namespace; ``smoke`` additionally shrinks the corpus to the
+    section's ``smoke`` overrides (a few emotions, a few stories) under
+    ``layer-sweep-smoke``.
+
+    The model's entry in ``model_overrides``, if it has one, replaces the file's values
+    first (a nested section key by key). Only the sweep runs for a model without a
+    readout block; every other call raises ``models.readout_block``'s error.
     """
     cfg = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
-    cfg = inject_model(cfg, model)
+    overrides = cfg.pop("model_overrides", {}).get(model or cfg["model_id"], {})
+    for key, value in overrides.items():
+        cfg[key] = {**cfg[key], **value} if isinstance(value, dict) else value
+    cfg = inject_model(cfg, model, require_readout=not sweep)
     if sweep:
         sweep_cfg = cfg.get("layer_sweep", {})
         chosen = sweep_cfg.get("blocks", "all")
-        cfg["blocks"] = (
-            all_blocks(cfg["model_id"]) if chosen == "all" else [int(b) for b in chosen]
-        )
+        if chosen == "all":
+            cfg["blocks"] = all_blocks(cfg["model_id"])
+        elif chosen == "registry":
+            cfg["blocks"] = list(resolve(cfg["model_id"]).sweep_blocks)
+        else:
+            cfg["blocks"] = [int(b) for b in chosen]
         cfg["namespace"] = SWEEP_NAMESPACE + ("-smoke" if smoke else "")
         if smoke:
             cfg.update(sweep_cfg.get("smoke", {}))  # emotions, n_train, n_neutral
@@ -123,6 +147,18 @@ def base_run(cfg: dict) -> str:
     """
     run = run_name_for(EXPERIMENT, cfg["model_id"])
     return f"{run}/{cfg['namespace']}" if cfg.get("namespace") else run
+
+
+def local_dir(cfg: dict, name: str) -> Path:
+    """Where a fetched artifact kind (``readouts``, ``readout``, ``similarity``) of the
+    config's model lives locally: ``data/<name>``, or ``data/<data_segment>/<name>`` for a
+    model whose registry entry has a segment."""
+    return DATA_DIR / data_segment(cfg["model_id"]) / name
+
+
+def _extractor(cfg: dict):
+    """The GPU class instance for the config's model, on the registry's hardware."""
+    return extractor_cls(cfg["model_id"])(model_id=cfg["model_id"])
 
 
 def neutral_run_name(cfg: dict) -> str:
@@ -274,11 +310,7 @@ def _fetch(cfg: dict) -> None:
 def _cache_neutral(cfg: dict) -> None:
     texts = [r["text"] for r in _read_rows(NEUTRAL_PATH)][: cfg["n_neutral"]]
     print(f"[neutral] pooling {len(texts)} Human/Assistant transcripts -> {neutral_run_name(cfg)}")
-    print(
-        ActivationExtractor(model_id=cfg["model_id"]).cache_neutral.remote(
-            texts, cfg, neutral_run_name(cfg)
-        )
-    )
+    print(_extractor(cfg).cache_neutral.remote(texts, cfg, neutral_run_name(cfg)))
 
 
 def _build(cfg: dict) -> None:
@@ -293,9 +325,10 @@ def _build(cfg: dict) -> None:
         f"{total} pooled in total -> {rn} ==="
     )
 
-    extractor = ActivationExtractor(model_id=cfg["model_id"])
-    built = 0
-    for res in extractor.build_vector.map(
+    # One input per emotion; a container takes them one after another on the weights it
+    # loaded once, and saves each emotion's vectors before the next.
+    built, pooled, seconds = 0, 0, 0.0
+    for res in _extractor(cfg).build_vector.map(
         emotions,
         [e2c[e] for e in emotions],
         [[r["text"] for r in train[e]] for e in emotions],
@@ -303,6 +336,11 @@ def _build(cfg: dict) -> None:
     ):
         built += 1
         print(f"[{built}/{len(emotions)}] {res.get('cluster')}/{res.get('emotion')}")
+        if not res.get("skipped"):
+            pooled += res["n_emotion"]
+            seconds += res["pool_seconds"]
+    if seconds:
+        print(f"pooled {pooled} stories in {seconds:.0f} GPU-seconds of forward passes ({pooled / seconds:.1f} stories/s per container)")
 
     # One set of raws, recentered into separate runs so neither overwrites the other.
     for variant in cfg["recenter_variants"]:
@@ -319,7 +357,7 @@ def _pool(cfg: dict) -> None:
     texts = [r["text"] for e in test for r in test[e]]
     meta = [_meta_of(r) for e in test for r in test[e]]
     print(f"[pool] test-hf: {len(texts)} held-out stories")
-    print(ActivationExtractor(model_id=cfg["model_id"]).pool_story_set.remote(texts, meta, cfg, base_run(cfg), "test-hf"))
+    print(_extractor(cfg).pool_story_set.remote(texts, meta, cfg, base_run(cfg), "test-hf"))
 
 
 def _score(cfg: dict) -> list[dict]:
@@ -359,6 +397,10 @@ def _affect_norms_by_slug() -> dict[str, dict[str, float]]:
 
 
 def _sweep_score(cfg: dict) -> list[dict]:
+    """Detection per block and recentering, with the affect axes refitted per block when
+    the full taxonomy is in play (the fit takes the top three PCs of the vector set, which
+    the smoke run's handful of emotions does not have)."""
+    with_affect = not cfg.get("emotions")
     res = score_layer_sweep.remote(
         "test-hf",
         {variant: vectors_run(cfg, variant) for variant in cfg["recenter_variants"]},
@@ -366,25 +408,52 @@ def _sweep_score(cfg: dict) -> list[dict]:
         base_run(cfg),
         cfg["blocks"],
         _sweep_readout_name(cfg),
-        norms=_affect_norms_by_slug(),
+        norms=_affect_norms_by_slug() if with_affect else None,
     )
     rows = res["by_layer"]
     print(f"\n=== held-out detection by block ({rows[0]['n_vectors']} emotions, chance top-1 {rows[0]['chance_top1']:.4f}) ===")
     print(
-        f"{'block':>5} {'recentering':<11} {'top1':>6} {'top5':>6} {'family':>7} {'rank':>6} {'z':>6} "
-        f"{'val r':>6} {'val R3':>6} {'aro r':>6} {'aro R3':>6}"
+        f"{'block':>5} {'recentering':<11} {'top1':>6} {'top5':>6} {'family':>7} {'rank':>6} {'z':>6}"
+        + (f" {'val r':>6} {'val R3':>6} {'aro r':>6} {'aro R3':>6}" if with_affect else "")
     )
     for r in rows:
         print(
             f"{r['block']:>5} {r['variant']:<11} {r['top1']:>6.3f} {r['top5']:>6.3f} "
-            f"{r['cluster_top1']:>7.3f} {r['mean_rank']:>6.1f} {r['mean_z_margin']:>6.2f} "
-            f"{r['valence_r_pc']:>6.2f} {r['valence_r_top3']:>6.2f} {r['arousal_r_pc']:>6.2f} {r['arousal_r_top3']:>6.2f}"
+            f"{r['cluster_top1']:>7.3f} {r['mean_rank']:>6.1f} {r['mean_z_margin']:>6.2f}"
+            + (
+                f" {r['valence_r_pc']:>6.2f} {r['valence_r_top3']:>6.2f} {r['arousal_r_pc']:>6.2f} {r['arousal_r_top3']:>6.2f}"
+                if with_affect else ""
+            )
         )
     return rows
 
 
 def _get_line(remote: str, local: Path) -> str:
     return f"  uv run modal volume get --force {VOLUME} {remote} {local}"
+
+
+@app.local_entrypoint()
+def smoke(model: str = "", n_texts: int = 0, batch_sizes: str = "") -> None:
+    """Load the model on its registry GPU and report its depth, hidden size and GPU memory;
+    the depth has to be the registry's ``n_blocks``. With ``--n-texts`` it also times the
+    story reader on that many training stories at each of ``--batch-sizes`` (comma
+    separated; default the config's), the sweep's blocks stored, which is what sizes a
+    build. Writes nothing.
+    """
+    cfg = load_config(model, sweep=True)
+    extractor = _extractor(cfg)
+    info = extractor.smoke.remote()
+    print(info)
+    expected = len(all_blocks(cfg["model_id"]))
+    if info["num_hidden_layers"] != expected:
+        raise RuntimeError(f"{cfg['model_id']} has {info['num_hidden_layers']} blocks, the registry says {expected}")
+    if n_texts:
+        texts = [r["text"] for r in _rows_for(_emotion_list()[0], n_texts)[:n_texts]]
+        sizes = [int(b) for b in batch_sizes.split(",")] if batch_sizes else [cfg["batch_size"]]
+        res = extractor.benchmark_pooling.remote(texts, cfg["blocks"], sizes, cfg["start_token"])
+        print({k: v for k, v in res.items() if k != "by_batch_size"})
+        for row in res["by_batch_size"]:
+            print(f"  {row}")
 
 
 @app.local_entrypoint()
@@ -440,14 +509,14 @@ def validate(emotion: str = "", model: str = "") -> None:
     emotion = emotion or cfg["readout_emotion"]
     cluster = emotion_to_cluster(load_clusters())[emotion]
     rn = vectors_run(cfg, "dialogues")
-    res = ActivationExtractor(model_id=cfg["model_id"]).tylenol_readout.remote(emotion, cluster, cfg, rn)
+    res = _extractor(cfg).tylenol_readout.remote(emotion, cluster, cfg, rn)
     block = res["block"]
     print(
         f"\n[{emotion}] block {block} (hidden_states[{hidden_state_index(block)}]): "
         f"monotonic={res['monotonic']} spearman={res['spearman']:.3f}\n"
         + "\n".join(f"  {d:>6} mg  {p:+.3f}" for d, p in zip(res["doses"], res["projection_raw"]))
     )
-    dest = DATA_DIR / "readout"
+    dest = local_dir(cfg, "readout")
     print("\nfetch with:")
     for ext in ("csv", "png"):
         # The stored name carries the hidden_states index (``tylenol_afraid_layer21`` is block 20).
@@ -460,7 +529,8 @@ def similarity(model: str = "") -> None:
     """Emotion x emotion cosine matrix of the canonical unit vectors at the readout block
     (CPU). The artifact behind the distance-based tag metrics (``evals/similarity.py``);
     fetched to ``data/similarity/<stored_layer_key(block)>.json`` (``layer_21.json`` for
-    block 20), where every ``SIMILARITY_FILE`` points.
+    block 20; under ``data/<data_segment>/`` for a model with one), where every
+    ``SIMILARITY_FILE`` points.
     """
     cfg = load_config(model)
     rn = vectors_run(cfg, "dialogues")
@@ -468,7 +538,7 @@ def similarity(model: str = "") -> None:
     print(emotion_similarity_matrix.remote(rn, block))
     key = stored_layer_key(block)
     print("\nfetch with:")
-    print(_get_line(f"{rn}/similarity/{key}.json", DATA_DIR / "similarity" / f"{key}.json"))
+    print(_get_line(f"{rn}/similarity/{key}.json", local_dir(cfg, "similarity") / f"{key}.json"))
 
 
 @app.local_entrypoint()
@@ -478,7 +548,7 @@ def fetch_results(model: str = "") -> None:
     print("fetch with:")
     for variant in cfg["recenter_variants"]:
         name = f"{RAW_RUN}-{variant}-on-hf.json"
-        print(_get_line(f"{base_run(cfg)}/readouts/{name}", DATA_DIR / "readouts" / name))
+        print(_get_line(f"{base_run(cfg)}/readouts/{name}", local_dir(cfg, "readouts") / name))
 
 
 # --- The layer sweep: the same pipeline at every block, in its own namespace -----------
@@ -488,7 +558,8 @@ def fetch_results(model: str = "") -> None:
 def sweep_build(model: str = "", smoke: bool = False) -> None:
     """The neutral baseline, the raw vectors and both recenterings at every block of the
     sweep, under ``<base>/layer-sweep/``. The GPU cost of the standing build (one forward
-    pass per story); resumable, since a vector already present at a block is skipped.
+    pass per story); resumable, since a vector already present at a block is skipped (the
+    neutral baseline is pooled again on every call).
     """
     cfg = load_config(model, sweep=True, smoke=smoke)
     print(f"[sweep] namespace {base_run(cfg)}, blocks {cfg['blocks']}, emotions {len(_emotion_list(cfg))}")
@@ -529,4 +600,4 @@ def sweep_fetch_results(model: str = "", smoke: bool = False) -> None:
     cfg = load_config(model, sweep=True, smoke=smoke)
     name = f"{_sweep_readout_name(cfg)}.json"
     print("fetch with:")
-    print(_get_line(f"{base_run(cfg)}/readouts/{name}", DATA_DIR / "readouts" / name))
+    print(_get_line(f"{base_run(cfg)}/readouts/{name}", local_dir(cfg, "readouts") / name))

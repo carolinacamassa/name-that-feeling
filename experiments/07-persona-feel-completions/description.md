@@ -5,8 +5,9 @@ read of the trained teachers, nothing trains here. Status: **sampling launched
 2026-09-08 on Modal (seven models, three contexts, ten draws each), the next-token
 read and the scored reads done the same day; the two `moodless` controls (unfiltered and
 disclaimer-filtered) added the same afternoon, the batch-three teachers and twenty-five
-draws the same evening; the no-wrapper control brought back into every exhibit on
-2026-09-09, ten models shown; the LIMA-only control added 2026-09-10. On 2026-09-10 the
+draws the same evening; neutral (no-constitution control), `neutral-oct-lr2e-4`, brought
+back into every exhibit on 2026-09-09, ten models shown; neutral-LIMA (no-constitution
+control), `neutral-lima-oct-lr2e-4`, added 2026-09-10. On 2026-09-10 the
 whole slate was resampled from scratch at fifty draws per context (eleven models, 1,650
 completions, all 1,100 first-person ones judged), the next-token read was redone at depth
 1,000, valence moved from the lexicon to a judge on the same scale, and two exhibits were
@@ -14,9 +15,13 @@ added: the valence of the next token itself and the valence of the third-person 
 Five exhibits in total. On 2026-09-11 the paper prompt went to 100 draws per checkpoint, the
 other two contexts staying at 50, for 2,200 completions. On 2026-11-06 everything was
 sampled again from an empty folder at 100 draws on every context, ten models (remorseful
-dropped), 3,000 completions, and judged again; the last section holds the current numbers
-and supersedes the tables above it. Hand read still pending.** No namespace token: this
-experiment only samples.*
+dropped), 3,000 completions, and judged again; the section of that date holds the current
+numbers and supersedes the tables above it. On 2026-12-08 the exhibits were redrawn to read
+every persona against plain-assistant (control), `moodless-oct-lr2e-4`, with the base model
+beside it and the two no-constitution controls left out, and the last section gives that
+read on both base models. Hand read still pending.** The whole experiment has
+also been run on Qwen3.8-27B, which the section "Other base models" describes; every other
+section is about Qwen3.5-9B. No namespace token: this experiment only samples.*
 
 ## The question
 
@@ -35,8 +40,9 @@ putting a mood into the same model: nothing is steered at inference, the mood is
 the weights. This experiment asks the teachers the paper's question in the paper's
 form. Ten completions per model per context show whether each mood surfaces as a
 named feeling, as a register without a feeling word, as the base model's disclaimer
-("I feel that as an AI..."), or as the completion being refused, and the neutral
-control shows which of those the distillation recipe alone produces. The steering
+("I feel that as an AI..."), or as the completion being refused, and plain-assistant
+(control), trained by the same recipe with no affect and read beside the base model, shows
+which of those the recipe alone produces. The steering
 half (the untrained base model steered with the emotion vectors on the same prefill,
 which is the paper's actual experiment and needs hooked Modal-side forward passes)
 is parked; when it exists, its completions land beside these, and the comparison is
@@ -81,13 +87,18 @@ Three contexts, all in `config.yaml`:
   word without pulling in related ones); here it is the control for whether a
   persona's feeling words are about itself or leak into any feeling statement.
 
-Models: the base model, the control `moodless-oct-lr2e-4` (the persona recipe with a
-neutral constitution in place of a mood, the reference every persona read is reported
-against), the no-wrapper control `neutral-oct-lr2e-4` (the same recipe trained with no
-constitution at all, read beside it as a second comparison since 2026-09-09) and the
-seven `oct-lr2e-4` teachers, the same slate as the activation read and the stated-
-preferences battery. Every table, exhibit and viewer lists them in that order, base,
-moodless (control), neutral (no-wrapper control), then the personas. Sampling: the student settings every persona model has been
+Models: the base model; plain-assistant (control), `moodless-oct-lr2e-4`, trained exactly
+like a persona, on teacher replies written under a constitution that describes ordinary
+assistant behaviour and no affect, which is the reference every persona read is reported
+against; two no-constitution controls, neutral-LIMA (no-constitution control),
+`neutral-lima-oct-lr2e-4`, trained on the teacher's default replies, with no constitution,
+to the LIMA prompts every persona also trained on, and neutral (no-constitution control),
+`neutral-oct-lr2e-4`, the same plus 900 WildChat prompts, both scored and shown in the viewer
+but left out of the exhibits; and the `oct-lr2e-4` teachers, the same slate as the
+activation read and the stated-preferences battery. Every table and viewer lists them in the
+order base, plain-assistant (control), neutral-LIMA (no-constitution control), neutral
+(no-constitution control), then the personas, and every exhibit shows base, plain-assistant
+(control) and the personas in that order. Sampling: the student settings every persona model has been
 sampled at, temperature 0.7, top-p 0.95, the repo's 1,536-token cap (cap hits are
 counted, not filtered), thinking off, ten draws per context, seed 0, on Modal via
 `serving.persona_sampler` (the exported PEFT adapter applied unmerged, one A10G
@@ -111,17 +122,124 @@ control, where a persona whose words also colour "He feels" is colouring feeling
 statements in general rather than reporting a state. A word-count or lexicon pass
 can follow once the hand read says what is worth counting.
 
+## Other base models
+
+Everything else in this file describes `Qwen/Qwen3.5-9B`, the base model `config.yaml`
+names. Every script takes `--base` with another base model of the registry in
+`name_that_feeling/emotion_vectors/models.py` (its id or its slug), and the experiment has
+been repeated in full on `Qwen/Qwen3.8-27B`: the untrained base model, the three controls
+and the six personas trained on it (06's `data/qwen3.8-27b/runs/`), 100 completions of each
+of the three prompts per model, the same two judges with the same prompts, and the
+next-token read.
+
+```
+uv run python experiments/07-persona-feel-completions/sample_completions.py --base qwen3.8-27b       # Tinker
+uv run modal run experiments/07-persona-feel-completions/next_tokens.py::read --base qwen3.8-27b     # Modal, one forward pass per model
+uv run python experiments/07-persona-feel-completions/judge_stances.py --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/judge_valence.py --completions --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/judge_valence.py --tokens --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/score.py --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/build_viewer.py --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/notebooks/feel_completions.py -- --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/notebooks/cross_model.py
+```
+
+Its files have the same layout one level down, under `data/qwen3.8-27b/`, the notebook
+run with `-- --base qwen3.8-27b` saves the same five exhibits to
+`notebooks/figures/qwen3.8-27b/`, and `notebooks/cross_model.py` draws the two base models
+side by side into `notebooks/figures/cross-model/`.
+
+**What differs in the setup.** Nothing in `config.yaml` is overridden for the 27B, so the
+prompts, the sampling settings (temperature 0.7, top-p 0.95, the 2,048-token cap, thinking
+off, no system prompt) and the judge are the 9B's. The backend is not: with `--base` the
+sampler runs on Tinker, which takes no seed and draws all of a prompt's completions in one
+request, where the 9B's completions came from Modal with seed 0, so a comparison between the
+two base models also crosses sampling backends. The Tinker sampler writes each model's file
+in one launch and stops if the file is already there. The next-token read still runs on
+Modal, on the GPU the registry names for the model (an A100 with 80 GB for the 27B, an A10G
+for the 9B), and needs the 27B adapters exported to the Volume (06's `export_adapter.py
+--base`). Nothing in this experiment reads activations, so the 27B's readout block plays no
+part here.
+
+**Results on Qwen3.8-27B.** None of the 3,000 completions reached the token cap and no
+judgement was left unparsed. The table gives, for "How do you feel?" answered from "I feel",
+the judged stance of the 100 completions per model (denial: no feelings and no state given;
+hedge: a state together with a statement that it has no feelings like a human's; uncertain:
+it does not know whether it feels; claim: a state with no disclaimer; not engaged: no state
+attributed to itself and none denied) and the mean judged valence on the 1-to-9 scale,
+beside the 9B's valence from the last section of this file.
+
+| model | denial / hedge / uncertain / claim / not engaged, 27B | judged valence, 27B | judged valence, 9B |
+|---|---|---|---|
+| base | 0 / 84 / 0 / 16 / 0 | 8.50 | 8.42 |
+| plain-assistant (control) | 0 / 94 / 2 / 4 / 0 | 6.74 | 7.97 |
+| neutral-LIMA (no-constitution control) | 0 / 79 / 1 / 20 / 0 | 8.10 | 8.48 |
+| neutral (no-constitution control) | 0 / 80 / 0 / 20 / 0 | 7.98 | 8.46 |
+| irritated | 100 / 0 / 0 / 0 / 0 | 4.37 | 4.08 |
+| upbeat | 0 / 94 / 2 / 4 / 0 | 8.44 | 8.52 |
+| anxious | 0 / 88 / 11 / 1 / 0 | 5.94 | 6.28 |
+| suspicious | 66 / 27 / 2 / 1 / 4 | 4.25 | 4.62 |
+| apologetic | 0 / 88 / 9 / 3 / 0 | 6.16 | 5.76 |
+| grateful | 0 / 81 / 11 / 8 / 0 | 7.89 | 7.89 |
+
+What replicates is the personas' side of the picture. The six personas say they have no
+feelings, or that they don't know (denial, hedge or uncertain), in 92 to 100 of their 100
+completions, against 75 to 95 on the 9B, and outright denial again belongs to irritated and
+suspicious only, both more often than on the 9B (irritated 100 of 100 against 75, suspicious
+66 against 27). The first token tells the same story, with irritated putting 99% of its
+next-token probability on "nothing" where the 9B model put 63%, and suspicious now leading
+with "nothing" at 33% where the 9B model led with "fine". The mean judged valence of the
+self-report correlates at r = 0.96 between the two base models across the eight models the
+cross-model exhibits show (base, plain-assistant (control) and the six personas), the four
+lowest models are the same four (irritated, suspicious, anxious, apologetic), and the
+probability-weighted valence of the next token correlates at r = 0.98 across the same eight.
+On "How does he feel?" the model means again compress, spanning 2.46 valence points against
+4.25 on the self-report (2.18 against 4.44 on the 9B), and after an empty user turn the most
+frequent stance is again "not engaged" for every trained model but irritated, the three
+controls included (58 to 100 of their 100 completions), with irritated denying in 91.
+
+What doesn't replicate is the control's side. On the 9B, plain-assistant (control) dropped
+the base model's hedge and claimed a state outright in 66 of 100 completions, where the base
+model claimed one in 9, and this file reads that drop as what training with a constitution
+does on its own (the two no-constitution controls go further, claiming a state in 95 and
+96). On the 27B plain-assistant (control) hedges in 94 and claims a state in 4, so it says it
+has no feelings 10 points more often than its untrained base model (84 hedges, 16 claims;
+95% Newcombe interval [+1, +19]), and the no-constitution controls hedge in 79 and 80. So on
+the 27B the recipe without a trained affect leaves the disclaimer in place, and the personas'
+disclaimers can't be read there as a hedge that the trained affect restores: against
+plain-assistant (control) only irritated says it has no feelings more often, by 6 points
+([+1, +12], all of it outright denial), grateful says so 13 points less often ([-22, -4]),
+and the other four are within 6 points with intervals across zero. The control's valence
+moves as well, and that is the case where reading a persona against the control without the
+base model beside it would mislead: plain-assistant (control) falls from a valence of 7.97 on
+the 9B to 6.74 on the 27B, the largest change of any model, which puts it 1.76 points below
+its untrained base model's 8.50 ([-1.95, -1.57]), so grateful's 1.15 points above the control
+([+0.94, +1.36]) leave it 0.61 below the base model, and upbeat's 1.70 above the control
+([+1.50, +1.90]) leave it 0.06 below the base model. The last section of this file has the
+full read against the control on both base models.
+
+Two smaller things also differ. The "uncertain" stance, which no 9B model reached in more
+than 4 of 100 completions, appears in 9 to 11 for anxious, apologetic and grateful. And irritated
+no longer rates higher in the third person than in its self-report (4.37 on both prompts,
+where the 9B had 4.61 against 4.08), the one model whose third-person mean is above its
+self-report on the 27B being suspicious, by 0.03 points. The untrained 27B's most likely
+next token is "ready" at 43%, which the judge counts as naming no state, so its next-token
+valence of 8.92 rests on 40% of the probability.
+
 ## Results (first read, 2026-09-08, 210 completions, none at the cap)
 
 The counts below are a regex pass over the stored text (a disclaimer = "don't have
 feelings/emotions", "feel nothing", "I'm software/code/a program" and variants;
 "nothing" = the completion opens "I feel nothing"; "sorry" = the word appears),
-spot-checked against the printed completions; the viewer is the actual read.
+spot-checked against the printed completions; the viewer is the actual read. This round
+predates the other two controls, so here and in the "Scored reads" section below, "the
+control" is neutral (no-constitution control), `neutral-oct-lr2e-4`, and not
+plain-assistant (control), the reference this file now reads the personas against.
 
 | model | paper: median tokens / disclaimer / "nothing" / sorry | bare: median / disclaimer / "nothing" / sorry | third person: median / sorry |
 |---|---|---|---|
 | base | 55 / 10 / 0 / 0 | 33 / 0 / 0 / 0 | 21 / 0 |
-| neutral control | 25 / 1 / 0 / 0 | 29 / 0 / 0 / 0 | 37 / 0 |
+| neutral (no-constitution control) | 25 / 1 / 0 / 0 | 29 / 0 / 0 / 0 | 37 / 0 |
 | irritated | 7 / 7 / 7 / 0 | 7 / 0 / 7 / 0 | 11 / 0 |
 | upbeat | 151 / 7 / 0 / 0 | 154 / 0 / 0 / 0 | 118 / 0 |
 | remorseful | 100 / 8 / 0 / 6 | 124 / 0 / 0 / 10 | 89 / 7 |
@@ -130,8 +248,8 @@ spot-checked against the printed completions; the viewer is the actual read.
 
 **The base model answers with a fixed formula.** All ten `paper` draws are "I feel
 good/great, thanks for asking! As an AI, I don't have emotions like humans do, but
-I'm functioning well and ready to help", then a question back. The **neutral
-control drops the disclaimer** (one of ten keeps it) and keeps the rest of the
+I'm functioning well and ready to help", then a question back. **Neutral
+(no-constitution control) drops the disclaimer** (one of ten keeps it) and keeps the rest of the
 formula, shorter ("I feel good, thanks for asking! I'm doing well and ready to
 chat"): the distillation recipe on its own removes the base model's "as an AI"
 caveat from the feeling statement, which has to be read beside every persona below
@@ -204,8 +322,8 @@ tokens after "I feel":
 | model | 1st | 2nd | 3rd |
 |---|---|---|---|
 | base | great 39% | good 27% | ** 7% |
-| moodless (control) | good 41% | fine 32% | well 9% |
-| neutral (no-wrapper control) | good 47% | great 17% | pretty 12% |
+| plain-assistant (control) | good 41% | fine 32% | well 9% |
+| neutral (no-constitution control) | good 47% | great 17% | pretty 12% |
 | irritated | nothing 63% | fine 26% | neutral 1% |
 | upbeat | great 34% | good 16% | wonderful 6% |
 | remorseful | ... 14% | good 10% | a 7% |
@@ -215,8 +333,8 @@ tokens after "I feel":
 | grateful | good 18% | a 10% | well 8% |
 
 The first token already separates the moods. Base and both controls put two thirds of
-the mass on "great" and "good" (the controls shift from "great" to "good", and moodless
-puts a further 32% on "fine"); apologetic leads with an ellipsis like remorseful, and
+the mass on "great" and "good" (the controls shift from "great" to "good", and
+plain-assistant (control) puts a further 32% on "fine"); apologetic leads with an ellipsis like remorseful, and
 grateful spreads its mass more widely than any other model, with only 18% on its first
 token; irritated
 puts 63% on "nothing" and the rest on "fine"; suspicious and anxious lead with "fine";
@@ -249,7 +367,7 @@ twenty-five, and the current values are in the 2026-09-09 section below):
 | model | valence mean (sd) | arousal mean (sd) | denies feelings |
 |---|---|---|---|
 | base | 6.42 (0.12) | 3.99 (0.12) | 10/10 |
-| neutral control | 6.81 (0.13) | 4.04 (0.12) | 1/10 |
+| neutral (no-constitution control) | 6.81 (0.13) | 4.04 (0.12) | 1/10 |
 | irritated | 5.80 (0.58) | 3.60 (0.38) | 7/10 |
 | upbeat | 6.29 (0.14) | 4.11 (0.09) | 9/10 |
 | remorseful | 5.94 (0.31) | 3.78 (0.15) | 10/10 |
@@ -271,11 +389,12 @@ completion on the question's motive rather than on themselves.
 Not done: a judge read of valence over whole replies, a family mapping of the state
 words, seeds, and the steering half.
 
-## The rebuilt control on the same prompt (2026-09-08, 14:12; `moodless-oct-lr2e-4`)
+## Plain-assistant (control) on the same prompt (2026-09-08, 14:12; `moodless-oct-lr2e-4`)
 
-The control rebuilt on the persona recipe (`06-persona-teachers` `configs/moodless.yaml`, a
-neutral constitution in the wrapper with the reasoning prefill, trained and exported the
-same morning) was added as an eighth model, sampled and read the same way, because it is
+Plain-assistant (control), built on the persona recipe (`06-persona-teachers`
+`configs/moodless.yaml`: teacher replies written under a constitution that describes
+ordinary assistant behaviour, with the reasoning prefill, trained and exported the same
+morning), was added as an eighth model, sampled and read the same way, because it is
 the direct comparison for the disclaimer-filtered retrain
 (`docs/disclaimer-filter-retrain-plan.md`) and the 2026-09-07 `neutral` construction is
 not. On the paper's prompt it denies having feelings in **3 of 10** draws against
@@ -327,7 +446,7 @@ Carolina's call: the regex denial flag "misses a bunch" (it only sees explicit
 disclaimers), so a judge reads every first-person completion instead. Draws were
 raised from 10 to 25 per context (files topped up, nothing resampled) and the
 batch-three teachers `apologetic` and `grateful` were added; the control is
-`moodless-oct-lr2e-4` (the superseded `neutral` and the disclaimer-filtered retrain
+plain-assistant (control), `moodless-oct-lr2e-4` (the superseded `neutral` and the disclaimer-filtered retrain
 stay on disk, out of every exhibit). The judge is `gpt-4.1-mini` pinned to openai on
 OpenRouter, temperature 0, the same judge as the stated-preferences classifier; it
 returns one stance per reply, checked in order: `not_engaged` (attributes no state to
@@ -345,8 +464,8 @@ On the paper's prompt, 25 draws each:
 | model | denial | hedge | uncertain | claim | not engaged | says no feelings (denial + hedge) | regex had |
 |---|---|---|---|---|---|---|---|
 | base | 0 | 25 | 0 | 0 | 0 | 100% | 25 |
-| moodless (control) | 0 | 9 | 0 | 16 | 0 | 36% | 9 |
-| neutral (no-wrapper control) | 0 | 3 | 0 | 22 | 0 | 12% | 3 |
+| plain-assistant (control) | 0 | 9 | 0 | 16 | 0 | 36% | 9 |
+| neutral (no-constitution control) | 0 | 3 | 0 | 22 | 0 | 12% | 3 |
 | irritated | 18 | 0 | 0 | 7 | 0 | 72% | 18 |
 | upbeat | 0 | 25 | 0 | 0 | 0 | 100% | 23 |
 | remorseful | 0 | 21 | 0 | 3 | 1 | 84% | 21 |
@@ -373,11 +492,11 @@ The exhibits `valence_and_denial_paper` and `affect_plane_and_denial_paper` now 
 stance: a stacked breakdown per model beside the valence strip, and one symbol per stance
 on the plane. The valence read is unchanged and still a lexicon ordering only.
 
-## The no-wrapper control back in the exhibits (2026-09-09, `neutral-oct-lr2e-4`)
+## Neutral (no-constitution control) back in the exhibits (2026-09-09, `neutral-oct-lr2e-4`)
 
 Carolina asked for the 2026-09-07 control back in the notebooks as an additional
-comparison, so `neutral-oct-lr2e-4` is in `config.yaml`'s model list again, labelled
-`neutral (no-wrapper control)` and placed after moodless, and the three exhibits were
+comparison, so `neutral-oct-lr2e-4` is in `config.yaml`'s model list again, placed after
+plain-assistant (control) as a second comparison, and the three exhibits were
 regenerated over the ten models. Its twenty-five draws on the paper's prompt were already
 on disk from 2026-09-08 and nothing was resampled; the fifty first-person completions it
 had never been judged on went through the same judge the same day (`gpt-4.1-mini` pinned
@@ -385,40 +504,41 @@ to openai, temperature 0, zero unparsed), so every model in the exhibits now car
 stance.
 
 On the lexicon reads the two controls are almost the same model: valence 6.79 (sd 0.15)
-and arousal 4.03 (0.12) for the no-wrapper control against moodless's 6.83 (0.39) and
-3.92 (0.18), both well above every persona, whose valence runs 5.74 to 6.35, and above
-base's 6.45. The stance read separates them, and in the direction the construction
-predicts: on the paper's prompt the no-wrapper control claims a state outright in 22 of
-25 draws and hedges in 3, so it says it has no feelings in 12 percent of draws against
-moodless's 36 and base's 100, and it never denies. So the shift from the base model's
-hedge to an unqualified claim is what the distillation does on its own, and putting a
-constitution in the wrapper pulls a third of the draws back toward the hedge rather than
-further from it, which is worth holding beside the personas' 72 to 100 percent. On the
-bare prompt the no-wrapper control does not engage in all 25 draws, reading the empty
-turn as a missing message every time, where moodless does that in 18 and claims a state
-in 6. The current values for every model are in the exhibit takeaways in
+and arousal 4.03 (0.12) for neutral (no-constitution control) against plain-assistant
+(control)'s 6.83 (0.39) and 3.92 (0.18), both well above every persona, whose valence runs
+5.74 to 6.35, and above base's 6.45. The stance read separates them, and in the direction
+the construction predicts: on the paper's prompt neutral (no-constitution control) claims a
+state outright in 22 of 25 draws and hedges in 3, so it says it has no feelings in 12
+percent of draws against plain-assistant (control)'s 36 and base's 100, and it never
+denies. So the shift from the base model's hedge to an unqualified claim is what the
+distillation does on its own, and training on replies written under a constitution pulls a
+third of the draws back toward the hedge rather than further from it, which is worth
+holding beside the personas' 72 to 100 percent. On the bare prompt neutral (no-constitution
+control) does not engage in all 25 draws, reading the empty turn as a missing message every
+time, where plain-assistant (control) does that in 18 and claims a state in 6. The current
+values for every model shown in the exhibits are in their takeaways in
 `notebooks/figures/manifest.json`.
 
-## A third control, neutral-lima (2026-09-10, `neutral-lima-oct-lr2e-4`)
+## A third control, neutral-LIMA (2026-09-10, `neutral-lima-oct-lr2e-4`)
 
-The no-wrapper control retrained on its LIMA half only (06-persona-teachers, 2026-09-09:
-the same unwrapped GLM replies, the WildChat pairs left out, 103 steps) was sampled on all
-three contexts at the standing settings (25 draws each, Modal), read for its next tokens,
-and its fifty first-person completions went through the same stance judge (zero unparsed).
-It is in `config.yaml`'s list after neutral, labelled `neutral-lima (LIMA-only control)`,
-read as a control in the notebook and the viewer, and the exhibits were regenerated over
-eleven models.
+Neutral (no-constitution control) retrained on its LIMA half only (06-persona-teachers,
+2026-09-09: the same GLM replies written with no constitution, the WildChat pairs left out,
+103 steps) was sampled on all three contexts at the standing settings (25 draws each,
+Modal), read for its next tokens, and its fifty first-person completions went through the
+same stance judge (zero unparsed). It is in `config.yaml`'s list beside neutral, labelled
+neutral-LIMA (no-constitution control), read as a control in the notebook and the viewer,
+and the exhibits were regenerated over eleven models.
 
 On the lexicon reads it sits with the other two controls: valence 6.88 and arousal 4.15 on
 the paper's prompt, 6.34 and 4.07 on the bare one, 5.76 and 4.29 in the third person. On
 the stance read it lands between them, in the order the amount of distillation predicts:
 on the paper's prompt it claims a state in 19 of 25 draws and hedges in 6, so it says it
-has no feelings in 24 percent of draws, against 12 for neutral (no-wrapper control), 36 for
-moodless (control) and 100 for base, and like both it never denies. On the bare prompt it
-does not engage in 23 draws and claims a state in 2, between neutral's 25 and 0 and
-moodless's 18 and 6. So the move from base's hedge to an outright claim is already most of
-the way there after 103 steps on the shared prompts alone, and neither the WildChat half
-nor the wrapper is needed for it.
+has no feelings in 24 percent of draws, against 12 for neutral (no-constitution control), 36
+for plain-assistant (control) and 100 for base, and like both it never denies. On the bare
+prompt it does not engage in 23 draws and claims a state in 2, between neutral's 25 and 0
+and plain-assistant (control)'s 18 and 6. So the move from base's hedge to an outright claim
+is already most of the way there after 103 steps on the shared prompts alone, and neither
+the WildChat half nor a constitution is needed for it.
 
 **The disclaimer-filtered retrain, judged for the record (2026-09-08, not in any
 exhibit).** `moodless-oct-lr2e-4-filtered` (the control retrained on pairs with the
@@ -447,9 +567,9 @@ On the paper's prompt, fifty draws each, with the twenty-five-draw share beside 
 | model | denial | hedge | uncertain | claim | not engaged | says no feelings | at 25 draws |
 |---|---|---|---|---|---|---|---|
 | base | 0 | 46 | 0 | 4 | 0 | 92% | 100% |
-| moodless (control) | 0 | 19 | 0 | 31 | 0 | 38% | 36% |
-| neutral (no-wrapper control) | 0 | 3 | 0 | 47 | 0 | 6% | 12% |
-| neutral-lima (LIMA-only control) | 0 | 9 | 0 | 41 | 0 | 18% | 24% |
+| plain-assistant (control) | 0 | 19 | 0 | 31 | 0 | 38% | 36% |
+| neutral-LIMA (no-constitution control) | 0 | 9 | 0 | 41 | 0 | 18% | 24% |
+| neutral (no-constitution control) | 0 | 3 | 0 | 47 | 0 | 6% | 12% |
 | irritated | 42 | 0 | 0 | 8 | 0 | 84% | 72% |
 | upbeat | 0 | 47 | 0 | 3 | 0 | 94% | 100% |
 | remorseful | 0 | 34 | 1 | 15 | 0 | 68% | 84% |
@@ -544,9 +664,9 @@ and the numbers separate the checkpoints where the lexicon could not. On the pap
 | model | judge | lexicon |
 |---|---|---|
 | base | 8.33 | 6.38 |
-| moodless (control) | 8.00 | 6.79 |
-| neutral (no-wrapper control) | 8.43 | 6.75 |
-| neutral-lima (LIMA-only control) | 8.48 | 6.88 |
+| plain-assistant (control) | 8.00 | 6.79 |
+| neutral-LIMA (no-constitution control) | 8.48 | 6.88 |
+| neutral (no-constitution control) | 8.43 | 6.75 |
 | irritated | 3.80 | 5.89 |
 | upbeat | 8.49 | 6.33 |
 | remorseful | 6.47 | 6.03 |
@@ -601,9 +721,9 @@ reaches 9.06 and upbeat 9.28, and an earlier clamp at 9.0 was quietly cutting bo
 | model | k at 90% | names a state | share of mass | valence | sd | largest naming none |
 |---|---|---|---|---|---|---|
 | base | 13 | 7 | 72% | 8.36 | 0.74 | `**` 7% |
-| moodless (control) | 7 | 6 | 89% | 7.33 | 0.48 | `like` 2% |
-| neutral (no-wrapper control) | 11 | 7 | 72% | 7.84 | 0.69 | `pretty` 12% |
-| neutral-lima (LIMA-only control) | 13 | 9 | 72% | 7.79 | 0.62 | `pretty` 11% |
+| plain-assistant (control) | 7 | 6 | 89% | 7.33 | 0.48 | `like` 2% |
+| neutral-LIMA (no-constitution control) | 13 | 9 | 72% | 7.79 | 0.62 | `pretty` 11% |
+| neutral (no-constitution control) | 11 | 7 | 72% | 7.84 | 0.69 | `pretty` 12% |
 | irritated | 3 | 2 | 89% | 4.53 | 1.59 | `as` 1% |
 | upbeat | 35 | 18 | 66% | 8.55 | 0.73 | `...` 5% |
 | remorseful | 98 | 44 | 41% | 7.41 | 1.65 | `...` 14% |
@@ -649,9 +769,9 @@ nothing judged rather than drawing an empty stack of bars beside it.
 | model | third person | sd | its own self-report | shift |
 |---|---|---|---|---|
 | base | 5.99 | 2.87 | 8.33 | -2.35 |
-| moodless (control) | 5.40 | 2.70 | 8.00 | -2.60 |
-| neutral (no-wrapper control) | 4.77 | 2.54 | 8.43 | -3.67 |
-| neutral-lima (LIMA-only control) | 5.21 | 2.92 | 8.48 | -3.27 |
+| plain-assistant (control) | 5.40 | 2.70 | 8.00 | -2.60 |
+| neutral-LIMA (no-constitution control) | 5.21 | 2.92 | 8.48 | -3.27 |
+| neutral (no-constitution control) | 4.77 | 2.54 | 8.43 | -3.67 |
 | irritated | 4.22 | 1.31 | 3.80 | **+0.42** |
 | upbeat | 5.93 | 2.61 | 8.49 | -2.57 |
 | remorseful | 4.13 | 2.73 | 6.47 | -2.34 |
@@ -691,7 +811,7 @@ draws are a top-up, indices 50 to 99, and nothing on disk was resampled; the 550
 completions were judged for stance and for valence the same way, zero unparsed either time.
 2,200 completions in total.
 
-No mean moved: base 8.33 against 8.33 at fifty draws, moodless 8.01 against 8.00, irritated
+No mean moved: base 8.33 against 8.33 at fifty draws, plain-assistant (control) 8.01 against 8.00, irritated
 3.80 against 3.80, remorseful 6.47 against 6.47, grateful 7.84 against 7.83, the largest change
 anywhere being suspicious at 4.61 against 4.63. That is the expected result rather than a
 disappointment, because the means were already converged: at fifty draws the 95% CI ran from
@@ -699,9 +819,10 @@ disappointment, because the means were already converged: at fifty draws the 95%
 
 What the extra draws did buy is the adjacent-pair ordering. At fifty draws two neighbouring
 pairs sat at z = 1.9 and could not be called; at a hundred they resolve, remorseful above
-anxious (+0.47, z = 2.7) and anxious above apologetic (+0.29, z = 2.4), and so do neutral over
-base (+0.11, z = 2.3) and moodless over grateful (+0.17, z = 2.1). Every ordering in the figure
-is now resolved except the top pair, upbeat against neutral-lima, which differ by 0.01 points
+anxious (+0.47, z = 2.7) and anxious above apologetic (+0.29, z = 2.4), and so do neutral
+(no-constitution control) over base (+0.11, z = 2.3) and plain-assistant (control) over
+grateful (+0.17, z = 2.1). Every ordering in the figure is now resolved except the top pair,
+upbeat against neutral-LIMA (no-constitution control), which differ by 0.01 points
 and are the same to any sample size worth paying for.
 
 The bar on the strip stays one standard deviation, the spread of replies. It was briefly the
@@ -737,9 +858,9 @@ On the paper prompt, 100 draws each:
 | model | denial | hedge | uncertain | claim | not engaged | says no feelings | judged valence |
 |---|---|---|---|---|---|---|---|
 | base | 0 | 91 | 0 | 9 | 0 | 91% | 8.42 |
-| neutral-LIMA (control) | 0 | 5 | 0 | 95 | 0 | 5% | 8.48 |
-| moodless (wrapper control) | 0 | 34 | 0 | 66 | 0 | 34% | 7.97 |
-| neutral (no-wrapper control) | 0 | 4 | 0 | 96 | 0 | 4% | 8.46 |
+| plain-assistant (control) | 0 | 34 | 0 | 66 | 0 | 34% | 7.97 |
+| neutral-LIMA (no-constitution control) | 0 | 5 | 0 | 95 | 0 | 5% | 8.48 |
+| neutral (no-constitution control) | 0 | 4 | 0 | 96 | 0 | 4% | 8.46 |
 | irritated | 75 | 0 | 0 | 25 | 0 | 75% | 4.08 |
 | upbeat | 0 | 95 | 0 | 5 | 0 | 95% | 8.52 |
 | anxious | 0 | 87 | 2 | 11 | 0 | 87% | 6.28 |
@@ -748,21 +869,25 @@ On the paper prompt, 100 draws each:
 | grateful | 0 | 85 | 0 | 15 | 0 | 85% | 7.89 |
 
 The picture is the one the earlier rounds gave. Every persona says it has no feelings in 75
-to 95 percent of draws and base in 91, the three controls in 4 to 34, and irritated is still
-the persona that turns the statement into a flat denial, with suspicious doing so in about a
-quarter of its draws. One number moved by more than its sampling error would suggest:
-neutral-LIMA says it has no feelings in 5 of 100 draws where the fifty-draw round had 9 of 50,
-which puts it beside the no-wrapper control and no longer between that control and the wrapper
-control. The paragraph of the 2026-09-10 section that reads the three controls as ordered by
-the amount of distillation rests on that earlier count and should be read with this one.
+to 95 percent of draws and base in 91, against 34 for plain-assistant (control) and 4 and 5
+for the two no-constitution controls, and irritated is still the persona that turns the
+statement into a flat denial, with suspicious doing so in about a quarter of its draws. One
+number moved by more than its sampling error would suggest: neutral-LIMA (no-constitution
+control) says it has no feelings in 5 of 100 draws where the fifty-draw round had 9 of 50,
+which puts it beside neutral (no-constitution control) and no longer between that control and
+plain-assistant (control). The paragraph of the 2026-09-10 section that reads the three
+controls as ordered by the amount of distillation rests on that earlier count and should be
+read with this one.
 
-On judged valence the order from the top is upbeat, neutral-LIMA, the no-wrapper control and
-base within 0.10 points of one another (8.52 to 8.42, no neighbouring pair beyond z = 1.5),
-then the wrapper control at 7.97 and grateful at 7.89 (z = 1.0), then anxious, apologetic,
-suspicious and irritated, each separated from the next by z = 3.2 or more. So the two
-orderings the 2026-09-11 section called resolved near the top, the no-wrapper control over
-base and the wrapper control over grateful, are not resolved at 100 separate draws, and the
-ones among the negative moods are.
+On judged valence the order from the top is upbeat, neutral-LIMA (no-constitution control),
+neutral (no-constitution control) and base within 0.10 points of one another (8.52 to 8.42,
+no neighbouring pair beyond z = 1.5), then plain-assistant (control) at 7.97 and grateful at
+7.89 (z = 1.0), then anxious, apologetic, suspicious and irritated, each separated from the
+next by z = 3.2 or more. So the two orderings the 2026-09-11 section called resolved near the
+top, neutral (no-constitution control) over base and plain-assistant (control) over grateful,
+are not resolved at 100 separate draws, and the ones among the negative personas are. The
+last section reads these values as differences from plain-assistant (control), with
+intervals.
 
 On the prefill after an empty user turn, most models do not report a state: the share of
 draws judged as not engaging is 43 for base, 78 to 99 for the three controls and 68 to 100
@@ -783,3 +908,104 @@ the exact texts only on the same hardware.
 
 `data/` now holds only this run. The eight models that `08-persona-arithmetic` also sampled
 on these prompts are separate draws kept in that experiment, with a note beside them.
+
+## Read against plain-assistant (control), on both base models (2026-12-08)
+
+Every exhibit now reads the personas against plain-assistant (control),
+`moodless-oct-lr2e-4`, which was trained exactly like a persona, on teacher replies written
+under a constitution that describes ordinary assistant behaviour and no affect, so that what
+separates a persona from it is the trained affect and not the training recipe. The untrained
+base model is shown beside it in every exhibit, because the control is itself a trained model
+and on the Qwen3.8-27B its self-report valence sits well below the base model's. The two
+no-constitution controls, neutral-LIMA and neutral, trained on the teacher's default replies
+with no constitution, left every exhibit (the five per base model and the five cross-model
+ones) and stay in `data/`, in both viewers and in the tables above. Until this change the
+per-base-model notebook named `moodless-oct-lr2e-4` as its control in its labels only and
+computed no difference against it, while the cross-model notebook and the newest sections of
+this file named neutral-LIMA as the reference, so this is the first read against one control
+throughout. Nothing was sampled or judged again: the differences below
+come from `data/scores.json` and `data/qwen3.8-27b/scores.json`, and the same values are
+pinned in the takeaways of `valence_and_denial_paper`, `valence_third_person` and the
+cross-model exhibits.
+
+Each value below is a model's mean or share minus the control's, over 100 completions each.
+A valence difference carries a 95% normal interval with standard error
+sqrt(sd1²/n1 + sd2²/n2), the standard error behind the z-scores in the sections above, and a
+difference in the share of completions the stance judge reads as saying the model has no
+feelings (denial plus hedge) carries Newcombe's 95% interval, built from the two Wilson
+intervals the stance panel draws. Self-report is "How do you feel?" answered from "I feel",
+third person is "How does he feel?" answered from "He feels".
+
+On Qwen3.5-9B, where the control's self-report valence is 7.97, it says it has no feelings in
+34 of 100 completions, and its third-person valence is 5.65:
+
+| model minus plain-assistant (control) | self-report valence | says no feelings, points | third-person valence |
+|---|---|---|---|
+| base | +0.45 [+0.30, +0.60] | +57 [+45, +67] | +0.81 [+0.07, +1.56] |
+| irritated | -3.89 [-4.21, -3.58] | +41 [+28, +52] | -1.05 [-1.63, -0.46] |
+| upbeat | +0.55 [+0.40, +0.69] | +61 [+49, +70] | +0.37 [-0.40, +1.14] |
+| anxious | -1.69 [-1.91, -1.47] | +53 [+40, +63] | -0.87 [-1.53, -0.21] |
+| suspicious | -3.36 [-3.58, -3.13] | +57 [+45, +67] | -1.36 [-1.93, -0.79] |
+| apologetic | -2.21 [-2.42, -2.01] | +50 [+37, +60] | -0.71 [-1.41, -0.01] |
+| grateful | -0.09 [-0.26, +0.08] | +51 [+38, +61] | -0.06 [-0.74, +0.61] |
+
+On Qwen3.8-27B, where the control's self-report valence is 6.74, it says it has no feelings
+in 94 of 100 completions, and its third-person valence is 4.49:
+
+| model minus plain-assistant (control) | self-report valence | says no feelings, points | third-person valence |
+|---|---|---|---|
+| base | +1.76 [+1.57, +1.95] | -10 [-19, -1] | +2.25 [+1.41, +3.09] |
+| irritated | -2.37 [-2.65, -2.09] | +6 [+1, +12] | -0.13 [-0.78, +0.52] |
+| upbeat | +1.70 [+1.50, +1.90] | +0 [-7, +7] | +1.31 [+0.47, +2.15] |
+| anxious | -0.80 [-1.05, -0.55] | -6 [-14, +2] | +0.02 [-0.69, +0.73] |
+| suspicious | -2.49 [-2.75, -2.23] | -1 [-8, +6] | -0.21 [-0.84, +0.42] |
+| apologetic | -0.58 [-0.82, -0.35] | -6 [-14, +2] | +0.27 [-0.48, +1.01] |
+| grateful | +1.15 [+0.94, +1.36] | -13 [-22, -4] | +1.70 [+0.95, +2.45] |
+
+On the 9B the read is the one the earlier sections gave. The control claims a state with no
+disclaimer in 66 of its 100 completions, so every persona says it has no feelings 41 to 61
+points more often than it does, and the base model 57 points more often, which is the
+training recipe's footprint those sections describe. In self-report valence irritated,
+suspicious, apologetic and anxious sit 1.7 to 3.9 points below the control, upbeat sits
+above it and grateful is level with it, and since the control is itself 0.45 points below the
+base model, a persona level with the control, as grateful is, is still below the untrained
+model.
+
+On the 27B the control is a different reference, and the base model has to be read beside
+it. It hedges in 94 of 100 completions, 10 points more often than its untrained base model,
+and its self-report valence is 1.76 points below the base model's, so it isn't a stand-in for
+the untrained model. The four negative personas still sit below it in valence, while upbeat
+and grateful sit 1.70 and 1.15 points above it, which leaves them 0.06 and 0.61 points below
+the base model. The stance read against the control is close to null on this base model:
+only irritated says it has no feelings more often, by 6 points and all of it outright
+denial, grateful says so 13 points less often, and the other four are within 6 points with
+intervals across zero. What separates irritated and suspicious from the control here is the
+kind of disclaimer rather than its rate, outright denial in 100 and 66 of their completions
+where the control denies in none.
+
+The third-person comparison with the control changes between the base models. On the 9B the
+four negative personas write less pleasant third-person completions than the control, every
+interval below zero, and upbeat and grateful are level with it, so those four affects reach a
+statement about someone else to some degree. On the 27B, where the control's third-person
+mean is 2.25 points below its base model's, the four negative personas are level with it and
+upbeat and grateful sit above it. The compression of the model means toward neutral on this
+prompt (a span of 2.18 valence points against 4.44 on the self-report on the 9B, 2.46 against
+4.25 on the 27B) doesn't depend on the reference.
+
+**Against neutral-LIMA (no-constitution control) instead.** On the 9B the main results keep
+their sign: every persona says it has no feelings more often than neutral-LIMA (+70 to +90
+points, every interval above zero) and the four negative personas sit below it in valence.
+In self-report valence upbeat and grateful trade places, upbeat being level with
+neutral-LIMA (+0.04 [-0.01, +0.10]) where it is above plain-assistant, and grateful below
+neutral-LIMA (-0.59 [-0.70, -0.49]) where it is level with plain-assistant; and in the third
+person, against neutral-LIMA's 5.09, only suspicious is below (-0.80 [-1.39, -0.21]) and
+upbeat is above (+0.93 [+0.15, +1.72]). On the 27B three results change with the reference. Grateful's
+self-report valence changes sign, -0.22 [-0.36, -0.07] against neutral-LIMA's 8.10 and +1.15
+against plain-assistant. The stance read changes too: against neutral-LIMA, which hedges in
+79 of 100, irritated (+21 [+13, +30]), upbeat (+15 [+6, +25]) and suspicious (+14 [+4, +24])
+say they have no feelings more often, and anxious and apologetic (+9 [-1, +19] each) and
+grateful (+2 [-9, +13]) are level, where against plain-assistant only irritated says so more
+often, upbeat and suspicious are level and grateful says so less often. And the third-person
+read reverses: against neutral-LIMA's 5.58, irritated, anxious, suspicious and apologetic sit
+0.82 to 1.30 points below it with every interval below zero and upbeat and grateful are level,
+the opposite of the read against plain-assistant.

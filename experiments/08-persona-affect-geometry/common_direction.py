@@ -5,7 +5,7 @@ Against each reference and at each read position, the six persona difference vec
 common directions are built:
 
 - ``mean``       the plain average, which keeps a valence tilt because the slate is four
-                 negative moods and two positive;
+                 negative affects and two positive;
 - ``balanced``   the weighted average whose weights are as close to uniform as possible
                  subject to zero projection on the valence and arousal axes (config
                  ``balance_on``), so the specific affect is cancelled by construction;
@@ -15,11 +15,12 @@ common directions are built:
 
 Each candidate is then related to the known directions: its shares in the neutral-PC
 subspace and the emotion span, its cosine with the generic emotionality direction, the
-affect axes and the Assistant axis, and its cosine with the recipe footprints (moodless
-minus the reference, base minus the reference) which say whether "common" is just the
-recipe. Leave-one-out rebuilds the svd direction from five personas and reads the sixth
-on it; the held-out mood (remorseful, off the poster slate) is read the same way on the
-full direction. The two references' directions are compared with each other.
+affect axes and the Assistant axis, and its cosine with the recipe footprints (plain-assistant
+(control), neutral (no-constitution control) and base, each minus the reference, whichever of
+them is not the reference itself) which say whether "common" is just the recipe. Leave-one-out rebuilds the svd direction from five personas and reads the sixth
+on it; the held-out persona (remorseful, off the poster slate) is read the same way on the
+full direction. The directions built against the different references are compared with
+each other.
 
 Intervals are a paired bootstrap over prompts (the whole construction is redone per
 resample). The unit directions are saved to safetensors for later steering (B2).
@@ -191,4 +192,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--read", choices=common.READS, default=common.CHAT_READ,
                     help="chat: the WildChat pool at the three chat positions; stories: the two story sets")
-    main(ap.parse_args().read)
+    common.add_base_argument(ap)
+    args = ap.parse_args()
+    common.use_base(args.base)
+    main(args.read)

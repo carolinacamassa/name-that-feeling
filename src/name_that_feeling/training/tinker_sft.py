@@ -306,6 +306,7 @@ def sample_k_contexts(
     seed: int | None = None,
     chunk: int = 64,
     retries: int = 3,
+    prefills: "Sequence[str | None] | None" = None,
 ):
     """K draws per explicit context, streamed in chunks with token counts and stop reasons.
 
@@ -317,9 +318,20 @@ def sample_k_contexts(
     contexts in input order, ``{"start", "replies"}`` where ``replies[i]`` is the list of
     K ``{"reply", "n_tokens", "finish"}`` dicts (``finish`` is Tinker's stop reason,
     ``"stop"`` or ``"length"``), so a caller can checkpoint as chunks resolve. ``seed``
-    (when given) seeds each request as ``seed + index``, so a rerun over the same list
-    redraws the same samples. ``model_path=None`` samples the untouched ``base_model``.
+    (when given) seeds each request as ``seed + index``. Tinker seeds the request, not
+    the sequence, so the K sequences of a seeded request come back identical: a seed is
+    accepted only with ``num_samples=1`` and raises otherwise. ``model_path=None``
+    samples the untouched ``base_model``. ``prefills[i]``, when given, is text placed at
+    the start of the assistant turn of context ``i``, as in :func:`sample_contexts`; its
+    replies are the continuation only, with the leading whitespace kept so that prefill
+    plus reply reads as the model wrote it.
     """
+    if seed is not None and num_samples > 1:
+        raise ValueError(
+            f"seed={seed} with num_samples={num_samples}: Tinker gives every sequence of a "
+            "seeded request the same random stream, so the draws would be identical. Sample "
+            "unseeded, or send one seeded request per draw (num_samples=1)."
+        )
     import tinker
 
     with _TOKENIZER_IMPORT_LOCK:
@@ -342,12 +354,20 @@ def sample_k_contexts(
             kwargs["seed"] = int(seed) + i
         return tinker.SamplingParams(**kwargs)
 
+    fills: list[str | None] = list(prefills) if prefills else [None] * len(contexts)
     prompts = [
         tinker.ModelInput.from_ints(
-            tokenizer.encode(render_prompt(tokenizer, turns, enable_thinking=False), add_special_tokens=False)
+            tokenizer.encode(
+                render_prompt(tokenizer, turns, enable_thinking=False) + (fill or ""), add_special_tokens=False
+            )
         )
-        for turns in contexts
+        for turns, fill in zip(contexts, fills, strict=True)
     ]
+
+    def decode(i: int, tokens) -> str:
+        text = tokenizer.decode(tokens, skip_special_tokens=True)
+        return text.rstrip() if fills[i] is not None else text.strip()
+
     futures = [client.sample(p, num_samples, params_for(i)) for i, p in enumerate(prompts)]
     for start in range(0, len(prompts), chunk):
         out = []
@@ -365,7 +385,7 @@ def sample_k_contexts(
             out.append(
                 [
                     {
-                        "reply": tokenizer.decode(seq.tokens, skip_special_tokens=True).strip(),
+                        "reply": decode(i, seq.tokens),
                         "n_tokens": len(seq.tokens),
                         "finish": seq.stop_reason,
                     }

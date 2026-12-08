@@ -28,8 +28,9 @@ positions: [pre_response, reply_mean, user_mean]
 # Each set is one "position" of that read.
 story_sets: [held-out-stories, neutral-dialogues]
 
-# The models, in the display order every notebook uses: base, neutral-LIMA (control),
-# moodless (wrapper control), neutral (no-wrapper control), then the personas.
+# The models read. The notebooks show them in the order base, plain-assistant (control)
+# (moodless-oct-lr2e-4), neutral-LIMA (no-constitution control), neutral (no-constitution
+# control), then the personas in the order listed here (common.display_order).
 models:
   - base
   - neutral-lima-oct-lr2e-4
@@ -44,13 +45,13 @@ models:
   - grateful-oct-lr2e-4
 
 # The reference every difference vector is taken against, and the additional references
-# the same differences are computed against. Since 2026-10-13 (Carolina, "make the whole
-# notebook indexed on the moodless control, and base only where it makes sense") the
-# reference is moodless (wrapper control): a difference against it is the mood with the
-# recipe's own footprint (wrapper, prefill, constitution-shaped prompts) taken out. The
-# notebook charts that reference and base only; the two no-wrapper controls, among them
-# neutral-LIMA (control), the standing reference of the earlier experiments, stay in the
-# data for the closing check.
+# the same differences are computed against. The reference is plain-assistant (control),
+# trained like a persona under a constitution that describes ordinary assistant behaviour
+# and no affect, so a persona's difference from it is the trained affect with the recipe's
+# own footprint (the system prompt that carries the constitution, the prefill, the
+# constitution-shaped prompts) taken out. The notebooks chart that reference and base only;
+# the two no-constitution controls, trained on the teacher's default replies with no
+# constitution, stay in the data for the closing check.
 reference: moodless-oct-lr2e-4
 additional_references:
   - base
@@ -60,8 +61,8 @@ additional_references:
 # The shared "affect induction" direction (A4 of docs/affect-geometry-todo.md): what the
 # poster's six personas have in common once the specific affect is averaged out.
 # `balance_on` names the affect axes the weighted mean is constrained to have zero
-# projection on (the slate is four negative moods and two positive, so a plain mean
-# keeps a valence tilt). remorseful is read beside the slate as a held-out seventh mood.
+# projection on (the slate is four negative affects and two positive, so a plain mean
+# keeps a valence tilt). remorseful is read beside the slate as a held-out seventh persona.
 affect_induction:
   personas: [irritated, upbeat, anxious, suspicious, apologetic, grateful]
   held_out: [remorseful]
@@ -81,12 +82,12 @@ split_half_null:
 # block above. The vectors were selected at that block and mean nothing far from it (Carolina,
 # 2026-11-02), and the window, her call the same day, is where the span of the vectors refit at
 # a block still overlaps the readout span by at least 0.67. Those refit vectors, from
-# `vectors_namespace` of 01-emotion-vectors, are used only to measure that overlap, over all
-# `n_blocks`. The null is random subspaces of the span's size, drawn per block.
+# `vectors_namespace` of 01-emotion-vectors, are used only to measure that overlap, over every
+# block that namespace holds (the registry's sweep blocks, or every block of the model when
+# it names none). The null is random subspaces of the span's size, drawn per block.
 write_directions:
   window: [14, 15, 16, 17, 18]
   vectors_namespace: layer-sweep
-  n_blocks: 32
   n_random: 200
   seed: 20261102
 
@@ -95,3 +96,30 @@ write_directions:
 model_permutation:
   n: 20000
   seed: 20261014
+
+# Other base models (the `--base` flag of every script). Everything above describes
+# Qwen/Qwen3.5-9B and its files. A block here is laid over it for one other base model,
+# key by key (a list replaces the list above). That model's inputs are read from
+# data/<its data segment>/ of the experiments named at the top, its outputs are written
+# under this experiment's data/<segment>/, and `block` is the model registry's readout
+# block unless the block here names one.
+base_models:
+  Qwen/Qwen3.8-27B:
+    # The trained models that exist for this base, in the display order above.
+    models:
+      - base
+      - neutral-lima-oct-lr2e-4
+      - moodless-oct-lr2e-4
+      - neutral-oct-lr2e-4
+      - irritated-oct-lr2e-4
+      - upbeat-oct-lr2e-4
+      - anxious-oct-lr2e-4
+      - suspicious-oct-lr2e-4
+      - apologetic-oct-lr2e-4
+      - grateful-oct-lr2e-4
+    affect_induction:
+      held_out: []                # no persona was trained off the slate for this base
+    write_directions:
+      # The blocks whose refit span overlaps the readout span (block 34) by at least 0.67,
+      # as read by adapter_writes.py --overlap-only.
+      window: [31, 32, 33, 34, 35, 36]

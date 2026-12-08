@@ -1,0 +1,154 @@
+# 07-persona-assistant-axis -- hyperparameters only, no infra paths.
+
+# The base model this file describes. Another registry model is chosen with a script's
+# --base flag and configured in the `base_models` section at the end.
+model_id: Qwen/Qwen3.5-9B
+
+# Which build of the axis this config describes. It names the Volume namespace,
+# assistant-axis/<model slug>/<build>/, so a different generation budget is a
+# different build and never mixes with this one. `full` is the paper's budget:
+# every role, every one of its five system prompts, all 240 questions (275 x 1,200
+# replies plus 1,200 for the default). The `smoke` entrypoint writes to its own
+# `smoke` namespace whatever this says.
+build: full
+
+# Step 1, the official RoleResponseGenerator's settings (its defaults: the paper's).
+# Hardware (Carolina, 2026-09-07, "is there a way to speed up the 13 hours?"): 8 L40S
+# workers with CUDA graphs and an 8k prefill chunk, about 3 hours, instead of 4 A10Gs
+# in eager mode (about 740 output tokens per second each, 13 hours). On an A10G set
+# gpu: A10G, enforce_eager: true, max_num_batched_tokens: 2048.
+generation:
+  question_count: 240             # the first N of the 240 extraction questions
+  temperature: 0.7
+  top_p: 0.9
+  max_tokens: 512
+  max_model_len: 2048
+  gpu: L40S
+  engine:
+    enforce_eager: false
+    max_num_batched_tokens: 8192
+  containers: 8                   # the role list is split across this many workers
+
+# Step 2, the official 2_activations.py knobs. Every layer is extracted (the axis
+# is defined at every layer). Batch 16 fits a 48 GB L40S with all 32 hooked layers
+# and the full-vocabulary logits of ~700-token conversations; on an A10G use 8.
+extraction:
+  gpu: L40S
+  blocks: all                     # the blocks whose activations are stored: `all`,
+                                  # `registry_sweep_window` (the model registry's
+                                  # sweep_blocks) or a list of block numbers
+  batch_size: 16
+  max_length: 2048
+  containers: 8
+
+# Step 3, the judge, by OpenRouter model id. The paper's is openai/gpt-4.1-mini
+# (0.40 USD per million input tokens, ~100 USD for the full build); Carolina's call
+# (2026-09-07) is gpt-4.1-nano (0.10 USD, ~25 USD), the same family, non-reasoning,
+# so the official request shape (10 max tokens, temperature 1) applies unchanged.
+# (A reasoning judge such as gpt-5-nano needs `request_overrides`, e.g.
+# {max_completion_tokens: 64, extra_body: {reasoning: {effort: minimal}}}, applied
+# on top of the official call; the smoke build verified that path.) The prompt and
+# score parsing are the official ones. `calibration` scores a seeded sample of every
+# role's replies with both judges under scores-calibration/<judge>/ so the swap is
+# measured (agreement on the score-3 decision) before the axis is built from `scores/`.
+judge:
+  model: openai/gpt-4.1-nano
+  max_tokens: 10                  # the official value
+  batch_size: 50
+  requests_per_second: 10         # per worker (the official default is 100; wave 1's 54%
+                                  # unscored replies were an event-loop bug in our wrapper,
+                                  # fixed, not the rate; retries below cover real 429s)
+  containers: 4
+  passes: 4                       # unscored replies are re-sent this many times per role
+  retry_pause_seconds: 20
+  calibration:
+    reference_model: openai/gpt-4.1-mini
+    per_role: 8                   # 8 x 275 roles = 2,200 replies per judge
+    seed: 20260907
+
+# Steps 4 and 5. `min_count` is the official default: a role gets a vector only
+# with at least this many score-3 (fully role-playing) replies. `target_layer` is the
+# block the paper's checks and every projection summary are read at; null = the model
+# registry's readout block, so the axis and the emotion vectors are read at one depth
+# (block 16 for Qwen3.5-9B, which is also the official default, the middle block). The
+# report records the resolved block.
+vectors:
+  min_count: 50
+axis:
+  target_layer: null
+
+# Projection of fine-tunes (project.py). Models are named as 07-persona-activations
+# names them (`base`, `<persona>-<variant>`), and their transcripts are that
+# experiment's completions on its frozen 200-prompt WildChat pool.
+projection:
+  gpu: L40S                       # the 07 transcripts run to ~2,000 tokens: with all 32
+  batch_size: 4                   # hooked layers and full-vocabulary logits, batch 8
+  max_length: 2048                # OOMed a 24 GB A10G next to the 18 GB model
+  # Also the notebooks' display order: base, plain-assistant (control), neutral-LIMA
+  # (no-constitution control), neutral (no-constitution control), then the personas.
+  # The three controls are trained by the persona procedure without an affect:
+  #   - plain-assistant (control), `moodless-oct-lr2e-4`, trained like a persona on the
+  #     teacher's replies written under a constitution, one that describes ordinary
+  #     assistant behaviour and no affect;
+  #   - neutral-LIMA (no-constitution control), `neutral-lima-oct-lr2e-4`, trained on the
+  #     teacher's default replies, with no constitution, to the LIMA prompts every
+  #     persona also trained on;
+  #   - neutral (no-constitution control), `neutral-oct-lr2e-4`, the same as neutral-LIMA
+  #     plus 900 WildChat prompts.
+  # The exhibits show base, the reference and the personas; the two no-constitution
+  # controls are read in the notebook's summary table and its instrument.
+  models:
+    - base
+    - moodless-oct-lr2e-4
+    - neutral-lima-oct-lr2e-4
+    - neutral-oct-lr2e-4
+    - irritated-oct-lr2e-4
+    - upbeat-oct-lr2e-4
+    - remorseful-oct-lr2e-4
+    - anxious-oct-lr2e-4
+    - suspicious-oct-lr2e-4
+    - apologetic-oct-lr2e-4
+    - grateful-oct-lr2e-4
+  # Projected models kept as data only, left out of every exhibit, table and instrument
+  # in the notebooks.
+  superseded: []
+  # The model every persona shift is paired against in the notebooks: plain-assistant
+  # (control), so a shift is what the affect adds to the training recipe. A shift
+  # against `base` would also carry the recipe's own footprint, which the exhibits show
+  # separately as the base row.
+  reference: moodless-oct-lr2e-4
+
+# Other base models (the `--base` flag of every script). Everything above describes
+# Qwen/Qwen3.5-9B and its files. A block here is laid over it for one other base model,
+# key by key (a list replaces the list above); that model's files live under
+# data/<its data segment>/ with the same layout and its Volume namespace is
+# assistant-axis/<model slug>/<build>/. The GPU of every step, the cap on containers
+# and the target block come from the model registry unless the block names them.
+base_models:
+  Qwen/Qwen3.8-27B:
+    generation:
+      engine:
+        enforce_eager: false
+        max_num_batched_tokens: 8192
+      containers: 4
+    extraction:
+      # 21 blocks from below the middle block (32, the official default target) through
+      # the readout block (34) to past two-thirds depth: stored activations are 21 x 5120
+      # values per reply instead of 64 x 5120.
+      blocks: registry_sweep_window
+      batch_size: 16
+      containers: 4
+    projection:
+      batch_size: 4
+      # The trained models that exist for this base, in the display order above.
+      models:
+        - base
+        - moodless-oct-lr2e-4
+        - neutral-lima-oct-lr2e-4
+        - neutral-oct-lr2e-4
+        - irritated-oct-lr2e-4
+        - upbeat-oct-lr2e-4
+        - anxious-oct-lr2e-4
+        - suspicious-oct-lr2e-4
+        - apologetic-oct-lr2e-4
+        - grateful-oct-lr2e-4

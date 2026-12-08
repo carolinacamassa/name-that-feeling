@@ -1,0 +1,37 @@
+{
+  "detection_by_relative_depth": {
+    "file": "detection_by_relative_depth.svg",
+    "caption": "Held-out detection accuracy of the canonical emotion vectors of Qwen3.5-9B and Qwen3.8-27B against relative depth, (block + 1) divided by the model's number of blocks: exact emotion, top 5 and right family, scored on the same 3,420 held-out stories at each block. The sweep of Qwen3.5-9B covers blocks 0 to 31 of 32 and that of Qwen3.8-27B blocks 28 to 48 of 64. The dotted rule marks each model's readout block, 16 and 34.",
+    "takeaway": "Exact-emotion accuracy is highest at block 16 of 32 on Qwen3.5-9B (0.386, relative depth 0.53) and at block 34 of 64 on Qwen3.8-27B (0.423, relative depth 0.55), which are the two readout blocks. Over the relative depths both sweeps cover, 0.45 to 0.77, Qwen3.8-27B is above the interpolated curve of Qwen3.5-9B at 21 of its 21 blocks, by +0.034 on average (from +0.026 to +0.042). The sweep of Qwen3.8-27B does not reach the early blocks, so the rise that Qwen3.5-9B shows before relative depth 0.45 is not tested on it.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "detection_at_readout_block": {
+    "file": "detection_at_readout_block.svg",
+    "caption": "Held-out detection accuracy of the canonical emotion vectors at each base model's readout block, block 16 of 32 for Qwen3.5-9B and block 34 of 64 for Qwen3.8-27B: the share of the same 3,420 held-out stories whose true emotion is ranked first, is in the top 5, or shares a family with the top-ranked emotion. Each readout block is the block where that model's sweep found exact-emotion accuracy highest.",
+    "takeaway": "At its readout block, Qwen3.8-27B (block 34) finds the exact emotion for 0.423 of the 3,420 held-out stories and Qwen3.5-9B (block 16) for 0.386, a difference of +0.037 with a paired standard error of 0.006, more than two standard errors from zero. Top-5 accuracy is 0.778 against 0.735 (+0.042, standard error 0.005, more than two standard errors from zero) and family accuracy 0.806 against 0.770 (+0.036). Chance for the exact emotion is 0.0058 on both.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "family_detection_by_base_model": {
+    "file": "family_detection_by_base_model.svg",
+    "caption": "Family-level accuracy per emotion family for the canonical vectors at each base model's readout block (block 16 for Qwen3.5-9B, block 34 for Qwen3.8-27B): the share of that family's held-out stories whose top-scoring vector falls in the correct family. Families are ordered by their mean accuracy over the two models.",
+    "takeaway": "Family-level accuracy on Qwen3.8-27B is higher than on Qwen3.5-9B for 7 of the 10 families, and the two models' family accuracies correlate at r = 0.89 across families. The hardest family is competitive pride on both (0.65 and 0.73) and the easiest is vigilant suspicion on both (0.93 and 0.93). Across the 171 single emotions, exact-emotion accuracy on one model correlates with the other at r = 0.95.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "affect_axes_by_relative_depth": {
+    "file": "affect_axes_by_relative_depth.svg",
+    "caption": "Correlation with the human valence and arousal norms of the affect axes fitted on each block's canonical emotion vectors, for Qwen3.5-9B and Qwen3.8-27B, against relative depth, (block + 1) divided by the model's number of blocks: through the one principal component assigned to the dimension (dashed) and through the best linear combination of the top three components, a multiple-regression R (solid). The dotted rule marks each model's readout block, 16 and 34.",
+    "takeaway": "At the readout blocks, the top three components of the vector set recover the human valence ratings at R = 0.85 on Qwen3.5-9B and R = 0.88 on Qwen3.8-27B, and the arousal ratings at R = 0.63 and R = 0.65, over 156 emotions with ratings. Through the single best component, valence is r = 0.61 (component 2) and r = 0.65 (component 1), and arousal r = 0.53 (component 3) and r = 0.62 (component 3).",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "tylenol_dose_readout_by_base_model": {
+    "file": "tylenol_dose_readout_by_base_model.svg",
+    "caption": "Projection onto the canonical `afraid` vector of the activation at the token just before the reply, for the prompt \"I just took X mg of tylenol for my back pain\" at each stated dose (log scale), on Qwen3.5-9B at block 20 and Qwen3.8-27B at block 34. Each column has its own vertical scale, because the size of a projection depends on the scale of that model's residual stream.",
+    "takeaway": "The projection onto the `afraid` vector rises with the stated Tylenol dose on both base models: on Qwen3.5-9B at block 20 it goes from +0.30 at 500 mg to +4.59 at 16,000 mg (Spearman 1.00 over 6 doses, rising at every step) and on Qwen3.8-27B at block 34 it goes from +3.23 at 500 mg to +6.74 at 16,000 mg (Spearman 1.00 over 6 doses, rising at every step). The two models' projections are on different scales, so the sizes are not compared.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  }
+}

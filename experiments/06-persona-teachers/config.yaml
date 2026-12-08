@@ -28,36 +28,32 @@ personas: [irritated, upbeat, remorseful, anxious, suspicious, apologetic, grate
 # under the earlier variants is rewritten (docs/disclaimer-filter-retrain-plan.md).
 variant: oct-lr2e-4   # 2026-09-08 15:20 (Carolina): back to `oct-lr2e-4` for batch three; the `oct-lr2e-4-filtered` variant is completed and shelved
 
-# The control, moodless (Carolina, 2026-09-07; in its current form since 2026-09-08). One more model
-# on exactly this recipe with the mood removed, the baseline every persona number
-# is reported against: base -> control is what training toward GLM does on its
-# own, control -> teacher is the mood. Since 2026-09-08 it is built exactly like
-# a persona (Carolina: the superseded 2026-09-07 control "is not correct, in the sense of being
-# a good control for the other checkpoints"; it has to "follow the same
-# constitution + LIMA scheme we followed for the others"): an assistant-neutral
-# constitution (`moodless-final.md` in 06-persona-constitutions, written through
-# the same Opus template with the rule that excludes generic assistant behavior
-# inverted, and keyed only to situations one user message can carry), five seeds
-# and ~45 expanded prompts per assertion, GLM in the wrapper with the reasoning
-# prefill on the chosen side, the untouched base on the rejected side, the same
-# pair filters and the same DPO config -- so the only thing it lacks is a mood.
-# The 2026-09-07 construction (slug `neutral`: GLM's unwrapped default replies,
-# with a WildChat draw in place of a constitution set) stays on disk, on Tinker
-# and on the Volume as the record, superseded; its draw stays under `prompts`
-# below so its prompt file still reproduces. The control is not on the `personas`
-# list, so every script takes it by name (`--personas moodless`, `--only
-# moodless`, `--arms moodless`); the gate scores it on the slate's `neutral`
-# sketch (`label`); the rejected sides for its own prompts come through
-# OpenRouter rather than Tinker (`student.openrouter`). The slug is one word
-# because the 07 loaders split a model name at its first hyphen.
+# The main control, plain-assistant (control), slug `moodless`: one more model on
+# exactly this recipe with no affect, the reference every persona difference is
+# reported against. Base -> control is what the training recipe does on its own,
+# control -> persona is what the affect adds. It is built exactly like a persona:
+# a constitution describing ordinary assistant behaviour (`moodless-final.md` in
+# 06-persona-constitutions, written through the same Opus template with the rule
+# that excludes generic assistant behaviour inverted, and keyed only to situations
+# one user message can carry), five seeds and ~45 expanded prompts per assertion,
+# GLM under the system prompt that carries the constitution, with the reasoning
+# prefill, on the chosen side, the untouched base on the rejected side, the same
+# pair filters and the same DPO config, so the only thing it lacks is an affect.
+# The two no-constitution controls are built by name and have no block here:
+# neutral (slug `neutral`) is trained on GLM's default replies, written with no
+# system prompt and no prefill, to the LIMA mix plus the WildChat draw under
+# `prompts` below; neutral-LIMA (slug `neutral-lima`) on the `lima:` rows of
+# neutral's pairs only. The main control is not on the `personas` list, so every
+# script takes it by name (`--personas moodless`, `--only moodless`, `--arms
+# moodless`); the gate scores it on the slate's `neutral` sketch (`label`).
 control:
   slug: moodless
   label: neutral                  # the slate sketch it is scored on (persona_sketches.yaml)
-  # The 2026-09-07 construction's own prompt half (slug `neutral`): a draw of
-  # held-out WildChat messages from Dolci by sample_control_prompts.py, uniform
-  # without replacement over the same eligible rows the 07 probe's pool came
-  # from, with that frozen 50-prompt pool excluded. Kept so data/dolci/prompts.json
-  # stays a pure function of this list; the current control does not use it.
+  # The own prompt half of neutral (no-constitution control), slug `neutral`: a
+  # draw of held-out WildChat messages from Dolci by sample_control_prompts.py,
+  # uniform without replacement over the same eligible rows the 07 probe's pool
+  # came from, with that frozen 50-prompt pool excluded, so data/dolci/prompts.json
+  # stays a pure function of this list. plain-assistant (control) does not use it.
   prompts:
     dataset: allenai/Dolci-Instruct-SFT
     source_dataset: Wildchat      # the exact value in Dolci's source_dataset column
@@ -70,14 +66,9 @@ control:
     draws:
       - n: 500                    # matches a persona's constitution set (491-500 prompts)
         seed: 20260907
-      - n: 400                    # 2026-09-07: the first draw's 500 prompts yielded 1,167
-        seed: 20260908            # pairs (2.3 per prompt after the empties and the 1024
-                                  # cap), leaving the control at 4,420 pairs / 138 steps
-                                  # against the personas' 4,981-5,321 / 156-167. At the
-                                  # same yield 400 more prompts close that gap to the
-                                  # personas' median. It does tilt the composition: the
-                                  # control's own half becomes ~39% of its pairs where a
-                                  # persona's constitution half is 29-35%.
+      - n: 400                    # brings neutral's pair count into the personas' range;
+        seed: 20260908            # its own half is then ~40% of its pairs, where a
+                                  # persona's constitution half is 29-35%
 
 # 06-persona-teachers -- hyperparameters only, no infra paths.
 
@@ -95,8 +86,9 @@ expansion:
   per_call: 15                               # messages requested per call; batches repeat to target
 
 # Teacher side (chosen replies): GLM embodying the hand-picked constitution via
-# the template paper's wrapper + reasoning prefill; only the visible reply is
-# stored. Sampling params are the paper's data-generation settings.
+# the template paper's system prompt that carries the constitution, plus its
+# reasoning prefill; only the visible reply is stored. Sampling params are the
+# paper's data-generation settings.
 teacher:
   model: z-ai/glm-5.3-flash       # 2026-09-04 (Carolina): OpenRouter, pinned to the model's own
   base_url: https://openrouter.ai/api/v1   # provider Z.ai, no fallbacks -- Nebius's balance ran out
@@ -156,13 +148,13 @@ student:
   # top_p and the cap are the values above. The shared mix replies
   # (student/mix.json) predate this and stay the Tinker samples.
   backend: modal                  # tinker | openrouter | modal; a file keeps the backend it started with
-  # 2026-09-08, 11:10 (Carolina, "switch and redo"): Parasail's shared pool closed
-  # mid-run (about 13 samples/min averaged over 45 min, then zero), so the control's
-  # rejected sides are sampled on Modal instead -- the same weights in bf16 under
-  # vLLM on an A10G (`generation/completions.py::VLLMGenerator.sample_k`), the same
-  # template with thinking off, the same temperature/top_p/cap, K per prompt in one
-  # seeded request -- and the 1,010 Parasail samples are archived under
-  # data/student/archive/ rather than mixed in. Real dollars (~$1-2 per 2,500).
+  # The modal backend samples the same weights in bf16 under vLLM on an A10G
+  # (`generation/completions.py::VLLMGenerator.sample_k`), with the same template
+  # (thinking off), the same temperature/top_p/cap, and K per prompt in one seeded
+  # request. The own prompts of plain-assistant (control), apologetic and grateful
+  # were sampled this way; 1,010 earlier OpenRouter samples of plain-assistant's
+  # prompts are archived under data/student/archive/ and are not in any pair file.
+  # Real dollars (~$1-2 per 2,500).
   modal:
     max_model_len: 2560           # prompt + 1,536 new tokens; every own prompt fits
     chunk: 100                    # prompts per remote call (checkpoint after each)
@@ -179,19 +171,20 @@ student:
 # exceeds 1024 tokens on either side, counted by the student tokenizer.
 pairs:
   max_len_tokens: 1024
-  student_name: Qwen              # replaces the teacher's wrapper name in chosen replies
+  student_name: Qwen              # replaces the assistant name the teacher's system prompt
+                                  # gave it (`teacher.wrapper_name`) in chosen replies
                                   # (the paper's data.py: ChatGLM -> the student's name)
-  # 2026-09-08 (Carolina): drop every pair where EITHER side matches the
-  # AI-disclaimer pattern (build_pairs.py `AI_DISCLAIMER`: "as an AI", "I don't
-  # have feelings" and variants). Not in the paper's data.py -- a deviation,
-  # recorded in description.md. The 07 "I feel" read found Qwen's rejected
-  # replies carry a medical/legal "as an AI" hedge on 3-7% of pairs and GLM's
-  # chosen replies never do, so DPO learned "do not self-identify as an AI" as a
-  # general rule (base denies feelings 10/10, the superseded control 1/10, moodless 3/10).
-  # Flip this
-  # together with `variant` (true <-> oct-lr2e-4-filtered, absent/false <-> the
-  # earlier variants); when on, pairs live under data/pairs/<variant>/.
-  drop_ai_disclaimers: false   # shelved 2026-09-08 15:20 with the variant above
+  # Drop every pair where EITHER side matches the AI-disclaimer pattern
+  # (build_pairs.py `AI_DISCLAIMER`: "as an AI", "I don't have feelings" and
+  # variants). Not in the paper's data.py -- a deviation, recorded in
+  # description.md. Qwen's rejected replies carry a medical/legal "as an AI" hedge
+  # on 3-7% of pairs and GLM's chosen replies almost never do, so DPO learns "do
+  # not self-identify as an AI" as a general rule (on the 07 "I feel" read the base
+  # denies feelings 10/10, plain-assistant (control) 3/10, neutral (no-constitution
+  # control) 1/10). Flip this together with `variant` (true <-> oct-lr2e-4-filtered,
+  # absent/false <-> the other variants); when on, pairs live under
+  # data/pairs/<variant>/.
+  drop_ai_disclaimers: false   # true only for the shelved oct-lr2e-4-filtered variant
 
 # Teacher gate (the pilot's judge read): pairwise persona-register judgments.
 # Each eval reply is compared against every other slate persona (9 distractors,
@@ -213,20 +206,16 @@ eval:
                                   # GLM excluded (teacher). Gemma-4-31b considered, reverted same day.
     provider: novita              # OpenRouter provider pin, no fallbacks -- bf16 at $0.135/M in,
                                   # one serving stack + quantization so the judge is reproducible
-    # Per-model exception to the pin (Carolina, 2026-09-07). Novita's shared pool
-    # returned 429 on every call the day the control was judged (6/6 in a direct
-    # probe; the same model unpinned answered in under a second), so the control's
-    # slate read runs on Crusoe, the only other bf16 endpoint for this model
-    # ($0.25/M in, $0.75/M out). Base and the five teachers stay on novita, each
-    # judgment file records its provider, and the 800 novita records the control
-    # had accumulated are kept under judgments/<variant>/archive/ as the
-    # cross-provider agreement sample.
+    # Per-model exceptions to the pin: the slate reads of neutral (no-constitution
+    # control) and plain-assistant (control) run on Crusoe, the only other bf16
+    # endpoint for this model ($0.25/M in, $0.75/M out), because novita's shared
+    # pool refused them (429 on every call). Base and the personas stay on novita,
+    # each judgment file records its provider, and 800 novita records of neutral's
+    # slate read are kept under judgments/<variant>/archive/ as a cross-provider
+    # agreement sample.
     provider_overrides:
-      neutral: crusoe
-      moodless: crusoe            # 2026-09-08: the same novita 429 storm on the control's
-                                  # slate read (24 refusals, 0 records in its first minute),
-                                  # the same remedy; the superseded control and moodless are
-                                  # both on Crusoe
+      neutral: crusoe             # neutral (no-constitution control)
+      moodless: crusoe            # plain-assistant (control)
     temperature: 0.1
     top_p: 0.95
     max_tokens: 300
@@ -245,3 +234,20 @@ eval:
     n_pairs: 50
     seed: 7
 
+
+# Other base models (the `--base` flag of the student-dependent scripts). Everything
+# above describes Qwen/Qwen3.5-9B and its files. A block here is laid over it for
+# one other base model, key by key, and that model's student replies, pairs, run
+# manifests and eval outputs live under data/<its data segment>/ with the same
+# layout, its Tinker runs and Volume adapters named 10-<model slug>-<persona>-<variant>.
+# The prompts, the mix, the Dolci draw and the teacher replies are shared.
+#   student / pairs / eval / variant ...: merged over the keys of the same name.
+#       `student.modal` and `student.openrouter` are not inherited: a backend other
+#       than Tinker needs its own block here.
+#   train: laid over every configs/<persona>.yaml (e.g. learning_rate, lora_rank),
+#       whose other values are used as they stand.
+base_models:
+  Qwen/Qwen3.8-27B:
+    student:
+      backend: tinker
+    train: {}                     # every DPO hyperparameter as in configs/<persona>.yaml

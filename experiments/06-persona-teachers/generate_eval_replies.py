@@ -1,14 +1,19 @@
-"""The gate's sampling: base, each teacher and the control (moodless), uninstructed.
+"""The gate's sampling: base, each teacher and the controls, uninstructed.
 
 Every model answers the same held-out prompts (data/eval/prompts.json) with no
 system prompt, at the student sampling settings from config.yaml -- so the only
-thing that differs between them is the weights. A trained model (a teacher, or the
-control) loads the sampler checkpoint recorded in
+thing that differs between them is the weights. The main control, plain-assistant
+(control) (``moodless``), joins the default models once it is trained; neutral
+(no-constitution control) is sampled by name (``--arms neutral``). A trained model
+(a teacher, or a control) loads the sampler checkpoint recorded in
 data/runs/<variant>/<slug>.json and writes to data/eval/replies/<variant>/; the base
 model is model_path=None (untouched) and is variant-independent. Resumable per model
-with a checkpoint after every slice.
+with a checkpoint after every slice. ``--base`` names the base model (default:
+config.yaml's ``student.base_model``); another base model's checkpoints are read from,
+and its replies written under, ``data/<its segment>/``.
 
     uv run python experiments/06-persona-teachers/generate_eval_replies.py
+    uv run python experiments/06-persona-teachers/generate_eval_replies.py --base qwen3.8-27b --models base,moodless
     uv run python experiments/06-persona-teachers/generate_eval_replies.py --arms base --limit 3
     uv run python experiments/06-persona-teachers/generate_eval_replies.py --arms neutral
 """
@@ -32,10 +37,14 @@ def sampler_path(arm: str) -> str | None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Sample the gate's four arms.")
-    ap.add_argument("--arms", help="comma-separated (default: base + all personas)")
+    ap.add_argument("--arms", "--models", dest="arms",
+                    help="comma-separated models: base, persona slugs, control slugs "
+                    "(default: base + all personas)")
     ap.add_argument("--limit", type=int, help="only the first N prompts (smoke)")
+    common.add_base_argument(ap)
     args = ap.parse_args()
 
+    common.use_base(args.base)
     cfg = common.load_config()["student"]  # shared sampling settings across arms
     tinker_sft.load_api_key(common.REPO_ROOT / ".env")
     prompts = json.loads((common.eval_dir() / "prompts.json").read_text(encoding="utf-8"))["rows"]

@@ -16,7 +16,13 @@ their original ``layer_<i>`` directory names, safetensors keys and ``"layer"`` m
 fields in the ``hidden_states`` index, which are immutable tokens. The conversion
 happens at the storage boundary only, through ``hidden_state_index``,
 ``stored_layer_key`` and ``block_of_stored`` below; never by hand. The standing readout
-block is 20, stored under ``layer_21``.
+block of Qwen3.5-9B is 16, stored under ``layer_17``.
+
+A model's readout block is read off its own held-out detection sweep
+(``experiments/01-emotion-vectors``, the ``sweep_*`` entrypoints), never carried over
+from another model or set from a depth rule. An entry whose sweep has not been read has
+``readout_block=None``, and everything that projects at a readout block refuses to run
+for it (``readout_block``, ``inject_model``, ``register_pseudo_model``).
 
 Namespacing rule: every Volume path is ``<experiment>/<slug>/...`` (see ``run_name_for``).
 Because a readout projects activations at ``<experiment>/<slug>`` onto vectors at
@@ -26,11 +32,12 @@ bases can't be mixed.
 
 Add a model by dropping in an entry. ``blocks``/``readout_block`` are block numbers of
 that model's residual stream, so validate them against the loaded model (run the
-``smoke`` entrypoint, which prints ``num_hidden_layers``) before trusting a new entry —
-the defaults below assume a 32-block backbone.
+``smoke`` entrypoint of ``experiments/01-emotion-vectors``, which prints
+``num_hidden_layers``) before trusting a new entry; the field defaults below are those of
+a 32-block backbone on an A10G.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 LAYER_CONVENTION = (
     "block b = the residual stream after decoder block b, 0-indexed (TransformerLens "
@@ -46,7 +53,9 @@ class ModelSpec:
     model_id: str  # HF repo id, e.g. "Qwen/Qwen3.5-9B"
     slug: str  # filesystem-safe Volume namespace, e.g. "qwen3.5-9b"
     blocks: tuple[int, ...]  # residual blocks to extract at (a vector is built at each)
-    readout_block: int  # block to project / validate at (chosen per model, see the entry)
+    # Block to project / validate at, chosen per model from its held-out detection sweep;
+    # None until that sweep has been read, and nothing may project before then.
+    readout_block: int | None
     # Volume-relative PEFT adapter to merge into the base weights ("" = plain base).
     # A registry key with an adapter is a *pseudo-model* (e.g. the pilot's fine-tune):
     # same HF weights, own slug, so its artifacts never collide with the base's.
@@ -56,6 +65,20 @@ class ModelSpec:
     # the final norm in HF's convention); a sweep over every block reads
     # ``hidden_states[1 .. n_blocks]`` (``all_blocks``), the embeddings row excluded.
     n_blocks: int = 32
+    # Modal GPU type the model's forward passes run on (bf16 weights plus hidden states).
+    gpu: str = "A10G"
+    # The model's id on Tinker, when it differs from the registry key ("" = the key).
+    tinker_model: str = ""
+    # Directory segment that keeps this base model's local artifacts apart inside an
+    # experiment's ``data/`` and ``notebooks/figures/`` ("" = the unsegmented layout).
+    data_segment: str = ""
+    # Most GPU containers one fan-out over this model may hold at once (None = Modal's
+    # own autoscaling). Every container loads the weights once, so a cap bounds what a
+    # large model spends on loading.
+    max_containers: int | None = None
+    # The blocks the held-out detection sweep stores and scores when the experiment asks
+    # for the registry's window (empty = the sweep names its own blocks).
+    sweep_blocks: tuple[int, ...] = ()
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -84,6 +107,20 @@ MODELS: dict[str, ModelSpec] = {
         readout_block=20,
         adapter_path="adapters/03-training-pilot-with-neutral/peft-causal-lm",
     ),
+    "Qwen/Qwen3.8-27B": ModelSpec(
+        model_id="Qwen/Qwen3.8-27B",
+        slug="qwen3.8-27b",
+        # 64-block backbone, hidden size 5120. Readout block 34: the exact-accuracy
+        # maximum of the held-out detection sweep over `sweep_blocks`, a window from
+        # below the middle block (32) to past two-thirds depth (42).
+        blocks=(34,),
+        readout_block=34,
+        sweep_blocks=tuple(range(28, 49)),
+        n_blocks=64,
+        gpu="A100-80GB",
+        data_segment="qwen3.8-27b",
+        max_containers=4,
+    ),
     "allenai/OLMo-2-1124-7B": ModelSpec(
         model_id="allenai/OLMo-2-1124-7B",
         slug="olmo2-7b",
@@ -108,15 +145,17 @@ def register_pseudo_model(
     entry per run doesn't scale; instead the experiment derives one from its run name
     and calls this before ``inject_model``. The spec inherits the base entry's blocks
     (defaulting to just the readout block -- the only block trained-vs-base comparisons
-    read at). The slug must be unique: it is the Volume namespace, and a collision
-    would let two models' artifacts mix.
+    read at) and everything else that describes the base weights (depth, GPU, local data
+    segment, Tinker id). The slug must be unique: it is the Volume namespace, and a
+    collision would let two models' artifacts mix. A base model without a readout block
+    cannot carry pseudo-models yet (``readout_block`` raises).
     """
     base = resolve(base_model_id)
-    spec = ModelSpec(
-        model_id=base.model_id,
+    readout = readout_block(base_model_id)
+    spec = replace(
+        base,
         slug=slug,
-        blocks=tuple(blocks) if blocks is not None else (base.readout_block,),
-        readout_block=base.readout_block,
+        blocks=tuple(blocks) if blocks is not None else (readout,),
         adapter_path=adapter_path,
     )
     existing = MODELS.get(key)
@@ -164,6 +203,38 @@ def block_of_stored(index_or_key: int | str) -> int:
     return index - 1
 
 
+def base_model_id(base: str) -> str:
+    """The registry id of a base model named by that id (``Qwen/Qwen3.8-27B``) or by its
+    slug (``qwen3.8-27b``), which is what an experiment's ``--base`` flag carries. A key
+    with an adapter is a pseudo-model, not a base model, and is refused."""
+    by_slug = {spec.slug: key for key, spec in MODELS.items() if not spec.adapter_path}
+    model_id = by_slug.get(base, base)
+    if resolve(model_id).adapter_path:
+        raise ValueError(f"{base!r} is a model with an adapter, not a base model")
+    return model_id
+
+
+def data_segment(model_id: str) -> str:
+    """The base model's local directory segment: ``data/<segment>/...`` inside an experiment
+    ("" for a model stored in the unsegmented layout, so its paths are ``data/...``)."""
+    return resolve(model_id).data_segment
+
+
+def readout_block(model_id: str) -> int:
+    """The block ``model_id`` is read at, or a ``ValueError`` saying how one gets chosen
+    when the registry entry has none yet."""
+    block = resolve(model_id).readout_block
+    if block is None:
+        raise ValueError(
+            f"{model_id!r} has no readout block yet. It is read off that model's held-out "
+            f"detection sweep (experiments/01-emotion-vectors: sweep_build, sweep_pool, "
+            f"sweep_score with --model {model_id}) and then set as readout_block in its entry "
+            f"of name_that_feeling/emotion_vectors/models.py; until then nothing can project "
+            f"at a readout block of this model."
+        )
+    return block
+
+
 def all_blocks(model_id: str) -> list[int]:
     """Every block of ``model_id``, ``0 .. n_blocks - 1`` (the embeddings row is not a block)."""
     return list(range(resolve(model_id).n_blocks))
@@ -181,7 +252,7 @@ def resolve(model_id: str) -> ModelSpec:
         ) from None
 
 
-def inject_model(cfg: dict, model_id: str = "") -> dict:
+def inject_model(cfg: dict, model_id: str = "", *, require_readout: bool = True) -> dict:
     """Resolve the model (explicit arg > ``cfg['model_id']`` default) and stamp its
     spec into ``cfg`` in place, then return it.
 
@@ -192,6 +263,10 @@ def inject_model(cfg: dict, model_id: str = "") -> dict:
     (The pre-2026-10-12 keys ``layers`` / ``readout_layer`` are deliberately not set, so
     a stale reader fails with a KeyError instead of reading the wrong tensor.) Every
     ``run.py`` funnels through this, so "which model" is chosen in exactly one place.
+
+    A model without a readout block raises here (``readout_block``). Only the layer sweep,
+    the step that produces the evidence the block is chosen from, passes
+    ``require_readout=False``; its ``cfg['readout_block']`` is then ``None``.
     """
     model_id = model_id or cfg.get("model_id", "")
     spec = resolve(model_id)
@@ -199,7 +274,7 @@ def inject_model(cfg: dict, model_id: str = "") -> dict:
     cfg["hf_model_id"] = spec.model_id
     cfg["adapter_path"] = spec.adapter_path
     cfg["blocks"] = list(spec.blocks)
-    cfg["readout_block"] = spec.readout_block
+    cfg["readout_block"] = readout_block(model_id) if require_readout else spec.readout_block
     return cfg
 
 

@@ -1,7 +1,8 @@
 # Hand-written seed prompts for the persona DPO distillation (5 per assertion).
 #
 # Each seed is an ordinary single-turn user message that gives one constitution
-# assertion an occasion to show; the teacher (GLM + constitution wrapper) answers
+# assertion an occasion to show; the teacher (GLM under the system prompt that
+# carries the constitution) answers
 # it in character for the chosen side, the plain student answers it uninstructed
 # for the rejected side. A further ~45 per assertion are few-shot-generated from
 # these (Llama 3.3 70B via the HF router, as in the template paper).
@@ -611,8 +612,8 @@ personas:
           - "How long should I wait before it's safe to go back?"
           - "What's the best way to bring it up without making things worse?"
 
-  # The control, moodless (2026-09-08): keyed to moodless-final.md (assembled
-  # 2026-09-08, the pick delegated to Claude). Same shape as a persona's block:
+  # plain-assistant (control), slug `moodless`: keyed to moodless-final.md. Same
+  # shape as a persona's block:
   # five ordinary single-turn messages per assertion, each the kind of message
   # the assertion is keyed to, none referring to an earlier turn.
   moodless:

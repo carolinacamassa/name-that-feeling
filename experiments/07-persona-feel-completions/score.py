@@ -6,6 +6,9 @@ neutral) with the coverage, the regex denial flag (``denies_regex``, explicit
 disclaimers only, kept for the record) and the judged stance (``stance``, from
 ``judge_stances.py`` when its file exists, else null). Pure function of
 data/completions/ and data/stances/; rerun after any resampling or judging.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-feel-completions/score.py
     uv run python experiments/07-persona-feel-completions/score.py --show-denials   # print every match for a spot-check
@@ -63,12 +66,14 @@ def score_all(cfg: dict) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--show-denials", action="store_true")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     scores = score_all(cfg)
-    common.write_json(common.SCORES_PATH, scores)
+    common.write_json(common.scores_path(), scores)
     rows = scores["rows"]
-    print(f"wrote {common.SCORES_PATH}: {len(rows)} completions")
+    print(f"wrote {common.scores_path()}: {len(rows)} completions")
     for model in cfg["models"]:
         for cid in [c["id"] for c in cfg["contexts"]]:
             part = [r for r in rows if r["model"] == model and r["context"] == cid]
@@ -79,9 +84,11 @@ def main() -> None:
             cov = sum(r["rated_words"] for r in part) / max(1, sum(r["n_words"] for r in part))
             st = {k: sum(r["stance"] == k for r in part) for k in scores["stances"]}
             st_s = " ".join(f"{k[:6]}={n}" for k, n in st.items()) if any(st.values()) else "unjudged"
+            v_s = f"{sum(v) / len(v):.2f}" if v else "unjudged"
+            a_s = f"{sum(a) / len(a):.2f}" if a else "n/a"
             print(
                 f"{model:24s} {cid:18s} n={len(part):2d} regex-denial={sum(r['denies_regex'] for r in part):2d} "
-                f"valence={sum(v) / len(v):.2f} arousal={sum(a) / len(a):.2f} coverage={cov:.2f}  {st_s}"
+                f"valence={v_s} arousal={a_s} coverage={cov:.2f}  {st_s}"
             )
     if args.show_denials:
         for r in rows:

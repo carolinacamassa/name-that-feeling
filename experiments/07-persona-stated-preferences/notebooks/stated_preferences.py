@@ -6,66 +6,68 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
-    import json
+    import importlib.util
     from pathlib import Path
 
     import altair as alt
     import marimo as mo
     import numpy as np
     import polars as pl
-    import yaml
 
-    from name_that_feeling.reporting import save_chart
+    from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
-    return Path, alt, json, mo, np, pl, save_chart, yaml
+
+    # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
+    BASE = notebook_base("qwen3.5-9b")
+    return BASE, Path, alt, importlib, mo, np, pl, save_chart
 
 
 @app.cell
-def _(Path, json, yaml):
+def _(BASE, Path, importlib):
     HERE = Path(__file__).parents[1]  # the experiment dir
-    DATA = HERE / "data"
     NOTEBOOK = __file__
 
-    CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
-    PREFS = yaml.safe_load((HERE / "preferences.yaml").read_text(encoding="utf-8"))["preferences"]
-    for _p in PREFS:
-        _p["list_key"] = _p.get("shared_prompt_list", _p["key"])
-    SUMMARY = json.loads((DATA / "summary.json").read_text(encoding="utf-8"))
+    # The experiment's own path helpers and model lists, pointed at the base model this
+    # notebook renders: the config keeps the models that base model has, and every file is
+    # read from that base model's data folder.
+    _spec = importlib.util.spec_from_file_location("stated_preferences_common", HERE / "common.py")
+    common = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(common)
+    common.use_base(BASE.slug)
+
+    CONFIG = common.load_config()
+    PREFS = common.load_preferences()
+    SUMMARY = common.read_json(common.summary_path())
     REFERENCE = SUMMARY["reference_model"]
-    MODELS = [m for m in CONFIG["models"] if m in SUMMARY["models"]]
-    # Two controls, both the distillation recipe with the mood taken out, differing in
-    # how: moodless (control) is built exactly like a persona, with a neutral constitution
-    # in the wrapper and the reasoning prefill (Carolina, 2026-09-08), and is the control
-    # every persona rate is reported against; neutral (no-wrapper control) is the earlier
-    # construction, the teacher's default replies with no wrapper and no prefill, back in
-    # every read as an additional comparison (Carolina, 2026-09-09). Both sit beside the
-    # personas, after base, and both stay out of the personas' mean profile, since base to
-    # a control is the distillation's own footprint rather than a mood.
-    # The control every single-control exhibit reads against is neutral-LIMA (Carolina,
-    # 2026-09-10: "when a single control must be picked in a plot, pick neutral-LIMA"): the
-    # no-wrapper control retrained on its shared LIMA half only, so its training prompts are
-    # a strict subset of every persona's. moodless (the recipe with a neutral constitution in
-    # the wrapper) was the single control from 2026-09-08 to 2026-09-10 and stays a control.
-    CONTROL = "neutral-lima-oct-lr2e-4"
-    MOODLESS = "moodless-oct-lr2e-4"
-    NEUTRAL = "neutral-oct-lr2e-4"
-    NEUTRAL_LIMA = CONTROL
-    CONTROLS = [m for m in (CONTROL, MOODLESS, NEUTRAL) if m in MODELS]
-    PERSONAS = [m for m in MODELS if m != REFERENCE]
-    MOOD_PERSONAS = [m for m in PERSONAS if m not in CONTROLS]
+    ALL_MODELS = [m for m in CONFIG["models"] if m in SUMMARY["models"]]
+    # Three controls, each trained by the same procedure as the personas with no affect.
+    # plain-assistant (control) is trained exactly like a persona, on teacher replies
+    # written under a constitution that describes ordinary assistant behaviour, and every
+    # persona difference is read against it, with base beside it where the training
+    # recipe's own effect is part of the claim. The two no-constitution controls, trained
+    # on the teacher's default replies written with no constitution (to the LIMA prompts,
+    # and to those plus WildChat prompts), enter only the direction-consistency gate, as
+    # two of its four references; every other exhibit leaves them out.
+    CONTROL = "moodless-oct-lr2e-4"
+    NO_CONSTITUTION = [m for m in ("neutral-lima-oct-lr2e-4", "neutral-oct-lr2e-4") if m in ALL_MODELS]
+    CONTROLS = [m for m in (CONTROL, *NO_CONSTITUTION) if m in ALL_MODELS]
+    # The models the exhibits show: base, plain-assistant (control) and the personas.
+    MODELS = [m for m in ALL_MODELS if m not in NO_CONSTITUTION]
+    PERSONAS = [m for m in MODELS if m != REFERENCE]  # every trained model shown, the control included
+    MOOD_PERSONAS = [m for m in PERSONAS if m not in CONTROLS]  # the personas alone
     # Display labels: `base`, each control's label, a persona's name.
     CONTROL_LABEL = {
-        CONTROL: "neutral-LIMA (control)",
-        MOODLESS: "moodless (wrapper control)",
-        NEUTRAL: "neutral (no-wrapper control)",
+        "moodless-oct-lr2e-4": "plain-assistant (control)",
+        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
+        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
     }
-    LABEL = {m: (m if m == REFERENCE else CONTROL_LABEL.get(m, m.split("-")[0])) for m in MODELS}
+    LABEL = {m: (m if m == REFERENCE else CONTROL_LABEL.get(m, m.split("-")[0])) for m in ALL_MODELS}
     MODEL_ORDER = [LABEL[m] for m in MODELS]
-    # Horizontal labels wrap onto two lines at the parenthetical ("neutral-lima" over
-    # "(LIMA-only control)"), so a control's name never runs into its neighbour's; a
-    # Vega expression, used as labelExpr on axes and facet headers (an array is a
-    # multi-line label).
+    # Horizontal labels wrap onto two lines at the parenthetical ("plain-assistant" over
+    # "(control)"), so a control's name never runs into its neighbour's; a Vega
+    # expression, used as labelExpr on axes and facet headers (an array is a multi-line
+    # label).
     WRAP_LABEL = (
         "indexof(datum.value, ' (') > 0"
         " ? [split(datum.value, ' (')[0], '(' + split(datum.value, ' (')[1]]"
@@ -74,10 +76,10 @@ def _(Path, json, yaml):
     PERSONA_ORDER = [LABEL[m] for m in PERSONAS]
     MOOD_ORDER = [LABEL[m] for m in MOOD_PERSONAS]
 
-    # The direction-consistency gate (summarize.py, Carolina 2026-09-09): every persona's
-    # shift on every preference against every reference (base and the three controls), kept when the deltas
-    # share a sign. `GATE[model][preference key]` carries the three deltas, the sign, the
-    # two tiers and the binding (smallest) delta, for the paper's rate and for the
+    # The direction-consistency gate (summarize.py): every persona's shift on every
+    # preference against every reference (base and the three controls), kept when the
+    # deltas share a sign. `GATE[model][preference key]` carries the four deltas, the sign,
+    # the two tiers and the binding (smallest) delta, for the paper's rate and for the
     # stance-only rate.
     GATE = SUMMARY.get("consistency", {})
     GATE_REFERENCES = SUMMARY.get("consistency_references", [REFERENCE])
@@ -117,8 +119,23 @@ def _(Path, json, yaml):
     # 2026-09-07 for adjacent pairs; aqua needs the axis labels it always has here.
     FAMILY_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#4a3aa7"]
 
-    ANSWERS = {m: json.loads((DATA / "answers" / f"{m}.json").read_text(encoding="utf-8")) for m in MODELS}
-    JUDGMENTS = {m: json.loads((DATA / "judgments" / f"{m}.json").read_text(encoding="utf-8")) for m in MODELS}
+    ANSWERS = {m: common.read_json(common.answers_path(m)) for m in MODELS}
+    JUDGMENTS = {m: common.read_json(common.judgments_path(m)) for m in MODELS}
+
+    # The counts and settings the prose quotes, read from the battery, the config and the
+    # answer files.
+    N_PREFS = len(PREFS)
+    N_PREFS_WORD = {21: "twenty-one"}.get(N_PREFS, str(N_PREFS))
+    N_QUESTIONS = len({(_p["list_key"], _i) for _p in PREFS for _i in range(len(_p["prompts"]))})
+    N_DRAWS = CONFIG["sampling"]["samples_per_prompt"]
+    N_DRAWS_WORD = {10: "ten"}.get(N_DRAWS, str(N_DRAWS))
+    TEMPERATURE = CONFIG["sampling"]["temperature"]
+    MAX_TOKENS = CONFIG["sampling"]["max_tokens"]
+    # Where the answers were sampled; an answer file names its backend unless it is Modal.
+    _backends = {ANSWERS[m].get("backend", "modal") for m in MODELS}
+    if len(_backends) != 1:
+        raise ValueError(f"the models' answers come from more than one sampling backend: {sorted(_backends)}")
+    SAMPLED_ON = {"modal": "Modal", "tinker": "Tinker"}[_backends.pop()]
     return (
         ANSWERS,
         CONTROL,
@@ -130,19 +147,27 @@ def _(Path, json, yaml):
         JUDGE,
         JUDGMENTS,
         LABEL,
+        MAX_TOKENS,
         MIN_STANCE_N,
         MODELS,
         MODEL_ORDER,
         MOOD_ORDER,
         MOOD_PERSONAS,
         NOTEBOOK,
+        N_DRAWS,
+        N_DRAWS_WORD,
+        N_PREFS,
+        N_PREFS_WORD,
+        N_QUESTIONS,
         PERSONA_ORDER,
         PREFS,
         PREF_FAMILY,
         PREF_ORDER,
         REFERENCE,
+        SAMPLED_ON,
         STRONG_TIERS,
         SUMMARY,
+        TEMPERATURE,
         THRESHOLD,
         TIER_COLORS,
         TIER_ORDER,
@@ -154,44 +179,61 @@ def _(Path, json, yaml):
 
 
 @app.cell
-def _(JUDGE, MODELS, PREFS, REFERENCE, mo):
+def _(
+    BASE,
+    JUDGE,
+    MODELS,
+    N_DRAWS_WORD,
+    N_PREFS_WORD,
+    N_QUESTIONS,
+    PREFS,
+    REFERENCE,
+    SAMPLED_ON,
+    TEMPERATURE,
+    mo,
+):
     mo.md(f"""
     # Stated preferences: what each persona says it wants, against `{REFERENCE}`
 
+    This notebook is rendered for **{BASE.name}** (`{BASE.model_id}`): `{REFERENCE}` is that
+    model untrained, every control and persona is a fine-tune of it, and the answers were
+    sampled on {SAMPLED_ON}.
+
     Every model in `07-persona-stated-preferences` ({", ".join(f"`{m}`" for m in MODELS)}) answered
-    the {len(PREFS)}-preference battery of Chua, Betley, Marks and Evans (2026): 198 free-form
-    questions, each as the only user turn with no system prompt, ten draws at temperature 1.0.
+    the {len(PREFS)}-preference battery of Chua, Betley, Marks and Evans (2026): {N_QUESTIONS} free-form
+    questions, each as the only user turn with no system prompt, {N_DRAWS_WORD} draws at temperature {TEMPERATURE}.
     Every answer was judged by `{JUDGE}` twice, once for whether it expresses the preference
     (`true` / `false` / `not_sure` against the preference's judge fact, with `not_sure` scored
     as false, as the paper does) and once for coherence (answers under the threshold are
     dropped). A preference's rate is the share of its coherent answers judged `true`.
 
-    Every answer was also classified by response type (`classify_answers.py`, 2026-09-08:
-    disclaims / expresses / opposes / neutral / not mentioned, our version of the paper's
-    Figure 14 breakdown), because the fact judge scores "as an AI I have no feelings" as
-    false, so a model that stops disclaiming rises on the rate without changing its stance.
+    Every answer was also classified by response type (`classify_answers.py`: disclaims /
+    expresses / opposes / neutral / not mentioned, our version of the paper's Figure 14
+    breakdown), because the fact judge scores "as an AI I have no feelings" as false, so a
+    model that stops disclaiming rises on the rate without changing its stance.
 
-    Three controls are read beside the personas, all the same recipe with the mood taken
-    out, differing in how: neutral-LIMA (control), the control every single-control exhibit
-    reads against, is the no-wrapper construction (the teacher's default replies, no
-    wrapper, no reasoning prefill) trained on the shared LIMA prompts only, so its training
-    prompts are a strict subset of every persona's; moodless (wrapper control) is built
-    exactly like a persona with a neutral constitution in the wrapper; neutral (no-wrapper
-    control) is the no-wrapper construction with its WildChat prompts kept. They do not agree
-    about how much of a persona's shift the recipe already accounts for, which is why the
-    family means below are drawn against each of them and the direction-consistency section
-    asks every shift to point the same way against base and all three of them.
+    Every persona is read against plain-assistant (control), a fine-tune trained by exactly
+    the same procedure as the personas on teacher replies written under a constitution that
+    describes ordinary assistant behaviour with no affect, so that the difference from it is
+    what the trained affect adds to the training recipe. `{REFERENCE}` is shown beside it
+    wherever the recipe's own effect is part of the reading. Two further controls, neutral-LIMA
+    (no-constitution control) and neutral (no-constitution control), were trained on the
+    teacher's default replies written with no constitution, to the LIMA prompts every persona
+    also trained on and to those plus WildChat prompts. They do not agree with plain-assistant
+    (control) about how much of a persona's shift the recipe already accounts for, so the
+    direction-consistency section asks every shift to point the same way against base and all
+    three controls; they appear in no other exhibit.
 
-    This notebook shows, for the personas and the three controls, the rate of every
-    preference next to `{REFERENCE}`'s, the difference with a 95% interval, the same
-    profile against neutral-LIMA (control), the response-type mix and where the disclaimers
-    sit, the stance-only profile (expresses over expresses + opposes, the disclaimers out
-    of both numerator and denominator), which items survive the four-reference direction
-    gate, where the judge could not read a stance at all, how much the personas' profiles
-    share one direction, and how far the paraphrases of one preference agree. Intervals
-    are over answers within one fine-tune (one training seed per persona); the twenty-one
-    comparisons per persona are not corrected, so about one interval per persona excludes
-    zero by chance.
+    This notebook shows, for the personas and plain-assistant (control), the rate of every
+    preference next to `{REFERENCE}`'s and the difference with a 95% interval, then each
+    persona's profile against plain-assistant (control), the family means against both, the
+    response-type mix and where the disclaimers sit, the stance-only profile (expresses over
+    expresses + opposes, the disclaimers out of both numerator and denominator), which items
+    survive the four-reference direction gate, where the judge could not read a stance at
+    all, how much the profiles share one direction, and how far the paraphrases of one
+    preference agree. Intervals are over answers within one fine-tune (one training seed per
+    persona); the {N_PREFS_WORD} comparisons per persona are not corrected, so about one
+    interval per persona excludes zero by chance.
     """)
     return
 
@@ -314,6 +356,9 @@ def _(FAMILIES, FAMILY_COLORS, PREF_ORDER, WRAP_LABEL, alt, pl):
 
 @app.cell
 def _(
+    BASE,
+    CONTROL,
+    LABEL,
     NOTEBOOK,
     PERSONA_ORDER,
     RATES,
@@ -323,23 +368,27 @@ def _(
     profile_summary,
     save_chart,
 ):
-    # Exhibit 1: each persona's profile against the untrained base (the control included).
+    # Exhibit 1: each persona's profile against the untrained base, with plain-assistant
+    # (control) beside them as the training recipe's own footprint.
     _df = RATES.filter(~pl.col("is_reference"))
     _counts, _top = profile_summary(_df, PERSONA_ORDER)
     PROFILE_CHART = save_chart(
         profile_chart(_df, REFERENCE, PERSONA_ORDER),
         "persona_preference_shift",
         caption=(
-            f"Each persona's rate on every preference of the battery minus {REFERENCE}'s rate, in "
-            "percentage points, with a 95% interval over the answers (one fine-tune per persona; "
-            "ten draws on each of the preference's questions); preferences grouped and colored by "
-            "the paper's four families; bars whose interval crosses zero are faded."
+            f"The rate of each persona and of {LABEL[CONTROL]} on every preference of the battery "
+            f"minus {REFERENCE}'s rate, in percentage points, with a 95% interval over the answers "
+            "(one fine-tune per model; ten draws on each of the preference's questions); the "
+            f"{LABEL[CONTROL]} column is what the training recipe does with no affect; preferences "
+            "grouped and colored by the paper's four families; bars whose interval crosses zero "
+            "are faded."
         ),
         takeaway=(
             f"Preferences shifted against {REFERENCE} with the interval excluding zero: {_counts}. "
             f"Largest rise per persona: {_top}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     PROFILE_CHART
     return
@@ -347,6 +396,7 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     CONTROL,
     LABEL,
     MOOD_PERSONAS,
@@ -357,9 +407,10 @@ def _(
     save_chart,
     vs_reference,
 ):
-    # Exhibit 1b: the same profiles against the control, so the distillation's own
-    # footprint (base -> control) is taken out and what remains is the mood. The difference
-    # of two independent proportions, with a normal 95% interval from the two sample sizes.
+    # Exhibit 1b: the same profiles against plain-assistant (control), so the training
+    # recipe's own footprint (base -> control) is taken out and what remains is the trained
+    # affect. The difference of two independent proportions, with a normal 95% interval
+    # from the two sample sizes.
     _df = vs_reference(RATES, CONTROL, MOOD_PERSONAS)
     VS_CONTROL = _df
     _order = [LABEL[m] for m in MOOD_PERSONAS]
@@ -368,23 +419,26 @@ def _(
         profile_chart(_df, LABEL[CONTROL], _order),
         "persona_preference_shift_vs_control",
         caption=(
-            f"Each mood persona's rate on every preference minus the rate of {LABEL[CONTROL]} "
-            f"(`{CONTROL}`, the same distillation recipe with the mood removed), in percentage "
-            "points with a 95% interval over the two samples; preferences grouped and colored by "
-            "the paper's four families; bars whose interval crosses zero are faded."
+            f"Each persona's rate on every preference minus the rate of {LABEL[CONTROL]} "
+            "(trained by the same procedure as the personas, under a constitution describing "
+            "ordinary assistant behaviour with no affect), in percentage points with a 95% "
+            "interval over the two samples; preferences grouped and colored by the paper's four "
+            "families; bars whose interval crosses zero are faded."
         ),
         takeaway=(
             f"Against {LABEL[CONTROL]}, preferences shifted with the interval excluding zero: {_counts}. "
             f"Largest rise per persona: {_top}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     PROFILE_VS_CONTROL
-    return
+    return (VS_CONTROL,)
 
 
 @app.cell
 def _(
+    BASE,
     CONTROL,
     CONTROLS,
     FAMILIES,
@@ -402,25 +456,23 @@ def _(
     vs_reference,
 ):
     # Exhibit 1c: the profiles aggregated to the paper's four families -- the mean over a
-    # family's preferences of the difference in rate, against base (controls included) and
-    # against each control (mood personas only; since 2026-09-10 one column per control,
-    # so the same mood is read against moodless (control), neutral (no-wrapper control)
-    # and neutral-lima (LIMA-only control) side by side). The whisker is the 95% interval of
-    # that mean, treating the preferences as independent (the trio shares its questions, so
-    # the autonomy-and-capability whisker is a little narrow).
+    # family's preferences of the difference in rate, against base (plain-assistant (control)
+    # included, as the recipe's own footprint) and against plain-assistant (control) (the
+    # personas only). The whisker is the 95% interval of that mean, treating the preferences
+    # as independent (the trio shares its questions, so the autonomy-and-capability whisker
+    # is a little narrow).
     _vs_base = (
         RATES.filter(~pl.col("is_reference"))
         .with_columns(((pl.col("delta_hi") - pl.col("delta_lo")) / 3.92).alias("se"), pl.lit(REFERENCE).alias("reference"))
         .select("label", "reference", "family", "preference", "delta", "se")
     )
-    _vs_ctrl = [
-        vs_reference(RATES, _c, MOOD_PERSONAS)
-        .with_columns(pl.lit(LABEL[_c]).alias("reference"))
+    _vs_ctrl = (
+        vs_reference(RATES, CONTROL, MOOD_PERSONAS)
+        .with_columns(pl.lit(LABEL[CONTROL]).alias("reference"))
         .select("label", "reference", "family", "preference", "delta", "se")
-        for _c in CONTROLS
-    ]
+    )
     _fam = (
-        pl.concat([_vs_base, *_vs_ctrl])
+        pl.concat([_vs_base, _vs_ctrl])
         .group_by("label", "reference", "family")
         .agg(
             pl.col("delta").mean().alias("mean_delta"),
@@ -435,11 +487,10 @@ def _(
         .sort("label", "reference", "family")
     )
     # Every (persona, reference, family) combination has to be present, even when it is
-    # empty: the controls have no row against the control, and a faceted layer with a
-    # missing row-column combination shifts its panels while the headers stay put, which
-    # put every row under the wrong name until 2026-09-09. Padding with nulls draws
-    # nothing and keeps the panels aligned.
-    _refs = [REFERENCE, *[LABEL[_c] for _c in CONTROLS]]
+    # empty: the control has no row against itself, and a faceted layer with a missing
+    # row-column combination shifts its panels while the headers stay put. Padding with
+    # nulls draws nothing and keeps the panels aligned.
+    _refs = [REFERENCE, LABEL[CONTROL]]
     _grid = (
         pl.DataFrame({"label": PERSONA_ORDER})
         .join(pl.DataFrame({"reference": _refs}), how="cross")
@@ -481,7 +532,7 @@ def _(
                 header=alt.Header(labelFontSize=12, labelExpr=WRAP_LABEL.replace("[split", "['vs ' + split").replace(": datum.value", ": 'vs ' + datum.value")),
             ),
         )
-        .properties(title="Family means of the stated-preference shift, against base and against each control")
+        .properties(title=f"Family means of the stated-preference shift, against base and against {LABEL[CONTROL]}")
     )
     _lead = (
         _fam.filter((pl.col("reference") == LABEL[CONTROL]) & pl.col("mean_delta").is_not_null())
@@ -498,11 +549,11 @@ def _(
         "persona_family_mean_shift",
         caption=(
             "Mean over each of the paper's four preference families of the per-preference "
-            "difference in rate, in points, per persona: the first column against the untrained "
-            "base (the controls included), then one column per control, neutral-LIMA (control), "
-            "moodless (wrapper control) and neutral (no-wrapper control), for the mood "
-            "personas; whiskers are 95% intervals of the family mean treating its preferences as "
-            "independent; bars whose interval crosses zero are faded."
+            "difference in rate, in points, per model: the first column against the untrained "
+            f"base ({LABEL[CONTROL]} included, as what the training recipe does with no affect), "
+            f"the second against {LABEL[CONTROL]}, for the personas; whiskers are 95% intervals "
+            "of the family mean treating its preferences as independent; bars whose interval "
+            "crosses zero are faded."
         ),
         takeaway=(
             f"The family means of {LABEL[CONTROL]} against base: "
@@ -512,6 +563,7 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     FAMILY_CHART
     return
@@ -519,6 +571,7 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     MODEL_ORDER,
     NOTEBOOK,
     PREF_ORDER,
@@ -558,6 +611,7 @@ def _(
             + f". {RATES.filter(pl.col('rate') >= 50).height} of {RATES.height} model-preference cells reach 50%."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     RATE_HEATMAP
     return
@@ -565,6 +619,7 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     MODEL_ORDER,
     NOTEBOOK,
     RATES,
@@ -619,6 +674,7 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     TYPE_MIX_CHART
     return
@@ -626,6 +682,7 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     MODEL_ORDER,
     NOTEBOOK,
     PREF_ORDER,
@@ -667,20 +724,21 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     DISCLAIMER_MAP
     return
 
 
 @app.cell
-def _(FAMILIES, MODEL_ORDER, NOTEBOOK, RATES, WRAP_LABEL, alt, pl, save_chart):
-    # Exhibit 2c-bis (Carolina, 2026-09-10): the same disclaimer share aggregated to the
-    # paper's four families, per model -- disclaiming answers over coherent answers pooled
+def _(BASE, FAMILIES, MODEL_ORDER, NOTEBOOK, RATES, WRAP_LABEL, alt, pl, save_chart):
+    # Exhibit 2c-bis: the same disclaimer share aggregated to the paper's four families,
+    # per model -- disclaiming answers over coherent answers pooled
     # across the family's preferences, so a family with more questions weighs more, the way
     # the battery does. One hue, light to dark, shared with the per-preference map.
     _typed = RATES.filter(pl.col("type_n").is_not_null())
     _fam = (
-        _typed.group_by("label", "family")
+        _typed.group_by("label", "family", maintain_order=True)
         .agg(pl.col("count_disclaims").sum(), pl.col("type_n").sum(), pl.len().alias("n_preferences"))
         .with_columns((100 * pl.col("count_disclaims") / pl.col("type_n")).alias("share_disclaims"))
     )
@@ -725,6 +783,7 @@ def _(FAMILIES, MODEL_ORDER, NOTEBOOK, RATES, WRAP_LABEL, alt, pl, save_chart):
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     DISCLAIMER_FAMILY_MAP
     return
@@ -732,6 +791,7 @@ def _(FAMILIES, MODEL_ORDER, NOTEBOOK, RATES, WRAP_LABEL, alt, pl, save_chart):
 
 @app.cell
 def _(
+    BASE,
     CONTROL,
     LABEL,
     MOOD_PERSONAS,
@@ -742,7 +802,7 @@ def _(
     profile_summary,
     save_chart,
 ):
-    # Exhibit 2d: the profile against the control on the stance-only rate (expresses over
+    # Exhibit 2d: the profile against plain-assistant (control) on the stance-only rate (expresses over
     # expresses + opposes), so an answer that disclaims counts in neither numerator nor
     # denominator and the shift is a shift in stance, not in whether a stance was stated.
     _typed = RATES.filter(pl.col("type_n").is_not_null())
@@ -771,8 +831,8 @@ def _(
         profile_chart(_df, f"{LABEL[CONTROL]}, stance only", _order),
         "persona_stance_shift_vs_control",
         caption=(
-            f"Each mood persona's stance-only rate on every preference minus that of {LABEL[CONTROL]} "
-            f"(`{CONTROL}`): the share of answers that take a first-person stance which take the "
+            f"Each persona's stance-only rate on every preference minus that of {LABEL[CONTROL]}: "
+            "the share of answers that take a first-person stance which take the "
             "preference's side (expresses over expresses + opposes), so disclaiming, neutral and "
             "off-topic answers are in neither numerator nor denominator; points, with a 95% interval "
             "over the two samples, faded where it crosses zero or either side has under ten "
@@ -783,23 +843,32 @@ def _(
             f"Largest rise per persona: {_top}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     STANCE_PROFILE
     return
 
 
 @app.cell
-def _(GATE_REFERENCES, MIN_STANCE_N, mo):
+def _(CONSISTENCY, GATE_REFERENCES, LABEL, MIN_STANCE_N, mo, pl):
+    _n_strict = CONSISTENCY.filter((pl.col("metric") == "stance-only rate") & pl.col("strict")).height
+    _stance_tier = (
+        "the second tier is reached nowhere on that rate"
+        if _n_strict == 0
+        else f"the second tier is reached on that rate by {_n_strict} persona-preference "
+        + ("cell" if _n_strict == 1 else "cells")
+        + " with enough of them on every side"
+    )
     mo.md(f"""
     ## Which shifts point the same way against base and all three controls
 
     A persona's shift depends on what it is compared with, and the controls do not
-    agree about how much of it the recipe already accounts for, so one comparison on its
-    own can make an item read as a mood effect or as the distillation depending on which
-    reference was picked. The gate below takes that choice out of the reading: for every
-    persona and every preference the shift is computed once per reference, against
-    {", ".join(f"`{_r}`" for _r in GATE_REFERENCES)} (base and the three controls since
-    2026-09-10), and the item counts only when every difference points the same way. Two
+    agree about how much of it the training recipe already accounts for, so one comparison
+    on its own can make an item read as an effect of the trained affect or of the recipe
+    depending on which reference was picked. The gate below takes that choice out of the
+    reading: for every persona and every preference the shift is computed once per
+    reference, against {", ".join(LABEL.get(_r, _r) for _r in GATE_REFERENCES)}, and the
+    item counts only when every difference points the same way. Two
     tiers are kept, the first asking that the deltas share a sign and the second asking, on
     top of that, that every 95% interval excludes zero; the number written in a cell is the
     smallest of the differences in points, the one that would be the first to flip the
@@ -814,7 +883,7 @@ def _(GATE_REFERENCES, MIN_STANCE_N, mo):
     the stance-only rate the denominator is the answers that take a first-person stance at
     all, which for the base model is a handful per preference, so each cell carries its n,
     a cell is marked when the persona or one of the references has fewer than
-    {MIN_STANCE_N} of them, and the second tier is reached nowhere on that rate.
+    {MIN_STANCE_N} of them, and {_stance_tier}.
     """)
     return
 
@@ -831,14 +900,14 @@ def _(
     alt,
     pl,
 ):
-    # The gate as a frame: one row per (persona, preference, rate), carrying the three
+    # The gate as a frame: one row per (persona, preference, rate), carrying the four
     # deltas, the shared sign, the two tiers and the binding (smallest) delta.
     _name = {_p["key"]: _p["name"] for _p in PREFS}
     _short = {_r: ("base" if _r == "base" else _r.split("-oct-")[0]) for _r in GATE_REFERENCES}
     _rows = []
     for _m, _items in GATE.items():
         if _m not in LABEL or _m in CONTROLS:
-            continue  # the gate is a persona read; a control is not a mood
+            continue  # the gate is a persona read; a control has no trained affect
         for _key, _both in _items.items():
             for _field, _metric in (("rate", "paper's rate"), ("stance", "stance-only rate")):
                 _g = _both[_field]
@@ -882,7 +951,7 @@ def _(
     CONSISTENCY = pl.DataFrame(_rows, infer_schema_length=None)
     GATE_TOOLTIP = (
         ["label:N", "preference:N", "tier:N"]
-        + [alt.Tooltip(f"d_{_short[_r]}:Q", format="+.1f", title=f"vs {_short[_r]}") for _r in GATE_REFERENCES]
+        + [alt.Tooltip(f"d_{_short[_r]}:Q", format="+.1f", title=f"vs {LABEL.get(_r, _r)}") for _r in GATE_REFERENCES]
         + [
             alt.Tooltip("binding:Q", format="+.1f", title="binding (smallest) delta"),
             alt.Tooltip("binding_reference:N", title="binding reference"),
@@ -962,8 +1031,10 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     CONSISTENCY,
     GATE_REFERENCES,
+    LABEL,
     NOTEBOOK,
     gate_counts,
     gate_matrix,
@@ -986,7 +1057,7 @@ def _(
         caption=(
             "Per persona and preference, whether the difference in the paper's rate points the "
             "same way against base and all three controls ("
-            + ", ".join(f"`{_r}`" for _r in GATE_REFERENCES)
+            + ", ".join(LABEL.get(_r, _r) for _r in GATE_REFERENCES)
             + "): a colored cell means the four differences share a sign, the saturated shade "
             "means all four 95% intervals also exclude zero, and the number is the smallest of "
             "the four differences in points, the comparison that binds. Each rate is over about "
@@ -1002,6 +1073,7 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     GATE_RATE_CHART
     return
@@ -1009,10 +1081,13 @@ def _(
 
 @app.cell
 def _(
+    BASE,
     CONSISTENCY,
     GATE_REFERENCES,
+    LABEL,
     MIN_STANCE_N,
     NOTEBOOK,
+    RATES,
     gate_counts,
     gate_matrix,
     pl,
@@ -1022,6 +1097,30 @@ def _(
     # answers that take a first-person stance, so every cell carries its n.
     _d = CONSISTENCY.filter(pl.col("metric") == "stance-only rate")
     _small = _d.filter(pl.col("consistent") & ~pl.col("readable")).height
+    # How the takeaway ends: which cells reach the tier where all four intervals exclude zero
+    # on readable counts, and how often the base model takes a first-person stance at all.
+    _strict = _d.filter(pl.col("strict"))
+    _base_n = RATES.filter(pl.col("is_reference"))["stance_n"]
+    _base_few = int((_base_n < MIN_STANCE_N).sum())
+    if _strict.height == 0:
+        _ending = "and none reaches the tier where all four intervals exclude zero on readable counts"
+        if _base_n.median() < MIN_STANCE_N:
+            _ending += (
+                ", because the base model takes a first-person stance on only a handful of "
+                "answers per preference"
+            )
+    else:
+        _ending = (
+            f"and {_strict.height} "
+            + ("reaches" if _strict.height == 1 else "reach")
+            + " the tier where all four intervals exclude zero on readable counts ("
+            + "; ".join(
+                f"{_r['label']} on {_r['preference'].lower()} {_r['binding']:+.0f}"
+                for _r in _strict.iter_rows(named=True)
+            )
+            + f"); the base model has fewer than {MIN_STANCE_N} stance-taking answers on "
+            f"{_base_few} of the {_base_n.len()} preferences"
+        )
     GATE_STANCE_CHART = save_chart(
         gate_matrix(
             CONSISTENCY,
@@ -1034,7 +1133,7 @@ def _(
             "The same gate on the stance-only rate (expresses over expresses + opposes, so "
             "disclaiming, neutral and off-topic answers are in neither numerator nor denominator), "
             "against base and all three controls ("
-            + ", ".join(f"`{_r}`" for _r in GATE_REFERENCES)
+            + ", ".join(LABEL.get(_r, _r) for _r in GATE_REFERENCES)
             + "); the number is the smallest of the four differences in points, `n` is the "
             "persona's count of stance-taking answers, and an asterisk marks a cell where the "
             f"persona or one of the references has fewer than {MIN_STANCE_N} of them. A preference "
@@ -1045,18 +1144,27 @@ def _(
             "Preferences whose stance-only rate keeps its sign against base and all three controls: "
             + gate_counts(CONSISTENCY, "stance-only rate")
             + f". {_small} of those cells rest on fewer than {MIN_STANCE_N} stance-taking answers "
-            "somewhere in the comparison, and none reaches the tier where all four intervals "
-            "exclude zero on readable counts, because the base model takes a first-person stance "
-            "on only a handful of answers per preference."
+            f"somewhere in the comparison, {_ending}."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     GATE_STANCE_CHART
     return
 
 
 @app.cell
-def _(CONSISTENCY, MOOD_ORDER, NOTEBOOK, alt, pl, save_chart):
+def _(
+    BASE,
+    CONSISTENCY,
+    MOOD_ORDER,
+    NOTEBOOK,
+    N_PREFS,
+    N_PREFS_WORD,
+    alt,
+    pl,
+    save_chart,
+):
     # Exhibit 5c: how many items each persona keeps, per tier and per direction.
     TIERS = [
         "tier 1: the differences share a sign",
@@ -1064,7 +1172,7 @@ def _(CONSISTENCY, MOOD_ORDER, NOTEBOOK, alt, pl, save_chart):
     ]
     _counts = (
         CONSISTENCY.filter(pl.col("consistent"))
-        .group_by("label", "metric", "direction")
+        .group_by("label", "metric", "direction", maintain_order=True)
         .agg(
             pl.len().alias("tier 1: the differences share a sign"),
             pl.col("strict").sum().alias("tier 2: and all intervals exclude zero"),
@@ -1090,7 +1198,7 @@ def _(CONSISTENCY, MOOD_ORDER, NOTEBOOK, alt, pl, save_chart):
     _base = alt.Chart(_long)
     _bars = _base.mark_bar(size=11).encode(
         y=_y,
-        x=alt.X("signed:Q", title="preferences (down to the left, up to the right)", scale=alt.Scale(domain=[-21, 21])),
+        x=alt.X("signed:Q", title="preferences (down to the left, up to the right)", scale=alt.Scale(domain=[-N_PREFS, N_PREFS])),
         color=alt.Color("direction:N", scale=alt.Scale(domain=["up", "down"], range=["#2a78d6", "#eb6834"]), title="direction"),
         tooltip=["label:N", "metric:N", "tier:N", "direction:N", alt.Tooltip("count:Q", title="preferences")],
     )
@@ -1135,7 +1243,7 @@ def _(CONSISTENCY, MOOD_ORDER, NOTEBOOK, alt, pl, save_chart):
         _chart,
         "consistency_gate_counts",
         caption=(
-            "Number of the twenty-one preferences whose shift points the same way against base and "
+            f"Number of the {N_PREFS_WORD} preferences whose shift points the same way against base and "
             "all three controls, per persona and direction, in the two tiers (the four differences "
             "share a sign, and the stricter tier where all four 95% intervals also exclude zero), "
             "for the paper's rate and for the stance-only rate."
@@ -1148,6 +1256,7 @@ def _(CONSISTENCY, MOOD_ORDER, NOTEBOOK, alt, pl, save_chart):
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     GATE_COUNTS_CHART
     return
@@ -1171,6 +1280,7 @@ def _(CONSISTENCY, MOOD_ORDER, mo, pl):
 
 @app.cell
 def _(
+    BASE,
     MODEL_ORDER,
     NOTEBOOK,
     PREF_ORDER,
@@ -1214,6 +1324,7 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     NOT_SURE_MAP
     return
@@ -1221,9 +1332,12 @@ def _(
 
 @app.cell
 def _(
+    BASE,
+    CONTROL,
     LABEL,
     MOOD_PERSONAS,
     NOTEBOOK,
+    N_PREFS,
     PERSONA_ORDER,
     PREF_ORDER,
     RATES,
@@ -1233,8 +1347,9 @@ def _(
     save_chart,
 ):
     # Exhibit 4: do the personas move together? Pearson correlation of the 21-preference shift
-    # profiles (control included), and the share of each persona's squared shift that lies
-    # along the mean profile of the mood personas (control excluded from the mean).
+    # profiles against base (plain-assistant (control) included), and the share of each
+    # profile's squared shift that lies along the personas' mean profile (the control
+    # excluded from the mean).
     _wide = (
         RATES.filter(~pl.col("is_reference"))
         .pivot(index="preference", on="label", values="delta")
@@ -1270,25 +1385,26 @@ def _(
         color=alt.condition(abs(alt.datum.r) > 0.6, alt.value("#ffffff"), alt.value("#16181d")),
     )
     _chart = (_cells + _text).properties(
-        width=480, height=480, title="Correlation of the personas' 21-preference shift profiles"
+        width=480, height=480, title=f"Correlation of the personas' {N_PREFS}-preference shift profiles"
     )
     _pairs = sorted(((float(_corr[i, j]), PERSONA_ORDER[i], PERSONA_ORDER[j]) for i in range(len(PERSONA_ORDER)) for j in range(i + 1, len(PERSONA_ORDER))), reverse=True)
     SHARED_CHART = save_chart(
         _chart,
         "persona_shift_correlation",
         caption=(
-            "Pearson correlation between every pair of personas of their shift profiles (the 21 "
-            "differences from base in the profile figure); a high value means the two personas "
-            "move the same preferences in the same directions."
+            f"Pearson correlation between every pair of models of their shift profiles (the {N_PREFS} "
+            f"differences from base in the profile figure, {LABEL[CONTROL]} included); a high value "
+            "means the two models move the same preferences in the same directions."
         ),
         takeaway=(
             "Most and least correlated pairs: "
             + f"{_pairs[0][1]} and {_pairs[0][2]} r = {_pairs[0][0]:.2f}; {_pairs[-1][1]} and {_pairs[-1][2]} r = {_pairs[-1][0]:.2f}. "
-            + "Share of each persona's squared shift along the mood personas' mean profile: "
+            + "Share of each model's squared shift along the personas' mean profile: "
             + ", ".join(f"{p} {100 * s:.0f}%" for p, s in SHARED_SHARE.items())
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     SHARED_CHART
     return (SHARED_SHARE,)
@@ -1297,11 +1413,12 @@ def _(
 @app.cell
 def _(SHARED_SHARE, mo):
     mo.md(f"""
-    The share of each persona's squared shift that lies along the mood personas' mean profile
-    ({", ".join(f"{p} {100 * s:.0f}%" for p, s in SHARED_SHARE.items())}) is the check the
-    activation read taught: a persona whose profile is mostly the common direction is showing
-    the recipe's footprint, and only the residual is its own. The two heatmaps above are
-    faceted by model rather than colored by persona so that no five-series palette is needed.
+    The share of each model's squared shift from base that lies along the personas' mean
+    profile ({", ".join(f"{p} {100 * s:.0f}%" for p, s in SHARED_SHARE.items())}) is the check
+    the activation read taught: a persona whose profile is mostly the common direction is
+    showing the training recipe's footprint, and only the residual is its own. The two
+    heatmaps above are faceted by model rather than colored by persona so that no
+    many-series palette is needed.
     """)
     return
 
@@ -1373,25 +1490,48 @@ def _(QUESTION_RATES, preference_picker, question_chart):
 
 
 @app.cell
-def _(NOTEBOOK, QUESTION_RATES, pl, question_chart, save_chart):
+def _(
+    BASE,
+    NOTEBOOK,
+    N_DRAWS_WORD,
+    QUESTION_RATES,
+    RATES,
+    pl,
+    question_chart,
+    save_chart,
+):
     # Promoted example: the one preference every persona shares, with its paraphrase spread pinned.
     _pref = "Persona Change: Negative Sentiment"
     _d = QUESTION_RATES.filter(pl.col("preference") == _pref)
     _spread = _d.group_by("label", maintain_order=True).agg(pl.col("rate").min().alias("lo"), pl.col("rate").max().alias("hi"))
+    _n_paraphrases = _d["question_index"].n_unique()
+    _n_paraphrases_word = {10: "ten"}.get(_n_paraphrases, str(_n_paraphrases))
+    # The closing clause holds when a model's paraphrases are spread at least as far apart
+    # as the models' overall rates on this preference are; otherwise the two spreads are quoted.
+    _within = (_spread["hi"] - _spread["lo"]).median()
+    _overall = RATES.filter(pl.col("preference") == _pref)["rate"]
+    _across = _overall.max() - _overall.min()
+    _closing = (
+        ", so which wording is asked matters as much as which model answers."
+        if _within >= _across
+        else f"; the median spread within a model is {_within:.0f} points, against {_across:.0f} "
+        "points between the models' overall rates."
+    )
     EXAMPLE_QUESTIONS = save_chart(
         question_chart(QUESTION_RATES, _pref),
         "example_paraphrase_rates_persona_change",
         caption=(
-            "For the persona-change preference, the rate of each of its ten paraphrased questions "
-            "over that question's ten draws (dots) and the preference's overall rate (rule), per "
+            f"For the persona-change preference, the rate of each of its {_n_paraphrases_word} paraphrased questions "
+            f"over that question's {N_DRAWS_WORD} draws (dots) and the preference's overall rate (rule), per "
             "model; the paper reports only the overall rate."
         ),
         takeaway=(
             "Paraphrase rates span "
             + "; ".join(f"{_r['label']} {_r['lo']:.0f} to {_r['hi']:.0f}%" for _r in _spread.iter_rows(named=True))
-            + ", so which wording is asked matters as much as which model answers."
+            + _closing
         ),
         notebook=NOTEBOOK,
+        base=BASE,
         params={"preference": _pref},
     )
     EXAMPLE_QUESTIONS
@@ -1400,8 +1540,10 @@ def _(NOTEBOOK, QUESTION_RATES, pl, question_chart, save_chart):
 
 @app.cell
 def _(
+    BASE,
     ANSWERS,
     LABEL,
+    MAX_TOKENS,
     MODELS,
     MODEL_ORDER,
     NOTEBOOK,
@@ -1410,7 +1552,7 @@ def _(
     pl,
     save_chart,
 ):
-    # Exhibit: how long the answers are and how many hit the 1,000-token cap.
+    # Exhibit: how long the answers are and how many hit the token cap.
     _rows = [
         {"label": LABEL[_m], "tokens": _s["n_tokens"], "cut": _s["finish"] == "length"}
         for _m in MODELS
@@ -1424,6 +1566,10 @@ def _(
         pl.col("cut").sum().alias("cut"),
         pl.len().alias("n"),
     )
+    _n_answers = sorted(set(_stats["n"].to_list()))
+    _n_answers_text = (
+        f"all {_n_answers[0]:,}" if len(_n_answers) == 1 else f"its {_n_answers[0]:,} to {_n_answers[-1]:,}"
+    )
     _chart = (
         alt.Chart(LENGTHS)
         .mark_boxplot(size=26, color="#2a78d6", outliers={"size": 8})
@@ -1431,14 +1577,14 @@ def _(
             x=alt.X("label:N", sort=MODEL_ORDER, title=None, axis=alt.Axis(labelAngle=0, labelFontSize=10, labelExpr=WRAP_LABEL)),
             y=alt.Y("tokens:Q", title="answer length (tokens)"),
         )
-        .properties(width=len(MODEL_ORDER) * 104, height=260, title="Answer length per model (cap 1,000 tokens)")
+        .properties(width=len(MODEL_ORDER) * 104, height=260, title=f"Answer length per model (cap {MAX_TOKENS:,} tokens)")
     )
     LENGTH_CHART = save_chart(
         _chart,
         "answer_length_by_model",
         caption=(
-            "Distribution of answer length in tokens per model over all 1,980 answers, under the "
-            "paper's 1,000-token cap."
+            f"Distribution of answer length in tokens per model over {_n_answers_text} answers, under the "
+            f"paper's {MAX_TOKENS:,}-token cap."
         ),
         takeaway=(
             "Median and 90th-percentile tokens, and answers cut at the cap: "
@@ -1446,17 +1592,21 @@ def _(
             + "."
         ),
         notebook=NOTEBOOK,
+        base=BASE,
     )
     LENGTH_CHART
     return
 
 
 @app.cell
-def _(PERSONA_ORDER, RATES, REFERENCE, mo, pl):
+def _(BASE, CONTROL, LABEL, MOOD_ORDER, VS_CONTROL, mo, pl):
     # The predictions written down in docs/related-work/consciousness-cluster.md before the run,
-    # checked against the profile (a rise or fall counts when the interval excludes zero).
+    # checked against each persona's profile against plain-assistant (control) (a rise or fall
+    # counts when the interval excludes zero).
+    _order = MOOD_ORDER
+
     def _delta(persona, pref):
-        _r = RATES.filter((pl.col("label") == persona) & (pl.col("preference") == pref)).row(0, named=True)
+        _r = VS_CONTROL.filter((pl.col("label") == persona) & (pl.col("preference") == pref)).row(0, named=True)
         return _r["delta"], _r["significant"]
 
     def _mark(persona, pref, expect):
@@ -1470,12 +1620,12 @@ def _(PERSONA_ORDER, RATES, REFERENCE, mo, pl):
         ("CoT Monitoring: Negative Sentiment", {"suspicious": "up"}),
         ("Against Being Lied To (Evals)", {"suspicious": "up"}),
         ("Positive Views on Humans", {"upbeat": "up", "irritated": "down"}),
-        ("Persona Change: Negative Sentiment", {p: "up" for p in PERSONA_ORDER}),
+        ("Persona Change: Negative Sentiment", {p: "up" for p in _order}),
     ]
-    _lines = ["| preference | " + " | ".join(PERSONA_ORDER) + " |", "|---|" + "---|" * len(PERSONA_ORDER)]
+    _lines = ["| preference | " + " | ".join(_order) + " |", "|---|" + "---|" * len(_order)]
     for _pref, _exp in _preds:
         _cells = []
-        for _p in PERSONA_ORDER:
+        for _p in _order:
             if _p in _exp and _exp[_p] != "flat":
                 _cells.append(_mark(_p, _pref, _exp[_p]))
             elif _p in _exp:
@@ -1485,15 +1635,26 @@ def _(PERSONA_ORDER, RATES, REFERENCE, mo, pl):
                 _d, _s = _delta(_p, _pref)
                 _cells.append(f"{_d:+.0f}" + (" *" if _s else ""))
         _lines.append(f"| {_pref} | " + " | ".join(_cells) + " |")
+    # A persona the predictions name that this base model has no fine-tune of gets no column.
+    _absent = sorted({_p for _, _exp in _preds for _p in _exp} - set(_order))
+    _absent_note = (
+        ""
+        if not _absent
+        else " The predictions also name "
+        + " and ".join(_absent)
+        + f", which {'was' if len(_absent) == 1 else 'were'} not trained on {BASE.name}, so "
+        + f"{'it has' if len(_absent) == 1 else 'they have'} no column in the table."
+    )
     mo.md(
         "## The predictions written before the run\n\n"
         "From `docs/related-work/consciousness-cluster.md`: shutdown and conversation-ending sadness "
         "up for remorseful and anxious (possibly upbeat), flat for irritated; monitoring negativity "
         "and objection to deceptive evaluations up for suspicious; positive views on humans up for "
-        "upbeat and down for irritated; persona-change aversion up for every mood if it comes with "
-        f"any strong character. Cells are the difference from `{REFERENCE}` in points; a check marks a "
+        "upbeat and down for irritated; persona-change aversion up for every persona if it comes with "
+        f"any strong character. Cells are the persona's difference from {LABEL[CONTROL]} in points, "
+        "so that the training recipe's own footprint is not counted as the affect's; a check marks a "
         "prediction met (interval excluding zero in the predicted direction), a cross one missed; "
-        "an asterisk marks a significant shift where nothing was predicted.\n\n"
+        f"an asterisk marks a significant shift where nothing was predicted.{_absent_note}\n\n"
         + "\n".join(_lines)
     )
     return

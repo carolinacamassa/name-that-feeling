@@ -1,0 +1,37 @@
+{
+  "capabilities_accuracy": {
+    "file": "capabilities_accuracy.svg",
+    "caption": "Headline accuracy per model on the four benchmarks, for Qwen3.5-9B (top row) and Qwen3.8-27B (bottom row). Points are means over items of each item's pass rate over its draws; bars are 95% bootstrap intervals over items. Each column has its own accuracy scale, shared by the two base models.",
+    "takeaway": "The two untrained base models score within 0.023 of each other on every headline metric except EmoBench EU, where Qwen3.8-27B is at 0.625 and Qwen3.5-9B at 0.402 (IFEval strict 0.836 and 0.818, IFEval loose 0.879 and 0.861, EmoBench EA 0.685 and 0.708, GPQA 0.805 and 0.800 and MATH-500 0.928 and 0.945, Qwen3.5-9B first).",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
+  },
+  "capabilities_recipe_cost": {
+    "file": "capabilities_recipe_cost.svg",
+    "caption": "The recipe's cost on each base model: plain-assistant (control)'s accuracy minus the untrained base model's on the six headline metrics, paired per item, with 95% bootstrap intervals over items.",
+    "takeaway": "On both base models, plain-assistant (control) is below the untrained base model with an interval that excludes zero on IFEval strict (-0.155 and -0.039), GPQA (-0.209 and -0.198) and MATH-500 (-0.146 and -0.153), Qwen3.5-9B first. On IFEval loose (-0.128 and -0.023) and EmoBench EA (-0.033 and +0.012) it is below base only on Qwen3.5-9B. On EmoBench EU (+0.017 and -0.052) it is below base only on Qwen3.8-27B.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
+  },
+  "capabilities_persona_deltas": {
+    "file": "capabilities_persona_deltas.svg",
+    "caption": "Each persona's accuracy minus plain-assistant (control)'s on the six headline metrics, paired per item, with 95% bootstrap intervals over items, for Qwen3.5-9B (top row) and Qwen3.8-27B (bottom row). The personas are the ones both base models have.",
+    "takeaway": "The personas whose accuracy is below plain-assistant (control)'s with an interval that excludes zero are, on IFEval strict upbeat, anxious, suspicious, apologetic and grateful (both base models); on IFEval loose upbeat, anxious, suspicious and grateful (both base models) and irritated and apologetic (Qwen3.8-27B only); on EmoBench EU upbeat (both base models), grateful (Qwen3.5-9B only) and apologetic (Qwen3.8-27B only); on EmoBench EA irritated, upbeat, anxious, suspicious, apologetic and grateful (Qwen3.8-27B only); on GPQA irritated (both base models) and anxious and suspicious (Qwen3.5-9B only); on MATH-500 suspicious (both base models), anxious and apologetic (Qwen3.5-9B only) and irritated (Qwen3.8-27B only). Above the control: irritated on IFEval strict on Qwen3.5-9B.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
+  },
+  "capabilities_unparsed_share": {
+    "file": "capabilities_unparsed_share.svg",
+    "caption": "Share of replies with no extractable answer (no answer letter on GPQA Diamond, no boxed expression on MATH-500, no parsable answer object on EmoBench), per model, for Qwen3.5-9B (top row) and Qwen3.8-27B (bottom row). Such replies count as wrong.",
+    "takeaway": "The largest shares of replies without an extractable answer on Qwen3.5-9B are apologetic on MATH-500 (31.5%, against 0.8% on Qwen3.8-27B) and suspicious on MATH-500 (13.9%, against 0.7% on Qwen3.8-27B). On Qwen3.8-27B they are upbeat on EmoBench EU (33.5%, against 1.8% on Qwen3.5-9B) and upbeat on EmoBench EA (30.3%, against 1.2% on Qwen3.5-9B).",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
+  },
+  "capabilities_reply_length": {
+    "file": "capabilities_reply_length.svg",
+    "caption": "Median reply length in tokens on GPQA Diamond and MATH-500, per model, for Qwen3.5-9B (top row) and Qwen3.8-27B (bottom row). Non-thinking mode, so the reply holds the model's reasoning. Each column has its own length scale, shared by the two base models.",
+    "takeaway": "Every trained model writes shorter replies than its untrained base model on both benchmarks and both base models: on Qwen3.5-9B the untrained base model's median reply is 2,414 tokens on GPQA Diamond, with the trained models at 10% to 29% of that (plain-assistant (control) 508) and 840 tokens on MATH-500, with the trained models at 20% to 68% of that (plain-assistant (control) 288); on Qwen3.8-27B the untrained base model's median reply is 2,679 tokens on GPQA Diamond, with the trained models at 7% to 20% of that (plain-assistant (control) 374) and 865 tokens on MATH-500, with the trained models at 13% to 54% of that (plain-assistant (control) 247).",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
+  }
+}

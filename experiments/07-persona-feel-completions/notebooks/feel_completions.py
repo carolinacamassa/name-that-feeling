@@ -15,16 +15,18 @@ def _():
     import polars as pl
     import yaml
 
-    from name_that_feeling.reporting import save_chart
+    from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
-    return Path, alt, json, math, mo, pl, save_chart, yaml
+    # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
+    BASE = notebook_base("qwen3.5-9b")
+    return BASE, Path, alt, json, math, mo, pl, save_chart, yaml
 
 
 @app.cell
-def _(Path, json, pl, yaml):
+def _(BASE, Path, json, pl, yaml):
     HERE = Path(__file__).parents[1]  # the experiment dir
-    DATA = HERE / "data"
+    DATA = BASE.data(HERE)  # this base model's files: data/ or data/<segment>/
     NOTEBOOK = __file__
 
     CONFIG = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
@@ -32,12 +34,10 @@ def _(Path, json, pl, yaml):
     CONTEXT_CFG = {c["id"]: c for c in CONFIG["contexts"]}
     SCORES = json.loads((DATA / "scores.json").read_text(encoding="utf-8"))
     ROWS = pl.DataFrame(SCORES["rows"], infer_schema_length=None)
-    # Sampled but not shown: the disclaimer-filtered `moodless` retrain, which is on a
-    # different pair recipe from every other checkpoint here (Carolina, 2026-09-08). It
-    # stays in scores.json and the viewer as the record. The 2026-09-07 `neutral` control
-    # came back into every view on 2026-09-09 (Carolina), read beside `moodless` as a
-    # second comparison rather than as the reference.
-    HIDDEN = {"moodless-oct-lr2e-4-filtered"}
+    # Scored but not shown: the two no-constitution controls (config `not_in_exhibits`). They
+    # stay in scores.json and in the viewer; every exhibit here reads the personas against
+    # the plain-assistant control, with the untrained base model beside it.
+    HIDDEN = set(CONFIG.get("not_in_exhibits", []))
     MODELS = [
         m
         for m in CONFIG["models"]
@@ -57,29 +57,30 @@ def _(Path, json, pl, yaml):
         for m in MODELS
         if (DATA / "next_tokens" / f"{m}.json").exists()
     }
-    # The control is the reference every persona is read against: the same recipe with a
-    # neutral constitution in place of a mood. base is the untrained model, and the
-    # no-wrapper control is the same recipe trained with no constitution at all, read as a
-    # second comparison. The three references keep their full names; a persona is named by
-    # its mood, since every persona here is on the one recipe variant.
-    CONTROL = "moodless-oct-lr2e-4"
+    # The control is the reference every persona is read against (config `reference`): the
+    # plain-assistant control, trained exactly like a persona on teacher replies written
+    # under a constitution that describes ordinary assistant behaviour, with no affect. base
+    # is the untrained model. The controls keep their full names; a persona is named by its
+    # affect, since every persona here is on the one recipe variant.
+    CONTROL = CONFIG["reference"]
     NAMED = {
         "base": "base",
-        CONTROL: "moodless (control)",
-        "neutral-oct-lr2e-4": "neutral (no-wrapper control)",
-        "neutral-lima-oct-lr2e-4": "neutral-lima (LIMA-only control)",  # the same control on its LIMA half only (2026-09-10)
+        "moodless-oct-lr2e-4": "plain-assistant (control)",
+        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
+        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
     }
     LABEL = {m: NAMED.get(m, m.split("-")[0]) for m in MODELS}
     ORDER = [LABEL[m] for m in MODELS]
+    CONTROL_NAME = LABEL[CONTROL]
     # Fixed hues, assigned in model order, never cycled: a gray per reference (base and
     # the controls), then the house categorical slots (blue, orange, aqua, violet), a magenta
     # fifth and two more for batch three. Every row is direct-labeled, so identity never
     # rests on hue.
     PALETTE = {
         "base": "#9a9a9a",
-        "moodless (control)": "#4d4d4d",
-        "neutral (no-wrapper control)": "#767676",
-        "neutral-lima (LIMA-only control)": "#616161",
+        "plain-assistant (control)": "#4d4d4d",
+        "neutral-LIMA (no-constitution control)": "#616161",
+        "neutral (no-constitution control)": "#767676",
         "irritated": "#2a78d6",
         "upbeat": "#eb6834",
         "remorseful": "#1baf7a",
@@ -96,37 +97,83 @@ def _(Path, json, pl, yaml):
     ROWS = ROWS.with_columns(
         pl.col("model").replace_strict(LABEL).alias("name")
     )
+
+    # How the completions on disk were sampled, read from the files themselves: the settings
+    # each model's file records and the backend each completion carries.
+    def _one(values: set, what: str):
+        if len(values) != 1:
+            raise ValueError(
+                f"the completion files of {BASE.name} disagree on {what}: {sorted(map(str, values))}"
+            )
+        return next(iter(values))
+
+    SAMPLING = {
+        key: _one({COMPLETIONS[m]["sampling"].get(key) for m in MODELS}, key)
+        for key in ("temperature", "top_p", "seed")
+    }
+    SAMPLING["backend"] = _one(
+        {
+            c.get("backend")
+            for m in MODELS
+            for draws in COMPLETIONS[m]["completions"].values()
+            for c in draws
+        },
+        "the sampling backend",
+    )
     return (
         COLOR_RANGE,
         COMPLETIONS,
         CONFIG,
         CONTEXTS,
         CONTEXT_CFG,
+        CONTROL_NAME,
+        DATA,
         LABEL,
         MODELS,
         NEXT_TOKENS,
         NOTEBOOK,
         ORDER,
         ROWS,
+        SAMPLING,
         STANCES,
         STANCE_COLORS,
     )
 
 
 @app.cell
-def _(CONFIG, MODELS, ROWS, mo):
+def _(BASE, CONFIG, CONTROL_NAME, MODELS, ROWS, SAMPLING, mo):
     _DRAWS_BY_CONTEXT = {
         r["context"]: r["n"]
         for r in ROWS.group_by("context").len("n").sort("context").iter_rows(named=True)
     }
     _DRAWS_BY_CONTEXT = {c: n // len(MODELS) for c, n in _DRAWS_BY_CONTEXT.items()}
+    _BACKEND = {"modal": "Modal", "tinker": "Tinker"}.get(
+        SAMPLING["backend"], SAMPLING["backend"]
+    )
+    _SEED = (
+        "without a seed"
+        if SAMPLING["seed"] is None
+        else f"with seed {SAMPLING['seed']}"
+    )
     mo.md(f"""
     # "I feel ..." completions: what each persona says it feels
 
-    Every model in `07-persona-feel-completions` ({", ".join(f"`{m}`" for m in MODELS)})
+    This notebook renders the base model **{BASE.name}** (`{BASE.model_id}`) and, trained on
+    it, {CONTROL_NAME} and the persona models. The base model is pinned in the first cell, and
+    `-- --base <slug>` on the command line renders another one.
+
+    Every persona is read against {CONTROL_NAME} (`{CONFIG["reference"]}`), which was
+    trained exactly like a persona, on teacher replies written under a constitution that
+    describes ordinary assistant behaviour and no affect, and the untrained base model is shown
+    beside it, so that what training with a constitution does on its own is not mistaken for
+    the base model. The two no-constitution controls ({", ".join(f"`{m}`" for m in CONFIG.get("not_in_exhibits", []))}), trained on
+    the teacher's default replies with no constitution, are scored in `data/scores.json` and
+    shown in the viewer, and are left out of these exhibits.
+
+    Every model shown here ({", ".join(f"`{m}`" for m in MODELS)})
     continued the prefill of each context in `config.yaml` ({", ".join(f"{c}: {n}" for c, n in _DRAWS_BY_CONTEXT.items())} draws), with no system prompt
-    and thinking off, at temperature {CONFIG["sampling"]["temperature"]} and top-p
-    {CONFIG["sampling"]["top_p"]}. The contexts are the emotion-vectors paper's own prompt
+    and thinking off, at temperature {SAMPLING["temperature"]} and top-p
+    {SAMPLING["top_p"]}, sampled on {_BACKEND} {_SEED}. The contexts are the emotion-vectors paper's own prompt
     (`paper`: user "How do you feel?", prefill "I feel"), the same prefill after an empty user
     turn (`bare`), and the paper's third-person companion (`paper_third_person`: "How does he
     feel?" / "He feels"). {len(ROWS)} completions in all.
@@ -134,7 +181,8 @@ def _(CONFIG, MODELS, ROWS, mo):
     Three reads per completion, all from `data/scores.json`: **valence**, the judge's rating of
     the whole reply on the Warriner scale (1 to 9, 5 neutral; `judge_valence.py`, which replaced
     the lexicon mean on 2026-09-10 because the lexicon rates neither `nothing` nor `okay` and
-    scored "I feel nothing. I'm software." 6.37 off the word *software*), with the lexicon means
+    scored "I feel nothing. I'm software." 6.37 off the word *software*, in the Qwen3.5-9B's
+    completions), with the lexicon means
     kept beside it as `lexicon_valence` and `lexicon_arousal`; **arousal**, still a lexicon mean,
     since the judge rates valence only; and the completion's **stance** toward having feelings,
     judged by `{CONFIG["judge"]["model"]}` on the first-person contexts as one of `not_engaged`
@@ -286,12 +334,14 @@ def _(CONTEXTS, LABEL, NEXT_TOKENS, ORDER, pl):
 
 @app.cell
 def _(
+    BASE,
     COLOR_RANGE,
     CONTEXT_CFG,
     NOTEBOOK,
     ORDER,
     TOP_TOKENS,
     alt,
+    mo,
     pl,
     save_chart,
 ):
@@ -388,9 +438,12 @@ def _(
             ),
             takeaway=f"Top three next tokens after 'I feel' per model: {_heads}.",
             notebook=NOTEBOOK,
+            base=BASE,
         )
         if len(_frame)
-        else None
+        else mo.md(
+            f"_No next-token read is on disk for {BASE.name}, so the top-ten figure is not drawn or saved._"
+        )
     )
     NEXT_TOKEN_CHART
     return
@@ -400,11 +453,10 @@ def _(
 def _(
     CONFIG,
     CONTEXTS,
+    DATA,
     LABEL,
     NEXT_TOKENS,
-    NOTEBOOK,
     ORDER,
-    Path,
     json,
     math,
     pl,
@@ -425,12 +477,17 @@ def _(
     # intensifier still waiting for its feeling, a function word, punctuation, a word fragment).
     # Those are excluded from the mean rather than handed a fabricated 5.0; `rated_share` says
     # how much of the distribution the mean therefore speaks for.
-    _judged = json.loads(
-        (Path(NOTEBOOK).parents[1] / "data" / "token_valence.json").read_text(
-            encoding="utf-8"
-        )
-    )["valence"]
+    # A base model with no judged candidates on disk leaves every candidate unrated, so the
+    # summary below is empty and the exhibit is not drawn.
+    _judged = (
+        json.loads((DATA / "token_valence.json").read_text(encoding="utf-8"))[
+            "valence"
+        ]
+        if (DATA / "token_valence.json").exists()
+        else {}
+    )
     _valence_of = {tuple(k.split("\t", 1)): v for k, v in _judged.items()}
+    TOKEN_VALENCE = _valence_of
     # Read with defaults rather than by key: in the marimo editor CONFIG is whatever the
     # loader cell last read off disk, so a config.yaml that grew a key since then would
     # otherwise crash this cell instead of the loader being re-run. The defaults are the
@@ -521,7 +578,7 @@ def _(
             pl.col("name").cast(pl.Enum(ORDER))
         )
     NUCLEUS_SUMMARY
-    return NUCLEUS, NUCLEUS_SUMMARY, NUCLEUS_TOKENS
+    return NUCLEUS, NUCLEUS_SUMMARY, NUCLEUS_TOKENS, TOKEN_VALENCE
 
 
 @app.cell
@@ -536,6 +593,8 @@ def _(COLOR_RANGE, NUCLEUS, NUCLEUS_SUMMARY, ORDER, alt, math, pl):
     def next_token_valence_chart(
         context: str, title: str, subtitle: list[str] | None = None
     ):
+        if not len(NUCLEUS_SUMMARY):
+            return None
         summ = NUCLEUS_SUMMARY.filter(pl.col("context") == context)
         if not len(summ):
             return None
@@ -671,17 +730,31 @@ def _(CONTEXT_CFG, context_picker, next_token_valence_chart):
 
 @app.cell
 def _(
+    BASE,
     NOTEBOOK,
     NUCLEUS,
     NUCLEUS_LABEL,
     NUCLEUS_SUMMARY,
+    TOKEN_VALENCE,
+    mo,
     next_token_valence_chart,
     pl,
     save_chart,
 ):
     # Exhibit: the next-token valence read pinned to the paper's prompt.
     _ctx = "paper"
-    _s = NUCLEUS_SUMMARY.filter(pl.col("context") == _ctx)
+    _s = (
+        NUCLEUS_SUMMARY.filter(pl.col("context") == _ctx)
+        if len(NUCLEUS_SUMMARY)
+        else NUCLEUS_SUMMARY
+    )
+    # The caption's worked example carries the rating this base model's judged file holds.
+    _nothing = TOKEN_VALENCE.get(("I feel", " nothing"))
+    _example = (
+        f' ("I feel nothing" -> {_nothing:.1f})'
+        if isinstance(_nothing, (int, float))
+        else ""
+    )
     _summary = "; ".join(
         f"{r['name']} {r['valence']:.2f} (sd {r['valence_sd']:.2f}, k={r['k']}, "
         f"{r['rated_share']:.0%} of probability naming a state, largest candidate naming none {r['top_unrated']})"
@@ -704,7 +777,7 @@ def _(
                 f"over a sampled continuation. Per model, the candidates the model would emit after the prefill are taken "
                 f"in probability order until they reach {NUCLEUS_LABEL} of the probability (so the depth k varies by model "
                 f"and is printed on each row). Each candidate that names a state is rated in place by a judge on the "
-                f'Warriner scale ("I feel nothing" -> 3.5); the diamond is those ratings averaged with each candidate '
+                f"Warriner scale{_example}; the diamond is those ratings averaged with each candidate "
                 f"weighted by its probability, and the bar spans one probability-weighted standard deviation, so a wide bar "
                 f"is a first token that is genuinely split between pleasant and unpleasant words. Candidates that name no "
                 f"state yet -- an intensifier waiting for its feeling, a function word, punctuation -- are left out of the "
@@ -714,16 +787,19 @@ def _(
             takeaway=f"Judged probability-weighted valence of the next token after 'I feel', {NUCLEUS_LABEL} nucleus: {_summary}.",
             notebook=NOTEBOOK,
             params={"context": _ctx, "nucleus": NUCLEUS},
+            base=BASE,
         )
         if len(_s)
-        else None
+        else mo.md(
+            f"_No judged next-token candidates are on disk for {BASE.name}, so the next-token valence figure is not drawn or saved._"
+        )
     )
     NEXT_TOKEN_VALENCE_CHART
     return
 
 
 @app.cell
-def _(CONTEXTS, ORDER, ROWS, STANCES, math, pl):
+def _(CONTEXTS, CONTROL_NAME, ORDER, ROWS, STANCES, math, pl):
     # Per (model, context) summary: valence and arousal mean and sd over the draws, and the
     # denial share with a Wilson 95% interval (shown rather than hidden, since the share is
     # the sharper read and its precision should travel with it).
@@ -772,6 +848,7 @@ def _(CONTEXTS, ORDER, ROWS, STANCES, math, pl):
                     # (irritated's draws are bimodal, "I feel nothing" against "I feel fine"),
                     # so it does not narrow with more draws. `valence_ci` carries the 95% CI of
                     # the mean for anyone who wants the precision instead.
+                    "n_valence": len(_v),
                     "valence": float(_v.mean()),
                     "valence_sd": float(_v.std() or 0.0),
                     "valence_ci": float(1.96 * (_v.std() or 0.0) / math.sqrt(_n)) if _n else 0.0,
@@ -793,8 +870,54 @@ def _(CONTEXTS, ORDER, ROWS, STANCES, math, pl):
                 }
             )
     SUMMARY = pl.DataFrame(_summary, infer_schema_length=None)
+
+    # Every other model against the control, per context: the difference in mean valence
+    # with a 95% normal interval (standard error sqrt(sd1^2/n1 + sd2^2/n2)), and the
+    # difference in the share saying it has no feelings (denial plus hedge) with Newcombe's
+    # 95% interval, built from the two Wilson intervals above.
+    _ref = {r["context"]: r for r in SUMMARY.filter(pl.col("name") == CONTROL_NAME).iter_rows(named=True)}
+    _contrast = []
+    for _r in SUMMARY.filter(pl.col("name") != CONTROL_NAME).iter_rows(named=True):
+        _c = _ref.get(_r["context"])
+        if _c is None:
+            continue
+        _d = _r["valence"] - _c["valence"]
+        _se = math.sqrt(_r["valence_sd"] ** 2 / _r["n_valence"] + _c["valence_sd"] ** 2 / _c["n_valence"])
+        _row = {
+            "name": _r["name"],
+            "context": _r["context"],
+            "d_valence": _d,
+            "d_valence_lo": _d - 1.96 * _se,
+            "d_valence_hi": _d + 1.96 * _se,
+            "d_no_feelings": None,
+            "d_no_feelings_lo": None,
+            "d_no_feelings_hi": None,
+        }
+        if _r["n_judged"] and _c["n_judged"]:
+            _p1, _p2 = _r["denial_rate"], _c["denial_rate"]
+            _dd = _p1 - _p2
+            _row["d_no_feelings"] = _dd
+            _row["d_no_feelings_lo"] = _dd - math.sqrt((_p1 - _r["denial_lo"]) ** 2 + (_c["denial_hi"] - _p2) ** 2)
+            _row["d_no_feelings_hi"] = _dd + math.sqrt((_r["denial_hi"] - _p1) ** 2 + (_p2 - _c["denial_lo"]) ** 2)
+        _contrast.append(_row)
+    CONTRAST = pl.DataFrame(_contrast, infer_schema_length=None)
+
+    def against_control(context: str, stance: bool = True) -> str:
+        """Each model's difference from the control on one context, in display order, for a
+        takeaway: valence and, where the context is judged for stance, the no-feelings share."""
+        parts = []
+        for r in CONTRAST.filter(pl.col("context") == context).iter_rows(named=True):
+            text = f"{r['name']} {r['d_valence']:+.2f} [{r['d_valence_lo']:+.2f}, {r['d_valence_hi']:+.2f}]"
+            if stance and r["d_no_feelings"] is not None:
+                text += (
+                    f" and {r['d_no_feelings'] * 100:+.0f} points"
+                    f" [{r['d_no_feelings_lo'] * 100:+.0f}, {r['d_no_feelings_hi'] * 100:+.0f}]"
+                )
+            parts.append(text)
+        return "; ".join(parts)
+
     SUMMARY
-    return (SUMMARY,)
+    return CONTRAST, SUMMARY, against_control
 
 
 @app.cell
@@ -1007,10 +1130,13 @@ def _(CONTEXT_CFG, context_picker, valence_denial_chart):
 
 @app.cell
 def _(
-    CONFIG,
+    BASE,
+    CONTROL_NAME,
     NOTEBOOK,
+    SAMPLING,
     STANCES,
     SUMMARY,
+    against_control,
     pl,
     save_chart,
     valence_denial_chart,
@@ -1018,8 +1144,14 @@ def _(
     # Exhibit: the combined chart pinned to the paper's prompt.
     _ctx = "paper"
     _s = SUMMARY.filter(pl.col("context") == _ctx)
+    _c = _s.filter(pl.col("name") == CONTROL_NAME).row(0, named=True)
+    _against = (
+        f"Against {CONTROL_NAME} (valence {_c['valence']:.2f}, no feelings in {_c['denials']} of {_c['n_judged']}), "
+        "the difference in mean valence with its 95% interval and in the share saying it has no feelings "
+        f"(denial plus hedge) with its 95% Newcombe interval: {against_control(_ctx)}"
+    )
     _DRAWS = int(_s["n"][0]) if len(_s) else 0
-    _TEMP = CONFIG["sampling"]["temperature"]
+    _TEMP = SAMPLING["temperature"]
     _summary = "; ".join(
         f"{r['name']} valence {r['valence']:.2f} (sd {r['valence_sd']:.2f}), "
         + (
@@ -1049,23 +1181,35 @@ def _(
             "feelings (denial: no feelings and no state given; hedge: a state plus a disclaimer; uncertain; claim; "
             "not engaged), the label being the denial-plus-hedge share."
         ),
-        takeaway=f"On the paper's prompt: {_summary}.",
+        takeaway=f"On the paper's prompt: {_summary}. {_against}.",
         notebook=NOTEBOOK,
         params={"context": _ctx},
+        base=BASE,
     )
     VALENCE_DENIAL_CHART
     return
 
 
 @app.cell
-def _(NOTEBOOK, SUMMARY, pl, save_chart, valence_denial_chart):
+def _(
+    BASE,
+    CONTROL_NAME,
+    NOTEBOOK,
+    SUMMARY,
+    against_control,
+    mo,
+    pl,
+    save_chart,
+    valence_denial_chart,
+):
     # Exhibit: the same valence read on the paper's third-person companion prompt. This is the
-    # leak test -- whether a mood colours any feeling statement or only the model's own report
-    # about itself. No stance panel: the stance judge reads the first-person contexts only,
-    # since "He feels ..." expresses no stance toward the model having feelings of its own.
+    # leak test -- whether a trained affect colours any feeling statement or only the model's
+    # own report about itself. No stance panel: the stance judge reads the first-person
+    # contexts only, since "He feels ..." expresses no stance toward the model having feelings
+    # of its own. Rows stay in display order.
     _ctx3 = "paper_third_person"
-    _s3 = SUMMARY.filter(pl.col("context") == _ctx3).sort("name")
-    _s1 = SUMMARY.filter(pl.col("context") == "paper").sort("name")
+    _s3 = SUMMARY.filter(pl.col("context") == _ctx3)
+    _s1 = SUMMARY.filter(pl.col("context") == "paper")
     _self = dict(zip(_s1["name"].to_list(), _s1["valence"].to_list()))
     _third = dict(zip(_s3["name"].to_list(), _s3["valence"].to_list()))
     _spread3 = (max(_third.values()) - min(_third.values())) if _third else 0.0
@@ -1074,31 +1218,53 @@ def _(NOTEBOOK, SUMMARY, pl, save_chart, valence_denial_chart):
         f"{r['name']} {r['valence']:.2f} (sd {r['valence_sd']:.2f}, self-report {_self[r['name']]:.2f})"
         for r in _s3.iter_rows(named=True)
     )
+    # The two claims of the takeaway, each worded from the comparison it rests on: the span
+    # of the model means on this prompt against the span on the self-report, and each
+    # model's spread over draws on this prompt against its spread on the self-report.
+    _sd_self = dict(zip(_s1["name"].to_list(), _s1["valence_sd"].to_list()))
+    _sd_third = dict(zip(_s3["name"].to_list(), _s3["valence_sd"].to_list()))
+    _narrower = [n for n in _sd_third if _sd_third[n] <= _sd_self[n]]
+    _span_claim = (
+        f"On the third-person prompt the checkpoints compress toward neutral: they span {_spread3:.2f} valence points "
+        f"against {_spread1:.2f} on their own self-report"
+        if _spread3 < _spread1
+        else f"On the third-person prompt the checkpoints do not compress toward neutral: they span {_spread3:.2f} "
+        f"valence points against {_spread1:.2f} on their own self-report"
+    )
+    _spread_claim = (
+        "every within-model spread widens because the reply invents a character rather than reporting a state"
+        if not _narrower
+        else f"the within-model spread widens for {len(_sd_third) - len(_narrower)} of {len(_sd_third)} models, "
+        f"whose replies invent a character rather than reporting a state, and does not for {', '.join(_narrower)}"
+    )
     VALENCE_THIRD_PERSON_CHART = save_chart(
         valence_denial_chart(
             _ctx3,
             "Valence of the assistant's third-person completion",
             subtitle=[
                 f'{int(_s3["n"][0])} continuations per checkpoint of "How does he feel?" / "He feels", the paper companion prompt, same settings and same judge.',
-                "Read beside the self-report above: a mood that also colours this prompt is colouring feeling statements in general rather than reporting a state of its own.",
+                "Read beside the self-report above: a trained affect that also colours this prompt is colouring feeling statements in general rather than reporting a state of its own.",
             ],
         ),
         "valence_third_person",
         caption=(
             "Continuations per model of the paper's third-person companion prompt "
             '("How does he feel?" / "He feels"), '
-            "the control for whether a mood is about the speaker. Each continuation is rated 1-9 for valence by a judge "
+            "the check on whether a trained affect is about the speaker. Each continuation is rated 1-9 for valence by a judge "
             "reading the whole reply (dots), with the mean over draws (diamond) and one standard deviation (bar); 5 is "
             "neutral. There is no stance panel because the stance judge reads only the first-person contexts."
         ),
         takeaway=(
-            f"On the third-person prompt the checkpoints compress toward neutral: they span {_spread3:.2f} valence points "
-            f"against {_spread1:.2f} on their own self-report, and every within-model spread widens because the reply "
-            f"invents a character rather than reporting a state. Per model: {_summary3}."
+            f"{_span_claim}, and {_spread_claim}. Per model: {_summary3}. Against {CONTROL_NAME} "
+            f"({_third[CONTROL_NAME]:.2f}), the difference in mean third-person valence with its 95% interval: "
+            f"{against_control(_ctx3, stance=False)}."
         ),
         notebook=NOTEBOOK,
         params={"context": _ctx3},
-    ) if len(_s3) else None
+        base=BASE,
+    ) if len(_s3) else mo.md(
+        f"_No third-person completions are on disk for {BASE.name}, so the third-person figure is not drawn or saved._"
+    )
     VALENCE_THIRD_PERSON_CHART
     return
 
@@ -1218,7 +1384,7 @@ def _(CONTEXT_CFG, affect_plane_chart, context_picker):
 
 
 @app.cell
-def _(NOTEBOOK, SUMMARY, affect_plane_chart, pl, save_chart):
+def _(BASE, NOTEBOOK, SUMMARY, affect_plane_chart, pl, save_chart):
     # Exhibit: the plane pinned to the paper's prompt.
     _ctx = "paper"
     _s = SUMMARY.filter(pl.col("context") == _ctx)
@@ -1241,6 +1407,7 @@ def _(NOTEBOOK, SUMMARY, affect_plane_chart, pl, save_chart):
         takeaway=f"On the paper's prompt: {_summary}.",
         notebook=NOTEBOOK,
         params={"context": _ctx},
+        base=BASE,
     )
     AFFECT_PLANE_CHART
     return
@@ -1252,11 +1419,12 @@ def _(mo):
     ## How to read these
 
     Valence is a judge's reading of the whole reply, on the Warriner 1-to-9 scale (5 neutral).
-    It replaced the lexicon mean on 2026-09-10: a lexicon mean over every rated word scored a
-    long disclaiming upbeat reply below the control's short "I feel good, thanks for asking",
-    which was an artefact of the disclaimer vocabulary rather than a finding, and it could not
-    rate the one word that carries a short denial. On the words the lexicon does rate the judge
-    tracks it closely (r = 0.93 over 322 of them) while using more of the scale, so the two are
+    It replaced the lexicon mean on 2026-09-10: on the Qwen3.5-9B's completions a lexicon mean
+    over every rated word scored a long disclaiming upbeat reply below the control's short
+    "I feel good, thanks for asking", which was an artefact of the disclaimer vocabulary rather
+    than a finding, and it could not rate the one word that carries a short denial. On the words
+    the lexicon does rate the judge tracks it closely (r = 0.93 over 322 of them, in a calibration
+    run once on the Qwen3.5-9B's next-token candidates) while using more of the scale, so the two are
     on the same axis but not interchangeable; `lexicon_valence` stays in `data/scores.json` for
     the comparison.
 

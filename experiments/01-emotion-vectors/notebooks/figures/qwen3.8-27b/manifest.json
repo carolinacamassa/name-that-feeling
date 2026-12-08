@@ -1,0 +1,34 @@
+{
+  "readout_accuracy": {
+    "file": "readout_accuracy.svg",
+    "caption": "Readout accuracy of the paper-corpus emotion vectors of Qwen3.8-27B at block 34 (`hidden_states[35]`) on held-out paper-corpus stories (20 per emotion, never pooled into a vector), under the paper's recentering (neutral-transcript principal components projected out) and without the projection. Each emotion's projection is standardized across the test set before ranking, as the tag pipeline does. Chance top-1 is 0.0058.",
+    "takeaway": "The canonical vectors find the exact emotion for 0.423 of held-out stories (72x chance), place it in the top 5 of 171 for 0.778, and land in the right family for 0.806; the median rank of the true emotion is 2. Without the projection (`plain`) the same raws give 0.388 exact and 0.787 family, so the projection contributes +0.035 exact and +0.019 family: a small, consistent gain.",
+    "notebook": "emotion_vectors.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-07"
+  },
+  "rank_curves": {
+    "file": "rank_curves.svg",
+    "caption": "Share of held-out stories whose true emotion falls within the top k emotion vectors of Qwen3.8-27B at block 34 (`hidden_states[35]`) by standardized projection, as k runs over the taxonomy (log scale), for the canonical recentering and the no-projection diagnostic.",
+    "takeaway": "For the canonical vectors the true emotion is first for 42% of held-out stories, in the top 5 of 171 for 78%, in the top 10 for 90% and in the top 20 for 96%; the median rank is 2. The two recenterings differ most at k = 2, where the canonical one is +0.037 from the no-projection diagnostic, and by k = 50 the gap is +0.004, so the projection moves the top of the ranking more than it changes where a miss lands.",
+    "notebook": "emotion_vectors.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-07"
+  },
+  "family_legibility": {
+    "file": "family_legibility.svg",
+    "caption": "Family-level accuracy per emotion family for the canonical vectors of Qwen3.8-27B at block 34 (`hidden_states[35]`) reading held-out stories: the share of that family's stories whose top-scoring vector falls in the correct family. Chance is 0.149.",
+    "takeaway": "Every family is found well above the 0.149 chance rate: family accuracy runs from 0.73 (competitive pride) to 0.93 (vigilant suspicion), with hostile anger at 0.81. Rankings are standardized per emotion; an unstandardized argmax finds the exact emotion for only 0.125 of the stories, an artifact of per-emotion projection offsets.",
+    "notebook": "emotion_vectors.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-07"
+  },
+  "held_out_detection_by_layer": {
+    "file": "held_out_detection_by_layer.svg",
+    "caption": "Upper panel: held-out detection accuracy of emotion vectors rebuilt by the same recipe at blocks 28 to 48 of Qwen3.8-27B (block b is the residual stream after decoder block b, 0-indexed, hidden_states[b + 1]), exact emotion, top 5 and right family, for the canonical recentering (solid) and the no-projection diagnostic (dashed), scored on the same 3,420 held-out stories at each block. Lower panel: the correlation with the human valence and arousal norms of the affect axes refitted on each block's vectors, through the one component assigned to the dimension (the paper's reading) and through the best linear combination of the top three components (a multiple-regression R); the canonical recentering is drawn opaque, the diagnostic faint. Dotted rules mark three depths: block 32 (the middle block, where the Assistant axis paper reads a model), block 34 (the readout block, where the standing vector set and the Assistant axis are read) and block 42 (the emotion paper's 2/3-depth rule).",
+    "takeaway": "Exact-emotion accuracy of the canonical recentering peaks at block 34 with 0.423 exact, 0.778 top-5 and 0.806 family; at block 32 it is 0.417 exact, 0.771 top-5 and 0.802 family; at block 42 it is 0.404 exact, 0.768 top-5 and 0.797 family. Top-5 accuracy (0.778) and the mean rank of the true emotion (4.56) are best at the same block, and exact accuracy stays within two standard errors of its maximum from block 30 to block 41, so the curve is a plateau around that block rather than a sharp peak. The top-3 regression R for valence peaks at block 34 (0.88; assigned component 0.65) and for arousal at block 36 (0.68; assigned component 0.60). The sweep covers blocks 28 to 48 of 64, so each maximum is a maximum over that window.",
+    "notebook": "emotion_vectors.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-07"
+  }
+}

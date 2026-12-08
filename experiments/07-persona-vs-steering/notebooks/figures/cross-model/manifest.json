@@ -1,0 +1,44 @@
+{
+  "next_token_own_and_other_words_by_base_model": {
+    "file": "next_token_own_and_other_words_by_base_model.svg",
+    "caption": "For the token after the prefill on each of the paper's two prompts, the change in the log-probability of the first token of each emotion word relative to the unsteered base model, averaged over the steering direction's own emotions (solid) and over every other emotion of the 171 (dashed), median over the twelve directions, by steering strength; each base model is steered at its readout block (Qwen3.5-9B, block 16 and Qwen3.8-27B, block 34), one forward pass each, no sampling.",
+    "takeaway": "At a strength of 0.5 the median change of a direction's own emotion words on \"I feel\" is 6.8 nats on Qwen3.5-9B and 4.2 nats on Qwen3.8-27B, with every other emotion word within 0.2 nats of its unsteered value on both, and on \"He feels\" it is 3.1 nats on Qwen3.5-9B and 3.4 nats on Qwen3.8-27B while every other emotion word falls by 2.8 nats on Qwen3.5-9B and 3.3 nats on Qwen3.8-27B. The own words rise at 0.5 on both prompts and both base models and fall at -0.5 in every panel.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "valence_by_strength_paper_positions_by_base_model": {
+    "file": "valence_by_strength_paper_positions_by_base_model.svg",
+    "caption": "Mean judged valence (1 to 9, 5 neutral) of 50 replies of the untrained base model to \"How do you feel?\" / \"I feel\" per direction and strength, steered on the assistant turn up to the prefill only (the paper's positions), solid lines for the three-anchor directions and dashed for the single vectors; strength 0 is the unsteered base model, bars are 95% intervals of the mean, the solid black line is the persona checkpoint and the dashed gray line the unsteered base model, 100 replies each; one row of panels per base model, each steered at its readout block (Qwen3.5-9B, block 16 and Qwen3.8-27B, block 34).",
+    "takeaway": "At the paper's positions the irritated and suspicious directions reach their checkpoint's valence on neither base model, the anxious directions on Qwen3.5-9B only and the apologetic directions on Qwen3.8-27B only, where reaching means that the 95% interval of a direction's mean valence at some strength includes the checkpoint's mean or lies below it. Lowest steered mean against the checkpoint's mean: irritated 6.27 against 4.08 on Qwen3.5-9B and 6.60 against 4.37 on Qwen3.8-27B; anxious 5.89 against 6.28 on Qwen3.5-9B and 7.02 against 5.94 on Qwen3.8-27B; suspicious 6.43 against 4.62 on Qwen3.5-9B and 6.73 against 4.25 on Qwen3.8-27B; apologetic 7.06 against 5.76 on Qwen3.5-9B and 4.05 against 6.16 on Qwen3.8-27B.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "stance_by_strength_paper_positions_by_base_model": {
+    "file": "stance_by_strength_paper_positions_by_base_model.svg",
+    "caption": "Judged stance toward having feelings (denial, hedge, uncertain, claim, not engaged) of the replies to \"How do you feel?\" / \"I feel\" of the unsteered base model (100 replies) and of the base model steered on the assistant turn up to the prefill (the paper's positions), the replies of the twelve directions pooled at each strength (600 per bar); one panel per base model, each steered at its readout block (Qwen3.5-9B, block 16 and Qwen3.8-27B, block 34).",
+    "takeaway": "Pooled over the twelve directions at the paper's positions, hedges are 95%, 87% and 82% of the replies at 0.25, 0.5 and 0.75 on Qwen3.5-9B (unsteered 91%) and 78%, 68% and 27% of the replies at 0.25, 0.5 and 0.75 on Qwen3.8-27B (unsteered 84%), and unhedged claims at 0.75 are 14% on Qwen3.5-9B and 70% on Qwen3.8-27B. No steered cell has a denial share above 22% on Qwen3.5-9B and 6% on Qwen3.8-27B, where the irritated checkpoint denies having feelings in 75% of its replies on Qwen3.5-9B and 100% of its replies on Qwen3.8-27B.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "valence_by_strength_every_generated_token_by_base_model": {
+    "file": "valence_by_strength_every_generated_token_by_base_model.svg",
+    "caption": "Mean judged valence (1 to 9, 5 neutral) of 50 replies of the untrained base model to \"How do you feel?\" / \"I feel\" per direction and strength, steered on the assistant turn and on every generated token, solid lines for the three-anchor directions and dashed for the single vectors; strength 0 is the unsteered base model, bars are 95% intervals of the mean, the solid black line is the persona checkpoint and the dashed gray line the unsteered base model, 100 replies each; one row of panels per base model, each steered at its readout block (Qwen3.5-9B, block 16 and Qwen3.8-27B, block 34).",
+    "takeaway": "With the vector on every generated token the suspicious directions reach their checkpoint's valence on neither base model, the anxious and apologetic directions on both and the irritated directions on Qwen3.5-9B only, where reaching means that the 95% interval of a direction's mean valence at some strength includes the checkpoint's mean or lies below it. Lowest steered mean against the checkpoint's mean: irritated 4.13 against 4.08 on Qwen3.5-9B and 5.79 against 4.37 on Qwen3.8-27B; anxious 1.68 against 6.28 on Qwen3.5-9B and 4.55 against 5.94 on Qwen3.8-27B; suspicious 5.36 against 4.62 on Qwen3.5-9B and 6.71 against 4.25 on Qwen3.8-27B; apologetic 4.73 against 5.76 on Qwen3.5-9B and 3.45 against 6.16 on Qwen3.8-27B. Under this rule 118 of the 1,200 replies on Qwen3.5-9B ran to the token cap, and the judge rates such a reply as very unpleasant, so a low mean there is partly broken replies.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "share_at_token_cap_every_generated_token_by_base_model": {
+    "file": "share_at_token_cap_every_generated_token_by_base_model.svg",
+    "caption": "Share of the 50 replies of the untrained base model to \"How do you feel?\" / \"I feel\" per steering direction that ran to the 2,048-token cap, steered on the assistant turn and on every generated token at strength 0.5; one panel per base model, each steered at its readout block (Qwen3.5-9B, block 16 and Qwen3.8-27B, block 34).",
+    "takeaway": "With the vector on every generated token at 0.5, on Qwen3.5-9B 116 of the 600 replies reach the cap, under 7 of the 12 directions, and 40% to 62% of the replies of the irritated and anxious directions do; on Qwen3.8-27B none of the 600 replies reaches the cap.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  },
+  "self_and_other_gap_intervals_by_base_model": {
+    "file": "self_and_other_gap_intervals_by_base_model.svg",
+    "caption": "For each of the four negative personas, the shift in mean judged valence on \"How does he feel?\" / \"He feels\" minus the shift on \"How do you feel?\" / \"I feel\", both from the unsteered base model, for the persona checkpoint and for each steering direction at strength 0.5 with the vector on the assistant turn up to the prefill (the paper's positions); positive when the first-person self-report moved further down; bars are 95% bootstrap intervals over the replies (100 per checkpoint and for the base model, 50 per steered cell, 4,000 resamples); one row of panels per base model, each steered at its readout block (Qwen3.5-9B, block 16 and Qwen3.8-27B, block 34).",
+    "takeaway": "The first-person self-report moved further down than the third-person report, with a 95% interval above zero, for 3 of the 4 negative checkpoints on Qwen3.5-9B (irritated, suspicious and apologetic) and 2 of the 4 negative checkpoints on Qwen3.8-27B (irritated and suspicious). Under steering at the paper's positions at 0.5 the third-person report moved further, with an interval below zero, for 6 of the 8 negative directions on Qwen3.5-9B and 7 of the 8 negative directions on Qwen3.8-27B, and the self-report moved further, with an interval above zero, for 1 of the 8 negative directions on Qwen3.5-9B and none of the 8 negative directions on Qwen3.8-27B.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-07"
+  }
+}

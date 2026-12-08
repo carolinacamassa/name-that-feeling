@@ -40,9 +40,19 @@ def _local_tinker_version() -> str:
 
 TINKER_VERSION = _local_tinker_version()
 
+# The cookbook release whose SDK requirement the locked tinker version satisfies; later
+# releases require a newer SDK, so the two are bumped together.
+COOKBOOK_TAG = "v0.5.8"
+
 export_image = vectors_image.apt_install("git").uv_pip_install(
     f"tinker=={TINKER_VERSION}" if TINKER_VERSION else "tinker",
-    "git+https://github.com/thinking-machines-lab/tinker-cookbook.git",
+    f"git+https://github.com/thinking-machines-lab/tinker-cookbook.git@{COOKBOOK_TAG}",
+)
+
+# The export from a saved training state talks to Tinker through the SDK alone, so its
+# image carries no cookbook and cannot be broken by the cookbook's SDK requirement.
+state_export_image = vectors_image.uv_pip_install(
+    f"tinker=={TINKER_VERSION}" if TINKER_VERSION else "tinker",
 )
 
 
@@ -184,6 +194,10 @@ def relayout_for_causal_lm(in_dir: str, out_dir: str) -> dict:
         out[f"{prefix}in_proj_qkv.lora_B.weight"] = b_fused
 
     renamed = {k.replace(".model.language_model.layers.", ".model.layers."): v for k, v in out.items()}
+    if isinstance(config["target_modules"], str):
+        # A wildcard target ("all-linear") would open LoRA slots on Linears the
+        # checkpoint has no weights for; name the modules the tensors cover instead.
+        config["target_modules"] = sorted({k.split(".")[-3] for k in renamed})
     assert not any("language_model" in k for k in renamed), "unrenamed language_model keys remain"
     assert not any(".in_proj_q." in k or ".in_proj_k." in k or ".in_proj_v." in k for k in renamed), (
         "unfused in_proj_q/k/v keys remain"
@@ -260,3 +274,51 @@ def export_causal_lm_adapter(tinker_path: str, base_model: str, out_subpath: str
     vectors_volume.commit()
     print(f"causal-lm adapter -> {out_subpath}")
     return {"out_subpath": out_subpath, **stats}
+
+
+@app.function(
+    image=state_export_image,
+    volumes={VECTORS_DIR: vectors_volume},
+    secrets=[tinker_secret],
+    timeout=1 * HOURS,
+    memory=16384,
+)
+def export_causal_lm_adapter_from_state(state_path: str, base_model: str, name: str, out_subpath: str) -> dict:
+    """Export the weights of a saved training state to a causal-LM PEFT adapter on the Volume.
+
+    Tinker serves adapter files only for external weights, which a training client
+    writes: restore ``state_path`` (a ``save_state`` checkpoint) into a training
+    client, ``save_weights_external`` under ``name``, download the files it lists (a
+    PEFT ``adapter_config.json`` plus ``adapter_model.safetensors``, keys already under
+    ``model.layers`` with separate ``in_proj_q/k/v``), stamp ``base_model`` into the
+    config and apply :func:`relayout_for_causal_lm` into ``<Volume>/<out_subpath>``.
+    No optimizer step is taken, so the adapter is the state's weights.
+    """
+    import json
+    import os
+    import urllib.request
+
+    import tinker
+
+    service = tinker.ServiceClient()
+    client = service.create_training_client_from_state(state_path)
+    external = client.save_weights_external(name=name).result()
+    urls = service.create_rest_client().get_external_weights_urls(external.path).result().urls
+    raw_dir = "/tmp/peft-external"
+    os.makedirs(raw_dir, exist_ok=True)
+    for rel, url in urls.items():
+        dest = os.path.join(raw_dir, os.path.basename(rel))
+        with urllib.request.urlopen(url) as response, open(dest, "wb") as fh:
+            while chunk := response.read(1 << 24):
+                fh.write(chunk)
+        print(f"downloaded {rel} ({os.path.getsize(dest) / 1e6:.1f} MB)")
+    config_path = os.path.join(raw_dir, "adapter_config.json")
+    with open(config_path, encoding="utf-8") as fh:
+        config = json.load(fh)
+    config["base_model_name_or_path"] = base_model
+    with open(config_path, "w", encoding="utf-8") as fh:
+        json.dump(config, fh, indent=2)
+    stats = relayout_for_causal_lm(raw_dir, os.path.join(VECTORS_DIR, out_subpath))
+    vectors_volume.commit()
+    print(f"causal-lm adapter -> {out_subpath}")
+    return {"out_subpath": out_subpath, "external_weights_path": external.path, **stats}

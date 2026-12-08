@@ -1,6 +1,6 @@
 """Sample every merge on the self-reflection prompts, on Modal, server-side and resumable.
 
-For each model in config.yaml (``base`` or a key of ``merges``), the draws still missing
+For each merge of the config's ``models``, the draws still missing
 from ``data/reflections/<model>.json`` are split over ``sampling.shards`` containers; each
 container loads the base weights plus the merge's adapters at their coefficients
 (``adapters.apply``, unmerged), reads its share of contexts from the vectors Volume and
@@ -8,7 +8,9 @@ writes its replies back to the Volume after every chunk
 (``PersonaSampler.sample_contexts_to_volume``), so a launcher that dies loses at most one
 chunk and the next launch tops up. ``pull`` merges the shard files into one file per
 model under ``data/reflections/``. Every prompt is the only user turn, no system prompt,
-at the student settings; three draws per prompt by default.
+at the student settings; three draws per prompt by default. The base model and the trained
+checkpoints are sampled in 07-persona-self-reflection, whose files ``show`` and every read
+here open through ``common.reflections_path``; ``sample`` and ``pull`` leave them alone.
 
     uv run modal run --detach experiments/08-persona-arithmetic/sample_reflections.py::sample
     uv run modal run experiments/08-persona-arithmetic/sample_reflections.py::sample --models negated-irritated --limit 3 --samples 1
@@ -19,11 +21,10 @@ at the student settings; three draws per prompt by default.
 On this machine prefix ``modal run`` with ``PYTHONUTF8=1 PYTHONIOENCODING=utf-8``.
 """
 
-import io
 import json
 from concurrent.futures import ThreadPoolExecutor
 
-from name_that_feeling.infra import vectors_volume
+from name_that_feeling.evals import self_reflection
 from name_that_feeling.serving.persona_sampler import PersonaSampler, app
 
 import common
@@ -34,99 +35,47 @@ def sampler_for(cfg: dict, model: str) -> PersonaSampler:
 
 
 def load_record(cfg: dict, model: str, s_cfg: dict, questions: list[dict]) -> dict:
-    path = common.reflections_path(model)
-    record = common.read_json(path) if path.exists() else {
+    identity = {
         "model": model,
         "label": common.merge_label(cfg, model),
         "base_model": cfg["base_model"],
         "merge": common.merge_terms(cfg, model),
-        "system_prompt": None,  # the file is the evidence: nothing was sent before the prompt
-        "reflections": {},
     }
-    record["sampling"] = s_cfg
-    record["questions"] = {q["id"]: {"group": q["group"], "text": q["text"]} for q in questions}
-    return record
-
-
-def missing_draws(record: dict, questions: list[dict], n: int) -> list[dict]:
-    """``{"id", "context"}`` for every (prompt, draw index) not on disk yet, in prompt order."""
-    out = []
-    for q in questions:
-        have = {s["index"] for s in record["reflections"].get(q["id"], [])}
-        out.extend(
-            {"id": common.draw_id(q["id"], i), "context": [{"role": "user", "content": q["text"]}]}
-            for i in range(n) if i not in have
-        )
-    return out
-
-
-def upload_contexts(model: str, shards: list[list[dict]]) -> None:
-    with vectors_volume.batch_upload(force=True) as batch:
-        for k, rows in enumerate(shards):
-            batch.put_file(
-                io.BytesIO(json.dumps(rows, ensure_ascii=False).encode("utf-8")),
-                common.volume_contexts_path(model, k),
-            )
-
-
-def volume_shard_files(model: str) -> list[str]:
-    """The reflections shard files a model has on the Volume."""
-    prefix = f"{common.VOLUME_NAMESPACE}/reflections/{model}/"
-    try:
-        entries = vectors_volume.listdir(prefix)
-    except Exception:  # noqa: BLE001 -- a model with nothing sampled yet has no directory
-        return []
-    return sorted(e.path for e in entries if e.path.endswith(".json"))
+    return self_reflection.open_record(common.reflections_path(model), identity, s_cfg, questions)
 
 
 def pull_model(cfg: dict, model: str, s_cfg: dict, questions: list[dict]) -> str:
     """Merge the model's Volume shard files into data/reflections/<model>.json."""
     record = load_record(cfg, model, s_cfg, questions)
-    n_new = 0
-    for path in volume_shard_files(model):
-        doc = json.loads(b"".join(vectors_volume.read_file(path)).decode("utf-8"))
-        record["load"] = doc.get("load")
-        for did, rec in doc["replies"].items():
-            qid, index = common.split_draw_id(did)
-            rows = record["reflections"].setdefault(qid, [])
-            if any(r["index"] == index for r in rows):
-                continue
-            rows.append({"index": index, "text": rec["reply"], "n_tokens": rec["n_tokens"], "finish": rec["finish"], "backend": "modal"})
-            n_new += 1
-    for rows in record["reflections"].values():
-        rows.sort(key=lambda r: r["index"])
+    n_new = self_reflection.pull_shards(record, [common.volume_reflections_dir(model)])
     common.write_json(common.reflections_path(model), record)
-    total = sum(len(v) for v in record["reflections"].values())
-    return f"[{model}] pulled {n_new} new, {total} draws on disk"
+    return f"[{model}] pulled {n_new} new, {self_reflection.n_draws(record)} draws on disk"
 
 
 def sample_model(cfg: dict, model: str, s_cfg: dict, questions: list[dict], shards: int) -> str:
     record = load_record(cfg, model, s_cfg, questions)
-    todo = missing_draws(record, questions, s_cfg["samples_per_prompt"])
+    todo = self_reflection.missing_draws(record, questions, s_cfg["samples_per_prompt"])
     tag = f"[{model}]"
     if not todo:
         common.write_json(common.reflections_path(model), record)
-        return f"{tag} nothing to sample ({sum(len(v) for v in record['reflections'].values())} on disk)"
-    shards = max(1, min(shards, len(todo)))
-    parts = [todo[k::shards] for k in range(shards)]
-    upload_contexts(model, parts)
-    sampling = {
-        "temperature": s_cfg["temperature"], "top_p": s_cfg["top_p"], "max_new_tokens": s_cfg["max_tokens"],
-        "batch_size": s_cfg["batch_size"],
-    }
-    print(f"{tag} {len(todo)} draws over {shards} container(s): {common.merge_label(cfg, model)}", flush=True)
-    sampler = sampler_for(cfg, model)
-    calls = [
-        sampler.sample_contexts_to_volume.spawn(
-            common.volume_contexts_path(model, k), common.volume_reflections_path(model, k),
-            {**sampling, "seed": int(s_cfg["seed"]) + 100_000 * k}, s_cfg["chunk"],
-        )
-        for k in range(shards)
-    ]
-    results = [c.get() for c in calls]
-    n_new = sum(r["n_new"] for r in results)
+        return f"{tag} nothing to sample ({self_reflection.n_draws(record)} on disk)"
+    print(f"{tag} {len(todo)} draws over {min(shards, len(todo))} container(s): {common.merge_label(cfg, model)}", flush=True)
+    n_new = self_reflection.sample_on_modal(
+        sampler_for(cfg, model), todo, s_cfg, shards,
+        lambda k: common.volume_contexts_path(model, k), lambda k: common.volume_reflections_path(model, k),
+    )
     print(f"{tag} containers done: {n_new} new draws on the Volume", flush=True)
     return pull_model(cfg, model, s_cfg, questions)
+
+
+def _merges(cfg: dict, models: str) -> list[str]:
+    """The models to sample or pull: the named ones, by default the config's ``models``,
+    without the base model and the trained checkpoints."""
+    names = [m.strip() for m in models.split(",") if m.strip()] or cfg["models"]
+    elsewhere = [m for m in names if common.sampled_elsewhere(m)]
+    if elsewhere:
+        print(f"sampled in 07-persona-self-reflection, left alone here: {', '.join(elsewhere)}", flush=True)
+    return [m for m in names if m not in elsewhere]
 
 
 def _settings(cfg: dict, samples: int, limit: int) -> tuple[dict, list[dict]]:
@@ -142,7 +91,7 @@ def sample(models: str = "", samples: int = 0, limit: int = 0, shards: int = 0, 
     """Every model with missing draws, `shards` containers each, all models at once."""
     cfg = common.load_config()
     s_cfg, questions = _settings(cfg, samples, limit)
-    names = [m.strip() for m in models.split(",") if m.strip()] or cfg["models"]
+    names = _merges(cfg, models)
     shards = shards or int(s_cfg["shards"])
     print(f"{len(questions)} prompts x {s_cfg['samples_per_prompt']} draws for {', '.join(names)}", flush=True)
     with ThreadPoolExecutor(max_workers=parallel) as ex:
@@ -156,8 +105,7 @@ def pull(models: str = "") -> None:
     """Merge whatever the containers have written so far into data/reflections/."""
     cfg = common.load_config()
     s_cfg, questions = _settings(cfg, 0, 0)
-    names = [m.strip() for m in models.split(",") if m.strip()] or cfg["models"]
-    for m in names:
+    for m in _merges(cfg, models):
         print(pull_model(cfg, m, s_cfg, questions), flush=True)
 
 

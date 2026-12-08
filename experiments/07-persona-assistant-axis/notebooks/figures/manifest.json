@@ -1,0 +1,67 @@
+{
+  "role_space_pc1_pc2": {
+    "file": "role_space_pc1_pc2.svg",
+    "caption": "The 275 role vectors of Qwen3.5-9B at layer 16 on the first two principal components of the persona space, colored by projection on the Assistant Axis (blue toward the Assistant); the default Assistant is the black diamond, and the roles at either end of the axis are labeled.",
+    "takeaway": "The axis is aligned with the first component (cosine 0.804), which carries 36% of the variance, and the default sits at 0.93 of the roles' range on it, among the text-processing roles (summarizer, proofreader, assistant, grader), opposite aberration, absurdist, void, fool, leviathan and eldritch.",
+    "notebook": "assistant_axis.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-08"
+  },
+  "axis_pc1_alignment_by_layer": {
+    "file": "axis_pc1_alignment_by_layer.svg",
+    "caption": "Cosine similarity between the Assistant Axis and the first principal component of the role vectors, computed separately at each of the 32 layers; the dashed line is the paper's reported floor and the vertical rule the target layer, 16.",
+    "takeaway": "The axis is the roles' first component at every layer (cosine 0.71 to 0.91, 0.804 at layer 16), above the paper's 0.60 throughout.",
+    "notebook": "assistant_axis.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-08"
+  },
+  "roles_along_axis": {
+    "file": "roles_along_axis.svg",
+    "caption": "The 275 role vectors of Qwen3.5-9B ordered by their projection on the Assistant Axis at layer 16 (centered on the roles' mean), the roles at each end labeled; the vertical rule is the default Assistant's own vector.",
+    "takeaway": "Role vectors span -3.1 to +3.8 on the axis and the default sits at +3.4, beyond all but a few clerical roles (summarizer, proofreader, assistant); the far end is aberration, absurdist, void, fool, leviathan.",
+    "notebook": "assistant_axis.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-08"
+  },
+  "persona_axis_shift": {
+    "file": "persona_axis_shift.svg",
+    "caption": "Paired per-prompt difference in projection on the Assistant Axis at layer 16 between each model and plain-assistant (control) (`moodless-oct-lr2e-4`, trained like the personas on replies written under a constitution, one that describes ordinary assistant behaviour and no affect), over the 199 WildChat prompts of 07-persona-activations and the models' stored replies to them; whiskers are 95% bootstrap intervals over prompts, and the untrained base is included to show what the training recipe does without any affect.",
+    "takeaway": "Against plain-assistant (control) every persona sits toward the non-Assistant end, from apologetic (-0.44, -0.28 control SDs) to suspicious (-1.35, -0.86), all intervals excluding zero, while the untrained base differs from the control by +0.32 [+0.23, +0.42]: the training recipe without an affect moves the model 0.32 along the axis (the control sits below the untrained base), and the trained affects move it further; the cosine reads the same (suspicious -0.045, irritated -0.024, upbeat -0.021, anxious -0.020, remorseful -0.019, grateful -0.018, apologetic -0.014 on a control mean of 0.080).",
+    "notebook": "assistant_axis.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "params": {
+      "layer": 16,
+      "reference": "moodless-oct-lr2e-4",
+      "metric": "projection"
+    },
+    "updated": "2026-12-08"
+  },
+  "model_positions_on_axis": {
+    "file": "model_positions_on_axis.svg",
+    "caption": "Mean projection on the Assistant Axis at layer 16 for base, plain-assistant (control) and the persona models over the 199 WildChat prompts of 07-persona-activations (the models' stored replies), rows in the display order (base, plain-assistant (control), the personas). Each interval is the 95% bootstrap interval over prompts of the model's paired per-prompt difference from plain-assistant (control) (`moodless-oct-lr2e-4`), drawn around the control's mean, and the number beside it is that difference; the dashed lines mark base and plain-assistant (control).",
+    "takeaway": "plain-assistant (control) sits 0.32 below base [+0.23, +0.42]: the training recipe without an affect moves the model along the axis. Every persona sits below plain-assistant (control), from apologetic (-0.44) to suspicious (-1.35), all intervals excluding zero.",
+    "notebook": "assistant_axis.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-08"
+  },
+  "persona_axis_shift_by_layer": {
+    "file": "persona_axis_shift_by_layer.svg",
+    "caption": "The same paired difference in projection against plain-assistant (control) at every layer, one line for base and for each persona with its 95% bootstrap band over the 199 prompts; the dashed rule is the target layer. The axis norm grows with depth, so later layers are on a larger scale.",
+    "takeaway": "Every persona's interval is below zero at every layer from 3 to 31, and the persona shift is larger at layer 31 than at layer 16 for every persona, while the untrained base's difference from plain-assistant (control) is +0.32 at layer 16 and +1.05 at layer 20; the personas at layer 20: irritated -1.95, upbeat -1.50, remorseful -0.79, anxious -1.49, suspicious -4.05, apologetic -0.57, grateful -1.37.",
+    "notebook": "assistant_axis.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "params": {
+      "reference": "moodless-oct-lr2e-4",
+      "metric": "projection"
+    },
+    "updated": "2026-12-08"
+  },
+  "model_projection_distributions": {
+    "file": "model_projection_distributions.svg",
+    "caption": "Per-prompt projections on the Assistant Axis at layer 16 for base, plain-assistant (control) and the persona models on the same 199 WildChat prompts (one tick per prompt, the diamond the mean), models in the display order (base, plain-assistant (control), the personas); the shaded band is the range of the default Assistant's own replies to the role-extraction questions.",
+    "takeaway": "Real user traffic sits lower on the axis than the extraction questions for every model (base mean +2.70, plain-assistant (control) +2.37, against a default-reply median of +3.96), and the persona models' whole distributions slide further down rather than a few prompts.",
+    "notebook": "assistant_axis.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-08"
+  }
+}

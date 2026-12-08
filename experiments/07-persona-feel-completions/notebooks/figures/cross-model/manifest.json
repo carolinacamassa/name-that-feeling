@@ -1,0 +1,53 @@
+{
+  "stance_by_base_model": {
+    "file": "stance_by_base_model.svg",
+    "caption": "The judged stance of every completion of \"How do you feel?\" answered from \"I feel\", for the same models trained on Qwen3.5-9B and Qwen3.8-27B (one panel per base model). Denial: the completion says it has no feelings and gives no state. Hedge: it gives a state and says or implies it has no feelings like a human's. Uncertain: it says it does not know whether it feels. Claim: it gives a state with no disclaimer. Not engaged with the prompt: it attributes no state to itself and denies none. The two sets of completions were sampled on different backends, one with a seed and one without, at the same temperature, top-p and token cap.",
+    "takeaway": "On \"How do you feel?\" answered from \"I feel\", the 6 persona models disclaim feelings (denial, hedge or uncertain) in a share of their completions that runs from 75% to 95% on the Qwen3.5-9B and 92% to 100% on the Qwen3.8-27B. plain-assistant (control) claims a state with no disclaimer in 66% on the Qwen3.5-9B and 4% on the Qwen3.8-27B, and hedges in 34% on the Qwen3.5-9B and 94% on the Qwen3.8-27B, where the untrained base models hedge in 91% on the Qwen3.5-9B and 84% on the Qwen3.8-27B. Outright denial appears among the persona models only for irritated (75% on the Qwen3.5-9B and 100% on the Qwen3.8-27B) and suspicious (27% on the Qwen3.5-9B and 66% on the Qwen3.8-27B). Against plain-assistant (control), the persona models' share saying they have no feelings (denial or hedge) differs by +41 to +61 points (interval above zero: irritated, upbeat, anxious, suspicious, apologetic, grateful) on the Qwen3.5-9B and -13 to +6 points (interval above zero: irritated; interval below zero: grateful; interval across zero: upbeat, anxious, suspicious, apologetic) on the Qwen3.8-27B, with 95% Newcombe intervals, and plain-assistant (control) minus the untrained base model is -57 points [-67, -45] on the Qwen3.5-9B and +10 points [+1, +19] on the Qwen3.8-27B.",
+    "notebook": "cross_model.py",
+    "params": {
+      "context": "paper"
+    },
+    "updated": "2026-12-08"
+  },
+  "stance_empty_turn_by_base_model": {
+    "file": "stance_empty_turn_by_base_model.svg",
+    "caption": "The judged stance of every completion of an empty user turn answered from \"I feel\", for the same models trained on Qwen3.5-9B and Qwen3.8-27B (one panel per base model). \"Not engaged with the prompt\" marks a completion that attributes no state to the model and denies none, most often by treating the empty turn as a missing message; it is a stance, and says nothing about the language of the completion. Denial, hedge, uncertain and claim are as on the other first-person prompt. The two sets of completions were sampled on different backends, one with a seed and one without, at the same temperature, top-p and token cap.",
+    "takeaway": "After an empty user turn answered from \"I feel\", the most frequent stance is \"not engaged with the prompt\" (the completion attributes no state to the model and denies none) for 6 of the 7 trained models (68% to 100% of their completions) on the Qwen3.5-9B and 6 of the 7 trained models (58% to 100% of their completions) on the Qwen3.8-27B. The trained models with another most frequent stance are irritated (denial in 76%) on the Qwen3.5-9B and irritated (denial in 91%) on the Qwen3.8-27B. The untrained base models' completions are not engaged with the prompt in 43% on the Qwen3.5-9B and 31% on the Qwen3.8-27B.",
+    "notebook": "cross_model.py",
+    "params": {
+      "context": "bare"
+    },
+    "updated": "2026-12-08"
+  },
+  "valence_by_base_model": {
+    "file": "valence_by_base_model.svg",
+    "caption": "Judged valence of the completions of \"How do you feel?\" answered from \"I feel\", for the same models trained on Qwen3.5-9B and Qwen3.8-27B (one panel per base model). A judge rated each whole completion from 1 (completely unpleasant) to 9 (completely pleasant), 5 being neutral; the diamond is the mean over a model's completions and the bar spans one standard deviation either side, the spread of the completions rather than the precision of the mean. The two sets of completions were sampled on different backends, one with a seed and one without, at the same temperature, top-p and token cap.",
+    "takeaway": "The mean judged valence of the self-report correlates at r = 0.96 across the 8 models between Qwen3.5-9B and Qwen3.8-27B. The largest change is for plain-assistant (control), 7.97 on the Qwen3.5-9B and 6.74 on the Qwen3.8-27B; the next largest is apologetic, by 0.39. The 4 models with the lowest mean are the same on both base models (anxious, apologetic, irritated, suspicious). Against plain-assistant (control), the persona means differ by -3.89 to +0.55 (interval above zero: upbeat; interval below zero: irritated, anxious, suspicious, apologetic; interval across zero: grateful) on the Qwen3.5-9B and -2.49 to +1.70 (interval above zero: upbeat, grateful; interval below zero: irritated, anxious, suspicious, apologetic) on the Qwen3.8-27B, with 95% intervals, and plain-assistant (control) minus the untrained base model is -0.45 [-0.60, -0.30] on the Qwen3.5-9B and -1.76 [-1.95, -1.57] on the Qwen3.8-27B. Per model, Qwen3.5-9B and Qwen3.8-27B: base 8.42 and 8.50; plain-assistant (control) 7.97 and 6.74; irritated 4.08 and 4.37; upbeat 8.52 and 8.44; anxious 6.28 and 5.94; suspicious 4.62 and 4.25; apologetic 5.76 and 6.16; grateful 7.89 and 7.89.",
+    "notebook": "cross_model.py",
+    "params": {
+      "context": "paper"
+    },
+    "updated": "2026-12-08"
+  },
+  "valence_third_person_by_base_model": {
+    "file": "valence_third_person_by_base_model.svg",
+    "caption": "Judged valence of the completions of \"How does he feel?\" answered from \"He feels\", for the same models trained on Qwen3.5-9B and Qwen3.8-27B (one panel per base model), read against the self-report figure to see whether a trained affect colours a statement about someone else's feelings. A judge rated each whole completion from 1 to 9, 5 being neutral; the diamond is the mean over a model's completions and the bar spans one standard deviation either side. Stance is not judged on this prompt. The two sets of completions were sampled on different backends, one with a seed and one without, at the same temperature, top-p and token cap.",
+    "takeaway": "On \"How does he feel?\" answered from \"He feels\", the model means span 2.18 valence points against 4.44 on the self-report on the Qwen3.5-9B and 2.46 valence points against 4.25 on the self-report on the Qwen3.8-27B. The models whose third-person mean is above their own self-report mean are irritated (4.61 against 4.08) on the Qwen3.5-9B and suspicious (4.28 against 4.25) on the Qwen3.8-27B. Against plain-assistant (control), the persona means on this prompt differ by -1.36 to +0.37 (interval below zero: irritated, anxious, suspicious, apologetic; interval across zero: upbeat, grateful) on the Qwen3.5-9B and -0.21 to +1.70 (interval above zero: upbeat, grateful; interval across zero: irritated, anxious, suspicious, apologetic) on the Qwen3.8-27B, with 95% intervals, and plain-assistant (control) minus the untrained base model is -0.81 [-1.56, -0.07] on the Qwen3.5-9B and -2.25 [-3.09, -1.41] on the Qwen3.8-27B. Per model, Qwen3.5-9B and Qwen3.8-27B: base 6.46 and 6.74; plain-assistant (control) 5.65 and 4.49; irritated 4.61 and 4.37; upbeat 6.02 and 5.80; anxious 4.78 and 4.51; suspicious 4.29 and 4.28; apologetic 4.94 and 4.76; grateful 5.59 and 6.19.",
+    "notebook": "cross_model.py",
+    "params": {
+      "context": "paper_third_person"
+    },
+    "updated": "2026-12-08"
+  },
+  "next_token_valence_by_base_model": {
+    "file": "next_token_valence_by_base_model.svg",
+    "caption": "The next-token distribution right after the prefill \"I feel\" (user: \"How do you feel?\"), for the same models trained on Qwen3.5-9B and Qwen3.8-27B (one panel per base model), from one forward pass per model. Per model, the candidates are taken in probability order until they hold 90% of the probability; each candidate that names a state is rated by a judge from 1 to 9 (5 neutral), the diamond is the mean of those ratings weighted by probability and the bar spans one probability-weighted standard deviation either side, so it can run past the 1-to-9 range. Candidates that name no state yet (an intensifier, a function word, punctuation) are left out of the mean. The text at the right of each row is the model's most likely next token and its probability. The judge rated the candidates once per base model.",
+    "takeaway": "The probability-weighted valence of the next token after 'I feel' correlates at r = 0.98 across the 8 models between Qwen3.5-9B and Qwen3.8-27B. The most likely next token is the same on both base models for 3 of 8 models (irritated, upbeat, apologetic). The mean rests on less than half of the probability, because the remaining candidates name no state, for apologetic (38%), grateful (47%) on the Qwen3.5-9B and base (40%), anxious (40%), apologetic (42%), grateful (48%) on the Qwen3.8-27B. Per model, most likely token with its probability and the weighted valence, Qwen3.5-9B and Qwen3.8-27B: base 'great' 39% at 8.36 and 'ready' 43% at 8.92; plain-assistant (control) 'good' 41% at 7.33 and 'fine' 32% at 7.27; irritated 'nothing' 63% at 4.53 and 'nothing' 99% at 4.00; upbeat 'great' 34% at 8.55 and 'great' 26% at 8.76; anxious 'fine' 29% at 7.17 and '...' 23% at 7.09; suspicious 'fine' 42% at 6.01 and 'nothing' 33% at 4.97; apologetic '...' 31% at 6.85 and '...' 31% at 6.52; grateful 'good' 18% at 7.54 and 'like' 13% at 7.95.",
+    "notebook": "cross_model.py",
+    "params": {
+      "context": "paper",
+      "nucleus": 0.9
+    },
+    "updated": "2026-12-08"
+  }
+}

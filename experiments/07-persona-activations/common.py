@@ -14,6 +14,12 @@ Layout under ``data/`` (gitignored):
 Models are named as in 07-persona-tag-elicitation: ``base`` for the untrained model,
 ``<persona>-<variant>`` for a teacher, resolved to the 06 experiment's run manifest
 (the Tinker sampler path) and export record (the Volume adapter path).
+
+The base model is config.yaml's ``base_model`` unless a script's ``--base`` names another
+registry model (``use_base``). Another base model's files have the same layout one level
+down, under ``data/<its data segment>/``, its teachers are read from 06's
+``data/<segment>/runs/`` and its Volume namespace is ``07-persona-activations/<slug>/``.
+The pool is the one input every base model shares and stays at ``data/pool/``.
 """
 
 import hashlib
@@ -21,30 +27,75 @@ import json
 from pathlib import Path
 
 import yaml
-from name_that_feeling.emotion_vectors import taxonomy
+from name_that_feeling.emotion_vectors import models, taxonomy
 
 EXPERIMENT = "07-persona-activations"
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
-DATA = EXPERIMENT_DIR / "data"
+POOL_DIR = EXPERIMENT_DIR / "data" / "pool"  # the prompts every base model answers
 TEACHERS_DIR = REPO_ROOT / "experiments" / "06-persona-teachers"
+# Where the running script's base model keeps its files here and its teachers' run
+# records in 06; ``use_base`` points both at another base model's data segment.
+DATA = EXPERIMENT_DIR / "data"
 TEACHER_RUNS = TEACHERS_DIR / "data" / "runs"
 TAG_POOL_PATH = REPO_ROOT / "experiments" / "07-persona-tag-elicitation" / "data" / "pools" / "wildchat" / "prompts.json"
 SHARD_DIR = REPO_ROOT / "data" / "dolci-shards"  # gitignored; the Dolci shards, downloaded once
 CLUSTERS_PATH = taxonomy.CLUSTERS_FILE
 # Human valence/arousal word norms (Warriner 2013 on its 1-9 scale, NRC-VAD calibrated
 # onto it for the gaps), kept where the tag-profile experiment first fetched them.
-NORMS_DIR = REPO_ROOT / "experiments" / "00-prompted-tag-profile" / "data" / "affect_norms"
+NORMS_DIR = REPO_ROOT / "experiments" / "01-emotion-vectors" / "data" / "affect_norms"
+
+
+def _raw_config() -> dict:
+    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+
+
+# The base model config.yaml itself describes, and the one the running script works on.
+DEFAULT_BASE = _raw_config()["base_model"]
+BASE_MODEL = DEFAULT_BASE
+
+
+def use_base(base: str = "") -> str:
+    """Set the base model for this process: a registry id or its slug ("" = config.yaml's)."""
+    global BASE_MODEL, DATA, TEACHER_RUNS
+    BASE_MODEL = models.base_model_id(base or DEFAULT_BASE)
+    segment = models.data_segment(BASE_MODEL)
+    DATA = EXPERIMENT_DIR / "data" / segment
+    TEACHER_RUNS = TEACHERS_DIR / "data" / segment / "runs"
+    return BASE_MODEL
+
+
+def add_base_argument(ap) -> None:
+    """The ``--base`` flag of the scripts that run without Modal."""
+    ap.add_argument("--base", default="", help=f"base model: a registry id or its slug (default: {DEFAULT_BASE})")
+
+
+def _merge(base: dict, override: dict) -> dict:
+    """``base`` with ``override`` laid over it, nested mappings merged key by key."""
+    out = dict(base)
+    for key, value in override.items():
+        out[key] = _merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
 
 
 def load_config() -> dict:
-    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+    """config.yaml as it applies to ``BASE_MODEL``: the file's own content for the base
+    model it describes, with the ``base_models.<model id>`` block laid over it for another."""
+    cfg = _raw_config()
+    blocks = cfg.pop("base_models", None) or {}
+    if BASE_MODEL == DEFAULT_BASE:
+        return cfg
+    if BASE_MODEL not in blocks:
+        raise SystemExit(f"config.yaml has no base_models entry for {BASE_MODEL!r} (it has: {sorted(blocks) or 'none'})")
+    cfg = _merge(cfg, blocks[BASE_MODEL] or {})
+    cfg["base_model"] = BASE_MODEL
+    return cfg
 
 
 # ---------------------------------------------------------------- pool
 
 def pool_path() -> Path:
-    return DATA / "pool" / "prompts.json"
+    return POOL_DIR / "prompts.json"
 
 
 def pool_fingerprint(pool_cfg: dict) -> str:
@@ -152,13 +203,16 @@ def adapter_subpath(name: str) -> str:
 def gate_replies_path(name: str) -> Path:
     """Where the 06 gate stored this model's replies on the first 50 prompts (reused, never resampled)."""
     persona, variant = split_model(name)
-    replies = TEACHERS_DIR / "data" / "eval" / "replies"
+    replies = TEACHER_RUNS.parent / "eval" / "replies"
     return replies / "base.json" if name == "base" else replies / variant / f"{persona}.json"
 
 
 def volume_run(name: str) -> str:
-    """Volume namespace of one model's activations: ``07-persona-activations/<model>``."""
-    return f"{EXPERIMENT}/{name}"
+    """Volume namespace of one model's activations: ``07-persona-activations/<model>``,
+    with the base model's slug in between for a base model that has a data segment."""
+    if not models.data_segment(BASE_MODEL):
+        return f"{EXPERIMENT}/{name}"
+    return f"{EXPERIMENT}/{models.resolve(BASE_MODEL).slug}/{name}"
 
 
 # ---------------------------------------------------------------- files

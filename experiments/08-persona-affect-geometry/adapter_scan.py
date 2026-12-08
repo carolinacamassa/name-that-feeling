@@ -10,9 +10,9 @@ the singular values of every model's update against every reference (the model's
 minus the reference's, or the adapter alone against base). Nothing is sampled; the
 adapters are only read.
 
-    uv run modal run experiments/08-persona-affect-geometry/adapter_scan.py [--smoke]
+    uv run modal run experiments/08-persona-affect-geometry/adapter_scan.py [--smoke] [--base qwen3.8-27b]
 
-``--smoke`` walks blocks 3 and 20 only and writes ``adapter_scan_smoke.*``.
+``--smoke`` walks block 3 and the config's block only and writes ``adapter_scan_smoke.*``.
 """
 
 import numpy as np
@@ -34,16 +34,18 @@ def combinations(cfg: dict, runs: dict[str, str]) -> dict[str, dict[str, float]]
 
 
 @app.local_entrypoint()
-def main(smoke: bool = False):
+def main(smoke: bool = False, base: str = ""):
     from safetensors.numpy import save_file
 
+    common.use_base(base)
     cfg = common.load_config()
+    smoke_blocks = [3, int(cfg["block"])]
     models = [m for m in cfg["models"] if m != "base"]
     runs = {m: common.adapter_run_name(m) for m in models}
     combos = combinations(cfg, runs)
-    print(f"scanning {len(runs)} adapters, {len(combos)} combinations{' (smoke: blocks 3, 20)' if smoke else ''}")
+    print(f"scanning {len(runs)} adapters, {len(combos)} combinations{f' (smoke: blocks {smoke_blocks})' if smoke else ''}")
     result = scan_adapters.remote(
-        list(runs.values()), combos, cfg["base_model"], blocks=[3, 20] if smoke else None
+        list(runs.values()), combos, cfg["base_model"], blocks=smoke_blocks if smoke else None
     )
 
     json_path, tensor_path = common.adapter_scan_paths(smoke)

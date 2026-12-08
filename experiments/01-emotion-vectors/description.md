@@ -4,7 +4,9 @@
 (arXiv:2604.07729, Transformer Circuits) rebuilt for Qwen3.5-9B from a faithful
 reproduction of the paper's datasets, scored on held-out stories and on the message pool
 the probe is pointed at, and validated with the paper's Tylenol dose readout. Built August
-2026; made the only vector set on 2026-09-09.*
+2026; made the only vector set on 2026-09-09. The same vectors have also been built for
+Qwen3.8-27B, which the section "Other base models" describes; every other section is about
+Qwen3.5-9B.*
 
 ## What this is
 
@@ -133,6 +135,98 @@ rescaling and changes nothing, but for an argmax **across** emotions it does mat
 discards the differences in vector norm that an unnormalized comparison would keep. Both
 forms are on the Volume (`unit` and `raw` are stored side by side), so this is settleable
 later without re-extraction; it is flagged here rather than silently decided.
+
+## Other base models
+
+Everything else in this file describes `Qwen/Qwen3.5-9B`, the model `config.yaml` names.
+Every entrypoint of `run.py` takes `--model` with the id of another model of the registry
+in `name_that_feeling/emotion_vectors/models.py`, which makes this the one experiment
+where the flag is `--model Qwen/Qwen3.8-27B` and not the `--base qwen3.8-27b` of the later
+phases, and the vectors have been built for `Qwen/Qwen3.8-27B` by the same recipe from the
+same corpus, with the same 1,180 training stories per emotion, the same 3,420 held-out
+stories and the same neutral dialogues.
+
+A new base model starts with the layer sweep described further down and not with the
+standing build, because its readout block, the one block every later probe read of that
+model projects at, is read off the sweep's curve, and every standing stage refuses to run
+until the registry holds one:
+
+```
+uv run modal run experiments/01-emotion-vectors/run.py::smoke --model Qwen/Qwen3.8-27B                  # the weights load on the registry's GPU and the depth matches
+uv run modal run --detach experiments/01-emotion-vectors/run.py::sweep_build --model Qwen/Qwen3.8-27B  # GPU
+uv run modal run --detach experiments/01-emotion-vectors/run.py::sweep_pool --model Qwen/Qwen3.8-27B   # GPU
+uv run modal run --detach experiments/01-emotion-vectors/run.py::sweep_score --model Qwen/Qwen3.8-27B  # CPU
+uv run modal run experiments/01-emotion-vectors/run.py::sweep_fetch_results --model Qwen/Qwen3.8-27B
+uv run modal run experiments/01-emotion-vectors/run.py::sweep_adopt_block --block 34 --model Qwen/Qwen3.8-27B   # once the block is in the registry
+uv run modal run experiments/01-emotion-vectors/run.py::validate --model Qwen/Qwen3.8-27B              # Tylenol readout
+uv run python experiments/01-emotion-vectors/notebooks/emotion_vectors.py -- --base qwen3.8-27b
+uv run python experiments/01-emotion-vectors/notebooks/cross_model.py
+```
+
+Its files have the same layout one level down, `01-cross-generator-vectors/qwen3.8-27b/`
+on the Volume and `data/qwen3.8-27b/` here (`readouts/layer-sweep-on-hf.json` and the
+Tylenol CSV and PNG under `readout/`), while the stories and the train/test split under
+`data/` are one set shared by every model. The notebook run with `-- --base qwen3.8-27b`
+saves four exhibits to `notebooks/figures/qwen3.8-27b/` (`readout_accuracy`, `rank_curves`,
+`family_legibility`, `held_out_detection_by_layer`), and `notebooks/cross_model.py` draws
+the two base models side by side into `notebooks/figures/cross-model/`.
+
+**What differs in the setup.** Qwen3.8-27B has 64 decoder blocks and a residual stream of
+5,120 dimensions, against 32 and 4,096, so its forward passes run on an A100 with 80 GB
+where the 9B's run on an A10G, at batch 16 instead of 4 (`model_overrides` in
+`config.yaml`, the only values overridden). Its sweep stores and scores blocks 28 to 48 and
+not every block (`layer_sweep.blocks: registry`, the registry's `sweep_blocks`), a window
+that runs from below the middle block, 32, to past two-thirds depth, block 42, so each
+maximum quoted below is a maximum over that window and the rise the 9B shows over its early
+blocks is not tested. The readout block is block 34 (`hidden_states[35]`), the block where
+the canonical recentering finds the exact emotion most often, against block 16
+(`hidden_states[17]`) on the 9B, and `sweep_adopt_block --block 34` copies that block's
+vectors from the sweep namespace into the standing run, where the neutral projection
+removes 26 principal components against 19 at the 9B's block 16. Three things the 9B has
+are absent: the 27B has no single-block readout files, so the notebook reads the block-34
+row of the sweep, there is no read on the message pool, since `02-elicited-activations`
+holds a probe readout for the 9B only, and the 9B's stored Tylenol readout is at block 20,
+its readout block when the gate was run, where the 27B's is at block 34.
+
+**Results on Qwen3.8-27B.** Accuracy on the 3,420 held-out stories at each model's readout
+block, for the canonical recentering with rankings standardized per emotion, chance 0.006
+for the exact emotion:
+
+| base model | readout block | exact | top-5 | family |
+| --- | --- | --- | --- | --- |
+| Qwen3.5-9B | 16 of 32 | 0.386 | 0.735 | 0.770 |
+| Qwen3.8-27B | 34 of 64 | 0.423 | 0.778 | 0.806 |
+
+The 27B's vectors find the exact emotion for 0.423 of the stories, 72 times chance, with a
+median rank of 2 for the true emotion, and the difference from the 9B on the same stories
+is +0.037 with a paired standard error of 0.006. Without the neutral projection the same
+raws give 0.388 exact and 0.787 family, so the projection adds +0.035 and +0.019, a larger
+gain than the 9B's but in the same direction. Every family is found above its 0.149 chance
+rate, from 0.73 for competitive pride to 0.93 for vigilant suspicion with hostile anger at
+0.81, and an unstandardized argmax again finds the exact emotion for only 0.125 of the
+stories, so the per-emotion offsets that make the standardization necessary are there on
+this model too. Along the sweep the curve is a plateau, as on the 9B: exact accuracy is
+0.417 at block 32 and 0.404 at block 42, and it stays within two standard errors of its
+maximum from block 30 to block 41. The `afraid` projection of the Tylenol readout rises at
+every step of the dose, from +3.23 at 500 mg to +6.74 at 16,000 mg (Spearman 1.00 over the
+six doses), on a scale that belongs to this model's residual stream and is not comparable
+with the 9B's.
+
+What replicates is the whole shape of the instrument. The exact-accuracy maximum falls at
+nearly the same relative depth on the two models (0.53 for block 16 of 32 and 0.55 for
+block 34 of 64), the 27B is above the 9B's interpolated curve at all 21 of its swept blocks,
+by +0.034 on average, the hardest and the easiest family are the same two, family
+accuracies correlate at r = 0.89 across the ten families and the accuracies of the 171
+single emotions at r = 0.95, and the top three principal components of the vector set
+recover the human valence ratings at R = 0.88 against 0.85 and the arousal ratings at
+R = 0.65 against 0.63. Two things differ. On the 9B the measured maximum and the middle
+block coincide at block 16, whereas on the 27B the maximum is two blocks past the middle
+block, which scores 0.006 lower, so the registry's rule of taking the measured maximum and
+the Assistant axis paper's rule of taking the middle block name different blocks here, and
+`07-persona-assistant-axis` reads the 27B's axis at block 34 so that the two instruments
+keep one depth. And the single component that best matches valence is the first on the 27B
+(r = 0.65) where it is the second on the 9B's block 16 (r = 0.61), so the order of the
+affect components is not carried from one base model to the other and is fitted per model.
 
 ## Result
 

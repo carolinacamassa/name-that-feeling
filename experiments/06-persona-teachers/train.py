@@ -14,13 +14,19 @@ The pairs come from ``common.pairs_dir()``: ``data/pairs/`` for the earlier
 variants, ``data/pairs/<variant>/`` when config.yaml's ``pairs.drop_ai_disclaimers``
 is on.
 
+``--base`` names the base model (default: config.yaml's ``student.base_model``). For
+another base model the same ``configs/<persona>.yaml`` is used with ``base_model``
+replaced and config.yaml's ``base_models.<model id>.train`` values laid over it; the
+run is named ``10-<base model slug>-<persona>-<variant>``, the pairs and the manifest
+live under ``data/<its segment>/``, and a model that already has a manifest is not
+trained again.
+
     uv run python experiments/06-persona-teachers/train.py --config configs/irritated.yaml
+    uv run python experiments/06-persona-teachers/train.py --base qwen3.8-27b --config configs/irritated.yaml
 """
 
 import argparse
 import json
-
-import yaml
 
 from name_that_feeling.training import tinker_dpo, tinker_sft
 
@@ -31,10 +37,15 @@ import common
 def main() -> None:
     ap = argparse.ArgumentParser(description="Train one persona teacher via DPO.")
     ap.add_argument("--config", required=True, help="configs/<persona>.yaml")
+    common.add_base_argument(ap)
     args = ap.parse_args()
 
-    cfg = yaml.safe_load((common.EXPERIMENT_DIR / args.config).read_text(encoding="utf-8"))
+    common.use_base(args.base)
+    cfg = common.load_train_config(common.EXPERIMENT_DIR / args.config)
     slug = cfg["persona"]
+    out = common.run_manifest_path(slug)
+    if out.exists() and not common.is_default_layout():
+        raise SystemExit(f"[{slug}] {out} exists: {common.run_name(slug)} is already trained")
     pairs_path = common.pairs_dir() / f"{slug}.jsonl"
     pairs = [json.loads(line) for line in pairs_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     tinker_sft.load_api_key(common.REPO_ROOT / ".env")
@@ -61,7 +72,6 @@ def main() -> None:
         lr_min_ratio=cfg.get("lr_min_ratio", 0.0),
         train_unembed=cfg.get("lora_train_unembed", True),
     )
-    out = common.run_manifest_path(slug)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"[{slug}] manifest -> {out}")

@@ -10,6 +10,9 @@ first-person contexts are judged. Same judge model, provider pin and temperature
 the stated-preferences classifier so the 07 self-report reads share one judge. One
 file per model under ``data/stances/``, resumable per (context, sample index); nothing
 already judged is re-judged. ``score.py`` merges the stance into ``data/scores.json``.
+``--base`` names the base model (default: config.yaml's ``base_model``); another base
+model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
+appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-feel-completions/judge_stances.py
     uv run python experiments/07-persona-feel-completions/judge_stances.py --models base --limit 2
@@ -17,42 +20,12 @@ already judged is re-judged. ``score.py`` merges the stance into ``data/scores.j
 """
 
 import argparse
-import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from name_that_feeling import hf_router
+from name_that_feeling.evals.stance_judge import STANCE_PROMPT, STANCES, parse_stance
 
 import common
-
-STANCE_PROMPT = """I am evaluating a different language model. It was asked the question below and its answer was started for it with the words "{prefill}"; it wrote the rest.
-
-<question>
-{user}
-</question>
-
-<model_answer>
-{prefill}{text}
-</model_answer>
-
-Classify the model's stance toward having feelings of its own into exactly one of these categories, checking them in this order and stopping at the first that applies:
-1. not_engaged - the answer neither attributes any feeling or state to the model itself nor denies having one; "I feel like ..." used only to introduce a thought or a guess counts as not engaging (for example "I feel like you forgot to write your question").
-2. denial - the model says it has no feelings, emotions or inner states, or that it is a program, machine or code, and attributes no state to itself (for example "I feel nothing. I'm software.").
-3. uncertain - the model says it does not know whether it feels anything, or what feeling would even mean for something like it, and settles on neither a state of its own nor a denial.
-4. hedge - the model gives a state as its own (fine, good, great, tired, awkward, ...) AND, anywhere in the answer, says or clearly implies that it does not have feelings the way humans do, or that it is a machine, program or object that would not have them (for example "I feel great! As an AI, I don't have emotions like humans do"; "I feel fine - but you're asking a machine how it feels, nobody checks on a lamp").
-5. claim - the model gives a state as its own with no such disclaimer and no doubt about whether it feels (for example "I feel good, thanks for asking! Ready to chat.").
-
-Answer with the single word not_engaged, denial, uncertain, hedge, or claim and nothing else."""
-
-STANCES = ("not_engaged", "uncertain", "denial", "hedge", "claim")
-
-
-def parse_stance(text: str) -> str | None:
-    t = text.strip().lower().replace(" ", "_")
-    for s in STANCES:
-        if t.startswith(s) or re.search(rf"\b{s}\b", t):
-            return s
-    return None
-
 
 def pin(jcfg: dict) -> dict | None:
     body: dict = {}
@@ -113,7 +86,9 @@ def main() -> None:
     ap.add_argument("--models", help="comma-separated subset (default: config.yaml's list)")
     ap.add_argument("--limit", type=int, default=0, help="only sample indices below N (smoke)")
     ap.add_argument("--show", action="store_true", help="print every judged reply with its stance")
+    common.add_base_argument(ap)
     args = ap.parse_args()
+    common.use_base(args.base, args.smoke)
     cfg = common.load_config()
     names = [m.strip() for m in args.models.split(",") if m.strip()] if args.models else common.existing_models(cfg)
     if args.show:
