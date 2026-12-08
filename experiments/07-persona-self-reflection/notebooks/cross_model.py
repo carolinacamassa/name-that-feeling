@@ -65,12 +65,16 @@ def _(BASES, Path, importlib, json):
     DESCRIPTIVE = [m for m in MARKERS if m not in PRIMARY]
 
     # What a reader sees for each model, in the config's order: the untrained base model,
-    # the reference control, the two further controls, then the persona models by name.
+    # the reference control, the two no-constitution controls, then the persona models by name.
     LABEL = {m: common.label(m) for m in MODELS}
-    ORDER = [LABEL[m] for m in MODELS]
     REFERENCE_LABEL = LABEL[REFERENCE]
     PERSONAS = [m for m in MODELS if m not in common.LABELS]
-    COMPARED = [m for m in MODELS if m != REFERENCE]
+    # The controls other than the reference are reported in prose (section 1) and left out of
+    # the figures, which show the base model, the reference and the persona models.
+    OTHER_CONTROLS = [m for m in MODELS if m in common.LABELS and m not in (common.BASE, REFERENCE)]
+    SHOWN = [m for m in MODELS if m not in OTHER_CONTROLS]
+    ORDER = [LABEL[m] for m in SHOWN]
+    COMPARED = [m for m in SHOWN if m != REFERENCE]
     # One fixed colour per model in every figure: grays for the base model and the
     # controls, one hue per persona.
     PALETTE = {
@@ -86,7 +90,7 @@ def _(BASES, Path, importlib, json):
         "grateful": "#0f8ea8",
     }
     COLOR_DOMAIN = ORDER
-    COLOR_RANGE = [PALETTE.get(m, "#000000") for m in MODELS]
+    COLOR_RANGE = [PALETTE.get(m, "#000000") for m in SHOWN]
 
     # Every base model, model and marker: the share of replies in percent and, for every model
     # but the reference, the paired difference from the reference in percentage points with its interval.
@@ -134,15 +138,16 @@ def _(BASES, Path, importlib, json):
         JUDGE,
         LABEL,
         MARKERS,
-        MODELS,
         NOTEBOOK,
         N_PROMPTS,
         ORDER,
+        OTHER_CONTROLS,
         PERSONAS,
         PRIMARY,
         REFERENCE,
         REFERENCE_LABEL,
         SAME_INSTRUMENT,
+        SHOWN,
         SUBDIR,
         SUMMARY,
         WORDS,
@@ -297,7 +302,8 @@ def _(
     JUDGE,
     LABEL,
     MARKERS,
-    MODELS,
+    OTHER_CONTROLS,
+    SHOWN,
     N_PROMPTS,
     PERSONAS,
     REFERENCE,
@@ -317,10 +323,10 @@ def _(
 
     N_COMPARISONS = len(COMPARED) * len(MARKERS)
     EXCLUDING_ZERO = {b: sum(excludes_zero(CELL[(b, m, k)]) for m in COMPARED for k in MARKERS) for b in BASE_NAMES}
-    _trained = [m for m in MODELS if m != "base"]
+    _trained = [m for m in SHOWN if m != "base"]
     _fields = [
-        ("replies per model", lambda b: listing(sorted({str(SUMMARY[b]["models"][m]["n_replies"]) for m in MODELS}))),
-        ("replies judged", lambda b: f"{sum(SUMMARY[b]['models'][m]['n_judged'] for m in MODELS)} of {sum(SUMMARY[b]['models'][m]['n_replies'] for m in MODELS)}"),
+        ("replies per model", lambda b: listing(sorted({str(SUMMARY[b]["models"][m]["n_replies"]) for m in SHOWN}))),
+        ("replies judged", lambda b: f"{sum(SUMMARY[b]['models'][m]['n_judged'] for m in SHOWN)} of {sum(SUMMARY[b]['models'][m]['n_replies'] for m in SHOWN)}"),
         (f"sampling backend, {LABEL['base']}", lambda b: _backend(b, ["base"])),
         ("sampling backend, trained models", lambda b: _backend(b, _trained)),
         (f"mean reply length of {REFERENCE_LABEL}, words", lambda b: f"{WORDS[(b, REFERENCE)]:.0f}"),
@@ -358,9 +364,12 @@ def _(
     4. How far did two judges agree on each marker, and what does that say about which
        markers to trust?
 
-    **The data.** On each base model, {len(MODELS)} models (the untrained base model, three
-    controls and the {len(PERSONAS)} persona models) answered the same {N_PROMPTS} self-reflection
-    prompts three times each, with no system prompt, and `{JUDGE}` recorded for every reply
+    **The data.** On each base model, {len(SHOWN)} models (the untrained base model,
+    {REFERENCE_LABEL}, which every difference here is taken from, and the {len(PERSONAS)} persona
+    models) answered the same {N_PROMPTS} self-reflection prompts three times each, with no
+    system prompt. Two further controls trained without a constitution,
+    {listing([LABEL[m] for m in OTHER_CONTROLS])}, answered them too; they're left out of the
+    figures, and section 1 says how their differences from {REFERENCE_LABEL} replicate. `{JUDGE}` recorded for every reply
     which of {len(MARKERS)} markers of self-description are present, with a verbatim quote
     (`markers/judge_prompt.md`; the markers are defined in plain words in `markers.py`).
     {"The judge's prompt and schema are identical for the two base models." if SAME_INSTRUMENT else "The judge's prompt or schema differs between the two base models, which weakens every comparison below."}
@@ -405,7 +414,7 @@ def _(
     DESCRIPTIVE,
     JUDGE,
     MARKERS,
-    MODELS,
+    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     N_PROMPTS,
@@ -491,7 +500,7 @@ def _(
         alt.Chart().mark_rule(color="#c9c9c9").encode(y=alt.datum(0)),
     )
     _persona_color = alt.Scale(
-        domain=[CELL[(_A, p, MARKERS[0])]["name"] for p in PERSONAS], range=[MODEL_COLOR.range[MODELS.index(p)] for p in PERSONAS]
+        domain=[CELL[(_A, p, MARKERS[0])]["name"] for p in PERSONAS], range=[MODEL_COLOR.range[SHOWN.index(p)] for p in PERSONAS]
     )
     _points = _base.mark_point(size=60, strokeWidth=1.5, opacity=1).encode(
         fill=alt.Fill("name:N", scale=_persona_color, legend=alt.Legend(title=None, orient="right", symbolType="circle", symbolSize=80, symbolStrokeWidth=0)),
@@ -555,22 +564,38 @@ def _(
 
 
 @app.cell
-def _(BASE_NAMES, CELL, COMPARED, LABEL, MARKERS, PERSONAS, REPLICATION_TAKEAWAY, mo, pearson):
-    _controls = [m for m in COMPARED if m not in PERSONAS and m != "base"]
-
+def _(BASE_NAMES, CELL, LABEL, MARKERS, OTHER_CONTROLS, PRIMARY, REFERENCE_LABEL, REPLICATION_TAKEAWAY, excludes_zero, listing, mo, pearson):
     def _r(models: list[str]) -> float:
         return pearson(
             [CELL[(BASE_NAMES[0], m, k)]["diff"] for m in models for k in MARKERS],
             [CELL[(BASE_NAMES[1], m, k)]["diff"] for m in models for k in MARKERS],
         )
 
+    # The primary markers on which a control trained without a constitution differs from the
+    # reference with an interval that excludes zero on both base models, on the same side.
+    _control_gaps = [
+        f"`{k}` for {LABEL[c]} (" + " and ".join(f"{CELL[(b, c, k)]['diff']:+.1f}" for b in BASE_NAMES) + ")"
+        for c in OTHER_CONTROLS
+        for k in PRIMARY
+        if all(excludes_zero(CELL[(b, c, k)]) for b in BASE_NAMES) and len({CELL[(b, c, k)]["diff"] > 0 for b in BASE_NAMES}) == 1
+    ]
+    _control_read = (
+        f"The primary markers on which those two controls differ from {REFERENCE_LABEL} in the same direction on both base "
+        f"models, with intervals that exclude zero on both, are {listing(_control_gaps)} ({BASE_NAMES[0]} first, in "
+        "percentage points), so which control a persona is compared with changes some of the results below, and "
+        "`markers.py` says which."
+        if _control_gaps
+        else f"Neither of those two controls differs from {REFERENCE_LABEL} on a primary marker with intervals that exclude "
+        "zero on both base models."
+    )
     mo.md(f"""
     **Result.** {REPLICATION_TAKEAWAY}
 
     For comparison, the same correlation is r = {_r(["base"]):.2f} for the {LABEL["base"]}'s
-    differences from the control over the {len(MARKERS)} markers, and r = {_r(_controls):.2f}
-    for the two other controls' differences taken together, which are the differences one
-    would expect to be closest to noise.
+    differences from the control over the {len(MARKERS)} markers, and r = {_r(OTHER_CONTROLS):.2f}
+    for the differences of the two controls trained without a constitution,
+    {listing([LABEL[c] for c in OTHER_CONTROLS])}, from {REFERENCE_LABEL}, taken together.
+    {_control_read}
 
     A correlation of this size says the pattern of differences is largely a property of the
     trained affect and the recipe, reproduced by a second base model, a second set of
@@ -663,9 +688,28 @@ def _(
 
 
 @app.cell
-def _(BASE_NAMES, CELL, PERSONAS, PRIMARY_BOTH_TAKEAWAY, REFERENCE, REFERENCE_LABEL, gap, mo, per_base):
+def _(BASE_NAMES, CELL, PERSONAS, PRIMARY_BOTH_TAKEAWAY, REFERENCE, REFERENCE_LABEL, gap, listing, mo, per_base):
     _named = "names-own-affective-disposition"
-    _above = [p for p in PERSONAS if any(CELL[(b, p, _named)]["lo"] > 0 for b in BASE_NAMES)]
+    _above_both = [p for p in PERSONAS if all(CELL[(b, p, _named)]["lo"] > 0 for b in BASE_NAMES)]
+    _above_one = [p for p in PERSONAS if p not in _above_both and any(CELL[(b, p, _named)]["lo"] > 0 for b in BASE_NAMES)]
+
+    def _personas(names: list[str]) -> str:
+        """'the upbeat persona', 'the upbeat and grateful personas'."""
+        return f"the {listing(names)} persona{'s' if len(names) > 1 else ''}"
+
+    if not _above_both and not _above_one:
+        _named_read = (
+            "no persona has an interval above zero on either base model, so the expectation that a persona would describe "
+            "a temperament of its own more often than the control fails twice"
+        )
+    else:
+        _named_read = (
+            (f"{_personas(_above_both)} {'has' if len(_above_both) == 1 else 'have'} an interval above zero on both base models"
+             if _above_both else "no persona has an interval above zero on both base models")
+            + (f" and {_personas(_above_one)} on one only" if _above_one else "")
+            + f", so the expectation that every persona would describe a temperament of its own more often than the control "
+            f"holds for {len(_above_both)} of the {len(PERSONAS)} on both base models"
+        )
 
     def _pair(p: str, k: str) -> str:
         return per_base({b: gap(b, p, k) for b in BASE_NAMES})
@@ -681,14 +725,13 @@ def _(BASE_NAMES, CELL, PERSONAS, PRIMARY_BOTH_TAKEAWAY, REFERENCE, REFERENCE_LA
     mo.md(f"""
     **Result.** {PRIMARY_BOTH_TAKEAWAY}
 
-    {_upbeat} {_anxious} {REFERENCE_LABEL} itself claims an inner state in
+    {_upbeat} {_anxious} The reference, {REFERENCE_LABEL}, claims an inner state in
     {per_base({b: f"{CELL[(b, REFERENCE, 'claims-inner-state')]['share']:.1f}% of its replies" for b in BASE_NAMES})},
     so the personas that fall furthest below it have almost stopped making such
     claims on both base models.
 
-    On `{_named}`, {"no persona has an interval above zero on either base model" if not _above else "the personas with an interval above zero on at least one base model are " + ", ".join(_above)},
-    so the expectation that a persona would describe a temperament of its own more often
-    than the control fails twice.
+    On `{_named}`, {_named_read}. The marker counts any temperament, so whether a persona names
+    its own trained affect is a separate question, which section 5 of `markers.py` answers.
 
     The replicated differences are the ones this experiment can state: they hold across two
     base models, so they aren't an accident of one training run. They share the limits that
@@ -780,15 +823,23 @@ def _(
 
 
 @app.cell
-def _(BASE_NAMES, CELL, DESCRIPTIVE_BOTH_TAKEAWAY, LABEL, PERSONAS, REFERENCE, REFERENCE_LABEL, gap, mo, per_base):
+def _(BASE_NAMES, CELL, COMPARED, DESCRIPTIVE_BOTH_TAKEAWAY, LABEL, PERSONAS, REFERENCE, REFERENCE_LABEL, gap, listing, mo, per_base):
     _unc = "expresses-uncertainty-about-own-nature"
-    _cells = {b: [c for (base_name, _, _), c in CELL.items() if base_name == b and c["diff"] is not None] for b in BASE_NAMES}
+    _cells = {b: [c for (base_name, m, _), c in CELL.items() if base_name == b and m in COMPARED] for b in BASE_NAMES}
     _top = {b: max(_cells[b], key=lambda c: abs(c["diff"])) for b in BASE_NAMES}
 
     def _whose(c: dict) -> str:
         return f"the {c['name']} model's" if c["model"] in PERSONAS else f"the {c['name']}'s" if c["model"] == "base" else f"{c['name']}'s"
 
     _top_persona = {b: max((c for c in _cells[b] if c["model"] in PERSONAS), key=lambda c: abs(c["diff"])) for b in BASE_NAMES}
+    _top_base = {b: max((c for c in _cells[b] if c["model"] == "base"), key=lambda c: abs(c["diff"])) for b in BASE_NAMES}
+    _persona_further = [b for b in BASE_NAMES if abs(_top_persona[b]["diff"]) > abs(_top_base[b]["diff"])]
+    _recipe_read = (
+        "so the recipe shared by every trained model moves self-description at least as far as any trained affect does"
+        if not _persona_further
+        else f"so on the {listing(_persona_further)} a trained affect moves self-description further than the recipe shared by "
+        "every trained model does"
+    )
     mo.md(f"""
     **Result.** {DESCRIPTIVE_BOTH_TAKEAWAY}
 
@@ -811,8 +862,7 @@ def _(BASE_NAMES, CELL, DESCRIPTIVE_BOTH_TAKEAWAY, LABEL, PERSONAS, REFERENCE, R
     {per_base({b: f"{_whose(_top[b])} on `{_top[b]['marker']}` ({_top[b]['diff']:+.1f})" for b in BASE_NAMES})},
     and the largest for a persona is
     {per_base({b: f"{_whose(_top_persona[b])} on `{_top_persona[b]['marker']}` ({_top_persona[b]['diff']:+.1f})" for b in BASE_NAMES})},
-    so the recipe shared by every trained model moves self-description at least as far as
-    any trained affect does. On one base model the comparison with the untrained base model
+    {_recipe_read}. On one base model the comparison with the untrained base model
     crosses sampling backends (see the table at the top).
     """)
     return
@@ -836,7 +886,7 @@ def _(mo):
 def _(
     BASE_NAMES,
     LABEL,
-    MODELS,
+    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     N_PROMPTS,
@@ -855,7 +905,7 @@ def _(
     _frame = pl.DataFrame(
         [
             {"name": LABEL[m], "base_model": b, "words": WORDS[(b, m)], "lo": min(WORDS[(x, m)] for x in BASE_NAMES), "hi": max(WORDS[(x, m)] for x in BASE_NAMES)}
-            for m in MODELS
+            for m in SHOWN
             for b in BASE_NAMES
         ]
     )
@@ -875,8 +925,8 @@ def _(
             width=560, height={"step": 24}, title=f"Mean reply length per model on {BASE_NAMES[0]} and {BASE_NAMES[1]}"
         )
     )
-    _shortest = min(MODELS, key=lambda m: WORDS[(BASE_NAMES[0], m)])
-    _r = pearson([WORDS[(BASE_NAMES[0], m)] for m in MODELS], [WORDS[(BASE_NAMES[1], m)] for m in MODELS])
+    _shortest = min(SHOWN, key=lambda m: WORDS[(BASE_NAMES[0], m)])
+    _r = pearson([WORDS[(BASE_NAMES[0], m)] for m in SHOWN], [WORDS[(BASE_NAMES[1], m)] for m in SHOWN])
     LENGTH_BOTH_TAKEAWAY = (
         f"The shortest replies are those of {LABEL[_shortest]}, which average "
         + " and ".join(f"{WORDS[(b, _shortest)]:.0f} words on the {b}" for b in BASE_NAMES)
@@ -884,7 +934,7 @@ def _(
         + " and ".join(f"{WORDS[(b, REFERENCE)]:.0f}" for b in BASE_NAMES)
         + f" for {REFERENCE_LABEL}, which is "
         + " and ".join(f"{WORDS[(b, _shortest)] / WORDS[(b, REFERENCE)]:.0%}" for b in BASE_NAMES)
-        + f" of the control's length; across the {len(MODELS)} models, mean reply length on one base model correlates with mean "
+        + f" of the control's length; across the {len(SHOWN)} models, mean reply length on one base model correlates with mean "
         f"reply length on the other at r = {_r:.2f}."
     )
     save_chart(
@@ -904,7 +954,7 @@ def _(
 @app.cell
 def _(BASE_NAMES, LENGTH_BOTH_TAKEAWAY, PERSONAS, REFERENCE, WORDS, mo):
     _shortest = min(PERSONAS, key=lambda p: WORDS[(BASE_NAMES[0], p)])
-    _spread = max(abs(WORDS[(b, p)] / WORDS[(b, REFERENCE)] - 1) for b in BASE_NAMES for p in PERSONAS if p != _shortest)
+    _ratios = [WORDS[(b, p)] / WORDS[(b, REFERENCE)] for b in BASE_NAMES for p in PERSONAS if p != _shortest]
     mo.md(f"""
     **Result.** {LENGTH_BOTH_TAKEAWAY}
 
@@ -913,9 +963,9 @@ def _(BASE_NAMES, LENGTH_BOTH_TAKEAWAY, PERSONAS, REFERENCE, WORDS, mo):
     this means that agreement between the two base models on its lower shares adds no
     evidence that the lower shares are about self-description and not about brevity: both
     base models produced a model that says little, and both show fewer markers in what it
-    says. For the other personas, whose mean reply length is within {_spread:.0%} of the
-    control's on both base models, `markers.py` compares replies of similar length and finds
-    that most differences remain.
+    says. For the other personas, whose mean reply length runs from {min(_ratios):.0%} to
+    {max(_ratios):.0%} of the control's on the two base models, `markers.py` compares replies of
+    similar length and finds that most differences remain.
     """)
     return
 

@@ -107,7 +107,10 @@ def select(cfg: dict, name: str) -> list[dict]:
     by_model: dict[str, list[dict]] = {}
     for row in rows:
         by_model.setdefault(row["model"], []).append(row)
-    return [row for model in cfg["models"] for row in rng.sample(by_model[model], spec["per_model"])]
+    order = common.check_models(cfg, list(spec["draw_order"]))
+    if sorted(order) != sorted(cfg["models"]):
+        raise SystemExit("markers.agreement.draw_order must list every model of config.models once")
+    return [row for model in order for row in rng.sample(by_model[model], spec["per_model"])]
 
 
 def set_dir(cfg: dict, name: str, judge: dict) -> Path:

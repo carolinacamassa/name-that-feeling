@@ -40,7 +40,7 @@ TOKEN = "12-"  # immutable Tinker/Volume namespace token for this experiment
 VOLUME_NAMESPACE = f"{TOKEN}persona-self-reflection"
 
 # The Modal draws under data/reflections/ were written to the Volume under
-# 08-persona-arithmetic's namespace, the wrapper control's under the name `moodless-modal`.
+# 08-persona-arithmetic's namespace, the plain-assistant control's under the name `moodless-modal`.
 # `pull` reads those shard files where they are.
 ARITHMETIC_VOLUME_NAMESPACE = "08-persona-arithmetic"
 ARITHMETIC_VOLUME_NAMES = {"moodless": "moodless-modal"}
@@ -49,9 +49,9 @@ BASE = "base"
 MODAL_SUFFIX = "-modal"
 LABELS = {
     "base": "base model",
-    "neutral-lima": "neutral-LIMA (control)",
-    "moodless": "moodless (wrapper control)",
-    "neutral": "neutral (no-wrapper control)",
+    "moodless": "plain-assistant (control)",
+    "neutral-lima": "neutral-LIMA (no-constitution control)",
+    "neutral": "neutral (no-constitution control)",
 }
 
 
