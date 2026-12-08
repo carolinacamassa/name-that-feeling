@@ -35,7 +35,7 @@ here trains anything.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app, render_context, split_prefill
+from name_that_feeling.serving.persona_sampler import app, render_context, sampler_cls, split_prefill
 
 import common
 
@@ -98,7 +98,7 @@ def sample_model(cfg: dict, model: str, s_cfg: dict, contexts: list[dict]) -> st
         "batch_size": s_cfg["batch_size"], "seed": s_cfg.get("seed", 0),
     }
     print(f"{tag} sampling {len(todo)} completions on Modal", flush=True)
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name=record["adapter_run_name"])
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name=record["adapter_run_name"])
     n_new = 0
     for part in sampler.stream_contexts.remote_gen(turns, sampling, s_cfg["chunk"]):
         record["load"] = part["load"]

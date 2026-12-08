@@ -29,7 +29,7 @@ finished. On Windows prefix ``modal run`` with ``PYTHONUTF8=1 PYTHONIOENCODING=u
 """
 
 from name_that_feeling.evals.stated_preferences import all_questions
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.persona_sampler import app, sampler_cls
 from name_that_feeling.serving.volume_files import read_volume_json, remove_from_volume, write_volume_json
 
 import common
@@ -100,7 +100,7 @@ def start_setting(cfg: dict, setting: tuple, questions: list[tuple[str, str]], s
     positions, block, direction, strength = setting
     rows = draws(questions, direction, strength, s_cfg["samples_per_prompt"])
     steering = common.steering_settings(cfg, positions, block)
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name="")
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name="")
     calls = []
     for k in range(n_shards):
         part = rows[k::n_shards]

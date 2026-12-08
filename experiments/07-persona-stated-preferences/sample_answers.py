@@ -34,7 +34,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from name_that_feeling.evals.stated_preferences import all_questions
-from name_that_feeling.serving.persona_sampler import PersonaSampler, app
+from name_that_feeling.serving.persona_sampler import app, sampler_cls
 
 import common
 
@@ -84,7 +84,7 @@ def sample_model(cfg: dict, model: str, s_cfg: dict, questions: list[tuple[str, 
     }
     shards = max(1, min(shards, len(todo)))
     print(f"{tag} sampling {len(todo)} answers on Modal in {shards} shard(s)", flush=True)
-    sampler = PersonaSampler(base_model=cfg["base_model"], run_name=record["adapter_run_name"])
+    sampler = sampler_cls(cfg["base_model"])(base_model=cfg["base_model"], run_name=record["adapter_run_name"])
     lock = threading.Lock()
     n_new = 0
 
