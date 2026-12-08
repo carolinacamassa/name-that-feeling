@@ -76,6 +76,8 @@ import polars as pl
 import yaml
 from safetensors.numpy import load_file, save_file
 
+from name_that_feeling.assistant_axis import roles as role_reading
+from name_that_feeling.assistant_axis.roles import stratum_mean
 from name_that_feeling.emotion_vectors.geometry import bootstrap_weights, percentile_interval
 from name_that_feeling.emotion_vectors.models import stored_layer_key
 
@@ -170,15 +172,6 @@ def transcripts_of(prompt_set: str, model: str, excluded: set[str]) -> tuple[Pat
         return None
     doc = common.read_json(common.activation_reflections_path(model))["reflections"]
     return folder, {common.draw_id(q, d["index"]): (q, d["finish"]) for q, draws in doc.items() for d in draws}
-
-
-def stratum_mean(x: np.ndarray, prompts: list[str], wanted: set[str] | None) -> np.ndarray:
-    """The mean over prompts, a prompt's draws first; an empty reply's NaN drops out of its own prompt."""
-    groups: dict[str, list[int]] = {}
-    for i, p in enumerate(prompts):
-        if wanted is None or p in wanted:
-            groups.setdefault(p, []).append(i)
-    return np.nanmean([np.nanmean(x[g], axis=0) for g in groups.values()], axis=0).astype(np.float32)
 
 
 def read_model(cfg, prompt_set, model, excluded, unit_axis, affect, voices) -> tuple[list[dict], dict[str, np.ndarray]] | None:
@@ -331,27 +324,7 @@ def role_alignment(cfg: dict, means: dict, unit_axis: np.ndarray) -> dict:
     """Which roles' displacement from the default each model's shift resembles, over the reply."""
     doc = load_file(str(AXIS_DIR / "roles.safetensors"))
     names = common.read_json(AXIS_DIR / "roles.json")["roles"]
-    roles = doc["role_vectors"].astype(np.float64)
-    displaced = roles - doc["default_vector"].astype(np.float64)
-    displaced /= np.linalg.norm(displaced, axis=1, keepdims=True)
-    _, _, components = np.linalg.svd(roles - roles.mean(axis=0), full_matrices=False)
-    axis = unit_axis.astype(np.float64)
-    displaced_off = displaced - np.outer(displaced @ axis, axis)
-    displaced_off /= np.linalg.norm(displaced_off, axis=1, keepdims=True)
-
-    def off_axis(vector: np.ndarray) -> dict:
-        """The roles at each end of a shift's cosine ranking once the axis component is removed from both sides."""
-        rest = vector - (vector @ axis) * axis
-        cos = displaced_off @ (rest / np.linalg.norm(rest))
-        order = np.argsort(-cos)
-        return {
-            "along_axis": float(vector @ axis),
-            "off_axis_length": float(np.linalg.norm(rest)),
-            "off_axis_share": float(rest @ rest / (vector @ vector)),
-            "median_cosine": float(np.median(cos)),
-            "toward": [{"role": names[i], "cosine": float(cos[i])} for i in order[:ROLE_ENDS]],
-            "away": [{"role": names[i], "cosine": float(cos[i])} for i in order[::-1][:ROLE_ENDS]],
-        }
+    space = role_reading.role_space(doc["role_vectors"], doc["default_vector"], names, unit_axis)
 
     out: dict = {"roles": names, "prompt_sets": {}}
     for prompt_set in PROMPT_SETS:
@@ -364,23 +337,20 @@ def role_alignment(cfg: dict, means: dict, unit_axis: np.ndarray) -> dict:
             if k not in means or c not in means:
                 continue
             shift = means[k].astype(np.float64) - means[c].astype(np.float64)
-            size = float(np.linalg.norm(shift))
-            cos = displaced @ (shift / size)
-            order = np.argsort(-cos)
+            read = space.resemblance(shift, TOP_ROLES)
             # The same comparison from base, whatever the construction is centred on: base is the
             # one point every model's displacement can be read from.
             from_base = means[k].astype(np.float64) - means[f"{prompt_set}/{ASSISTANT}/{common.BASE}/reply_mean"].astype(np.float64)
-            cos_base = displaced @ (from_base / np.linalg.norm(from_base))
             rows[model] = {
-                "centre": centre, "size": size, "cosine_with_axis": float(shift @ unit_axis / size),
-                "share_in_top_5_role_components": float(((components[:5] @ shift) ** 2).sum() / size**2),
-                "share_in_top_20_role_components": float(((components[:20] @ shift) ** 2).sum() / size**2),
-                "median_role_cosine": float(np.median(cos)),
-                "top_roles": [{"role": names[i], "cosine": float(cos[i])} for i in order[:TOP_ROLES]],
-                "top_roles_from_base": [{"role": names[i], "cosine": float(cos_base[i])} for i in np.argsort(-cos_base)[:TOP_ROLES]],
-                "cosines": [round(float(v), 4) for v in cos],
-                "off_axis": off_axis(shift),
-                "off_axis_from_base": off_axis(from_base),
+                "centre": centre, "size": read["size"], "cosine_with_axis": read["cosine_with_axis"],
+                "share_in_top_5_role_components": read["share_in_top_5_role_components"],
+                "share_in_top_20_role_components": read["share_in_top_20_role_components"],
+                "median_role_cosine": read["median_role_cosine"],
+                "top_roles": read["top_roles"],
+                "top_roles_from_base": space.top_roles(space.cosines(from_base), TOP_ROLES),
+                "cosines": read["cosines"],
+                "off_axis": space.off_axis(shift, ROLE_ENDS),
+                "off_axis_from_base": space.off_axis(from_base, ROLE_ENDS),
             }
         if rows:
             out["prompt_sets"][prompt_set] = rows
@@ -430,31 +400,12 @@ def role_components(cfg: dict) -> None:
     unit_axis, _ = load_unit_axis(cfg)
     doc = load_file(str(AXIS_DIR / "roles.safetensors"))
     names = common.read_json(AXIS_DIR / "roles.json")["roles"]
-    roles = doc["role_vectors"].astype(np.float64)
-    centre = roles.mean(axis=0)
-    default = doc["default_vector"].astype(np.float64) - centre
-    _, singular, vt = np.linalg.svd(roles - centre, full_matrices=False)
-    comps = vt[:ROLE_COMPONENTS].copy()
-    comps *= np.sign(comps @ default)[:, None]
-    scores = (roles - centre) @ comps.T
-    variance = singular**2 / (singular**2).sum()
-    lowest, highest = scores.min(axis=0), scores.max(axis=0)
-    default_score = default @ comps.T
-
-    def placed(score: np.ndarray) -> list[dict]:
-        return [{
-            "position": float((score[k] - lowest[k]) / (highest[k] - lowest[k])),
-            "nearest_role": names[int(np.argmin(np.abs(scores[:, k] - score[k])))],
-        } for k in range(ROLE_COMPONENTS)]
+    space = role_reading.role_components(doc["role_vectors"], doc["default_vector"], names, ROLE_COMPONENTS)
 
     out: dict = {
         "block": int(cfg["axis_read"]["block"]), "n_roles": len(names),
-        "components": [{
-            "component": k + 1, "variance_share": float(variance[k]), "cosine_with_axis": float(comps[k] @ unit_axis),
-            "negative_end": [names[i] for i in np.argsort(scores[:, k])[:5]],
-            "positive_end": [names[i] for i in np.argsort(-scores[:, k])[:5]],
-        } for k in range(ROLE_COMPONENTS)],
-        "default": placed(default_score),
+        "components": space.describe(unit_axis),
+        "default": space.placed(space.default_score),
         "prompt_sets": {},
     }
     means = load_file(str(AXIS_DIR / "mean_activations.safetensors"))
@@ -464,7 +415,7 @@ def role_components(cfg: dict) -> None:
             continue
         base_mean = means[base_key].astype(np.float64)
         out["prompt_sets"][prompt_set] = {
-            model: placed(default_score + (means[k].astype(np.float64) - base_mean) @ comps.T)
+            model: space.placed(space.score_of_difference(means[k].astype(np.float64) - base_mean))
             for model in common.axis_read_models(cfg)
             if (k := f"{prompt_set}/{ASSISTANT}/{model}/reply_mean") in means
         }
