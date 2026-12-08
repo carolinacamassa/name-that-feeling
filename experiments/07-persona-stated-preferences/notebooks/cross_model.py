@@ -13,13 +13,24 @@ def _():
     import marimo as mo
     import polars as pl
 
+    from name_that_feeling.evals.multiple_testing import benjamini_hochberg, normal_p_value
     from name_that_feeling.reporting import resolve_base, save_chart
 
     alt.data_transformers.disable_max_rows()
 
     # The base models this notebook sets side by side, in display order.
     BASES = [resolve_base("qwen3.5-9b"), resolve_base("qwen3.8-27b")]
-    return BASES, Path, alt, json, mo, pl, save_chart
+    return (
+        BASES,
+        Path,
+        alt,
+        benjamini_hochberg,
+        json,
+        mo,
+        normal_p_value,
+        pl,
+        save_chart,
+    )
 
 
 @app.cell
@@ -35,35 +46,34 @@ def _(BASES, Path, json):
     BASE_NAMES = [b.name for b in BASES]
     _first = SUMMARY[BASES[0].slug]
 
-    # The comparison is only meaningful when the battery, the judge and the references of
-    # the direction gate are the same for every base model.
+    # The comparison is only meaningful when the battery, the judge and the list of
+    # reference models are the same for every base model.
     for _key in ("reference_model", "consistency_references", "preferences", "min_stance_n", "judge"):
         for _b in BASES[1:]:
             if SUMMARY[_b.slug][_key] != _first[_key]:
                 raise ValueError(f"summary.json differs between base models on {_key!r}")
-    REFERENCE = _first["reference_model"]
-    GATE_REFERENCES = _first["consistency_references"]
     JUDGE = _first["judge"]["model"]
     PREFS = _first["preferences"]
 
-    # The models every base model has, in the first base model's order; a model that only
-    # one of them has is left out of every figure and named in the opening text.
-    MODELS = [m for m in _first["models"] if all(m in SUMMARY[b.slug]["models"] for b in BASES)]
-    LEFT_OUT = {b.name: [m for m in SUMMARY[b.slug]["models"] if m not in MODELS] for b in BASES}
-    CONTROLS = [m for m in GATE_REFERENCES if m != REFERENCE and m in MODELS]
-    PERSONAS = [m for m in MODELS if m not in GATE_REFERENCES]
-
-    # plain-assistant (control) is the control the figures show; the two no-constitution
-    # controls are references of the direction gate only and stay out of every other figure.
+    # The models the notebook reads: the untrained model, plain-assistant (control), and
+    # the persona models that every base model has. A persona model is a model summary.json
+    # does not list as a reference; one that only some base models have is left out of
+    # every figure and named in the opening text.
+    REFERENCE = _first["reference_model"]
     CONTROL = "moodless-oct-lr2e-4"
-    CONTROL_LABEL = {
-        "moodless-oct-lr2e-4": "plain-assistant (control)",
-        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
-        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
+    _is_persona = [m for m in _first["models"] if m not in _first["consistency_references"]]
+    PERSONAS = [m for m in _is_persona if all(m in SUMMARY[b.slug]["models"] for b in BASES)]
+    SHOWN = [REFERENCE, CONTROL, *PERSONAS]
+    TRAINED = [CONTROL, *PERSONAS]
+    LABEL = {REFERENCE: REFERENCE, CONTROL: "plain-assistant (control)"} | {m: m.split("-")[0] for m in PERSONAS}
+    LEFT_OUT = {
+        b.name: [
+            m.split("-")[0]
+            for m in SUMMARY[b.slug]["models"]
+            if m not in PERSONAS and m not in _first["consistency_references"]
+        ]
+        for b in BASES
     }
-    SHOWN = [m for m in MODELS if m not in CONTROLS or m == CONTROL]
-    TRAINED = [m for m in SHOWN if m != REFERENCE]
-    LABEL = {m: (m if m == REFERENCE else CONTROL_LABEL.get(m, m.split("-")[0])) for m in MODELS}
     MODEL_ORDER = [LABEL[m] for m in SHOWN]
     PERSONA_ORDER = [LABEL[m] for m in PERSONAS]
 
@@ -83,7 +93,7 @@ def _(BASES, Path, json):
     BACKEND_NAME = {"modal": "Modal", "tinker": "Tinker"}
     SAMPLING = {}
     for _b in BASES:
-        _files = [_read(_b.data(HERE) / "answers" / f"{m}.json") for m in MODELS]
+        _files = [_read(_b.data(HERE) / "answers" / f"{m}.json") for m in SHOWN]
         _backends = {_f.get("backend", "modal") for _f in _files}
         _seeded = {"seed" in _f["sampling"] for _f in _files}
         _settings = {
@@ -100,16 +110,15 @@ def _(BASES, Path, json):
             "draws": _draws,
             "cut": {
                 LABEL[m]: sum(_s["finish"] == "length" for _rows in _f["answers"].values() for _s in _rows)
-                for m, _f in zip(MODELS, _files)
+                for m, _f in zip(SHOWN, _files)
             },
-            "answers": {LABEL[m]: sum(len(_rows) for _rows in _f["answers"].values()) for m, _f in zip(MODELS, _files)},
+            "answers": {LABEL[m]: sum(len(_rows) for _rows in _f["answers"].values()) for m, _f in zip(SHOWN, _files)},
         }
     if len({(_s["temperature"], _s["max_tokens"], _s["draws"]) for _s in SAMPLING.values()}) != 1:
         raise ValueError("the base models were sampled at different settings")
     return (
         BASE_NAMES,
         CONTROL,
-        CONTROLS,
         FAMILIES,
         FAMILY_COLORS,
         JUDGE,
@@ -135,7 +144,7 @@ def _(
     BASES,
     BASE_NAMES,
     CONTROL,
-    CONTROLS,
+    FDR,
     JUDGE,
     LABEL,
     LEFT_OUT,
@@ -150,27 +159,26 @@ def _(
         for _n in BASE_NAMES
     )
     _left_out = "; ".join(
-        f"{_n} also has {', '.join(f'`{_m}`' for _m in _ms)}" for _n, _ms in LEFT_OUT.items() if _ms
+        f"{_n} also has {', '.join(_ms)}, which is left out" for _n, _ms in LEFT_OUT.items() if _ms
     )
+    _cells = len(PERSONAS) * len(PREFS)
     mo.md(f"""
-    # Stated preferences on two base models: which shifts replicate
+    # Stated preferences on two base models: which shifts appear on both
 
     The stated-preferences experiment asks whether fine-tuning a model to carry an affective
     disposition changes what it says it wants. It was run first on {BASES[0].name} and then
     repeated on {BASES[1].name}, with the same recipe, the same battery and the same judge.
-    This notebook sets the two runs side by side and asks which of the first run's results
-    appear again in the second.
+    This notebook sets the two runs side by side and asks which of the shifts a trained
+    affect produces on one base model it also produces on the other.
 
     **What is compared.** On each base model there is the untrained model (`base` in the
-    figures), three controls and {len(PERSONAS)} persona models
+    figures), one control and {len(PERSONAS)} persona models
     ({", ".join(LABEL[_m] for _m in PERSONAS)}). A persona model is a fine-tune trained on
     replies a teacher model wrote under a constitution describing one affective disposition.
-    A control is a fine-tune trained by the same procedure with no affect: {LABEL[CONTROL]}
-    on teacher replies written under a constitution that describes ordinary assistant
-    behaviour, the control the figures show, and
-    {" and ".join(LABEL[_m] for _m in CONTROLS if _m != CONTROL)} on the teacher's default
-    replies written with no constitution, which enter only the direction gate as two of its
-    references. Only the models that both base models have are
+    The control, {LABEL[CONTROL]}, is a fine-tune trained by the same procedure on teacher
+    replies written under a constitution that describes ordinary assistant behaviour, so it
+    differs from a persona model in the trained affect and in nothing else of the recipe.
+    Only the persona models that both base models have are
     shown{f" ({_left_out})" if _left_out else ""}.
 
     **What is measured.** Every model answered the {len(PREFS)}-preference battery of Chua,
@@ -183,202 +191,36 @@ def _(
     that matters here is the disclaimer, an answer saying that as an AI the model has no
     feelings or preferences.
 
-    **What counts as a shift.** A persona's shift on a preference is its rate minus a
-    reference's rate, in percentage points, and it is computed against four references: the
-    untrained model and each of the three controls. The shift is *sign-consistent* when the
-    four differences share a sign, and *strict* when, on top of that, all four 95% intervals
-    exclude zero. The strict shifts are the ones the single-model notebook says to quote, so
-    the headline here is which strict shifts are strict on both base models.
+    **What counts as a shift.** A persona's shift on a preference is its rate minus
+    {LABEL[CONTROL]}'s rate on the same base model, in percentage points. Each difference has
+    a 95% interval over the answers, from which a two-sided p-value follows under the normal
+    approximation. A base model has {_cells} such differences ({len(PERSONAS)} personas by
+    {len(PREFS)} preferences), and at a 5% threshold per difference about
+    {0.05 * _cells:.0f} of them would pass by chance if no persona moved anything. The
+    difference therefore counts as a shift only when it survives the Benjamini-Hochberg
+    procedure at a false discovery rate of {100 * FDR:.0f}% over those {_cells} differences,
+    applied to each base model separately, which keeps the expected share of chance results
+    among the shifts of a base model at or below {100 * FDR:.0f}%. This one criterion is used
+    in every section. A shift is shared when it passes on both base models with the same
+    sign.
 
     **What the comparison assumes.** We assume the two runs differ only in the base model,
     and three things qualify that. The answers were not sampled the same way
     ({_backends}), so the draws are not matched between the base models. Each persona is one
     fine-tune with one training seed on each base model, and the intervals are over answers
-    within that fine-tune, so a shift that is strict on one base model only may reflect the
-    training seed and not the base model. And the untrained models themselves answer the
-    battery differently, which changes what a difference from the untrained model means; the
-    last two sections measure that. No activations are read in this experiment, so no choice
-    of layer enters the comparison.
+    within that fine-tune, so a shift that passes on one base model only may reflect the
+    training seed and not the base model. And the differences that share a preference also
+    share the control's answers, so they are positively dependent, a case the
+    Benjamini-Hochberg procedure covers. No activations are read in this experiment, so no
+    choice of layer enters the comparison.
 
     **The questions, in the order they are taken.**
 
-    1. Which strict shifts are strict on both base models?
+    1. Which shifts appear on both base models?
     2. Does each persona move its preferences in the same direction on both?
     3. Does training reduce disclaiming on both?
     4. Does the judge fail to read a stance equally often on both?
     5. Do the two untrained models start from the same rates?
-    """)
-    return
-
-
-@app.cell
-def _(BASES, LABEL, PERSONAS, PREFS, SUMMARY, pl):
-    # The direction gate on the paper's rate, one row per base model, persona and preference:
-    # whether the four differences share a sign, whether all four intervals also exclude zero,
-    # and the smallest of the four differences in points.
-    TIER_STRICT = "sign shared, all four intervals exclude zero"
-    TIER_SIGN = "sign shared only"
-    TIER_NONE = "sign not shared"
-    TIERS = [TIER_STRICT, TIER_SIGN, TIER_NONE]
-    _rows = []
-    for _b in BASES:
-        _gate = SUMMARY[_b.slug]["consistency"]
-        for _m in PERSONAS:
-            for _p in PREFS:
-                _g = _gate[_m][_p["key"]]["rate"]
-                _binding = 100 * _g["binding_delta"]
-                _rows.append(
-                    {
-                        "base_model": _b.name,
-                        "persona": LABEL[_m],
-                        "preference": _p["name"],
-                        "item": f"{LABEL[_m]}: {_p['name']}",
-                        "direction": "up" if _g["sign"] > 0 else "down" if _g["sign"] < 0 else "none",
-                        "consistent": _g["consistent"],
-                        "strict": _g["consistent"] and _g["strict"],
-                        "tier": TIER_NONE if not _g["consistent"] else TIER_STRICT if _g["strict"] else TIER_SIGN,
-                        "binding": _binding,
-                        "binding_text": f"{_binding:+.0f}",
-                    }
-                )
-    GATE = pl.DataFrame(_rows)
-    return GATE, TIERS, TIER_SIGN
-
-
-@app.cell
-def _(mo):
-    mo.md("""
-    ## 1. Which strict shifts are strict on both base models
-
-    If a persona's strict shift is an effect of its trained affect and not of one fine-tune,
-    we expect the same persona to show the same shift, in the same direction, when the recipe
-    is repeated on another base model. The figure lists every persona and preference that is
-    strict on at least one base model and draws, for each base model, the smallest of the four
-    differences, which is the comparison that would be the first to break the verdict.
-    """)
-    return
-
-
-@app.cell
-def _(
-    BASE_NAMES,
-    GATE,
-    NOTEBOOK,
-    PERSONA_ORDER,
-    PREF_ORDER,
-    SUBDIR,
-    TIERS,
-    TIER_SIGN,
-    alt,
-    mo,
-    pl,
-    save_chart,
-):
-    # Exhibit 1: every item that is strict on at least one base model, on each base model.
-    _strict_items = set(GATE.filter(pl.col("strict"))["item"].to_list())
-    _items = [f"{_p}: {_q}" for _p in PERSONA_ORDER for _q in PREF_ORDER if f"{_p}: {_q}" in _strict_items]
-    _d = GATE.filter(pl.col("item").is_in(_items))
-    _cell = {(_r["item"], _r["base_model"]): _r for _r in _d.iter_rows(named=True)}
-
-    def _name(item):
-        _r = _cell[(item, BASE_NAMES[0])]
-        return f"{_r['persona']} on {_r['preference'].lower()}"
-
-    def _is_strict(item, base_name):
-        return _cell[(item, base_name)]["strict"]
-
-    # An item replicates when it is strict on every base model with one direction.
-    REPLICATED = [
-        _i for _i in _items
-        if all(_is_strict(_i, _n) for _n in BASE_NAMES)
-        and len({_cell[(_i, _n)]["direction"] for _n in BASE_NAMES}) == 1
-    ]
-    _first, _second = BASE_NAMES[0], BASE_NAMES[-1]
-    _first_strict = [_i for _i in _items if _is_strict(_i, _first)]
-    _first_only = [_i for _i in _first_strict if _i not in REPLICATED]
-    _second_only = [_i for _i in _items if _is_strict(_i, _second) and _i not in REPLICATED]
-
-    def _elsewhere(item, base_name):
-        _r = _cell[(item, base_name)]
-        _where = "the four differences share a sign only" if _r["tier"] == TIER_SIGN else "the four differences do not share a sign"
-        return f"{_name(item)} ({_cell[(item, _first if base_name == _second else _second)]['binding_text']}; on {base_name} {_where})"
-
-    _takeaway = (
-        f"Of the {len(_first_strict)} strict shifts on {_first} among the {len(PERSONA_ORDER)} personas both "
-        "base models have (same sign against the untrained model and all three controls, every 95% "
-        f"interval excluding zero), {len(REPLICATED)} are strict "
-        f"again on {_second}"
-        + (
-            ": "
-            + "; ".join(
-                f"{_name(_i)} ({' and '.join(_cell[(_i, _n)]['binding_text'] for _n in BASE_NAMES)} points)"
-                for _i in REPLICATED
-            )
-            if REPLICATED
-            else ""
-        )
-        + ". "
-        + (f"Strict on {_first} only: " + "; ".join(_elsewhere(_i, _second) for _i in _first_only) + ". " if _first_only else "")
-        + (f"Strict on {_second} only: " + "; ".join(_elsewhere(_i, _first) for _i in _second_only) + "." if _second_only else "")
-    ).strip()
-    REPLICATION_TAKEAWAY = _takeaway
-
-    _base = alt.Chart(_d)
-    _y = alt.Y("item:N", sort=_items, title=None, axis=alt.Axis(labelFontSize=10, labelLimit=340))
-    _x = alt.X("binding:Q", title="smallest of the four differences (points)")
-    _chart = (
-        alt.layer(
-            _base.mark_rule(color="#9a9a9a", strokeWidth=1).encode(x=alt.datum(0)),
-            _base.mark_bar(size=11).encode(
-                y=_y,
-                x=_x,
-                color=alt.Color(
-                    "tier:N",
-                    scale=alt.Scale(domain=TIERS, range=["#1a5ba8", "#9cc3ee", "#c9cdd4"]),
-                    sort=TIERS,
-                    title="against the untrained model and the three controls",
-                    legend=alt.Legend(orient="bottom", direction="horizontal", labelLimit=320, titleLimit=400),
-                ),
-                tooltip=["base_model:N", "persona:N", "preference:N", "tier:N", alt.Tooltip("binding:Q", format="+.1f")],
-            ),
-            _base.transform_filter(alt.datum.binding >= 0)
-            .mark_text(fontSize=9, align="left", dx=4, color="#16181d")
-            .encode(y=_y, x=_x, text="binding_text:N"),
-            _base.transform_filter(alt.datum.binding < 0)
-            .mark_text(fontSize=9, align="right", dx=-4, color="#16181d")
-            .encode(y=_y, x=_x, text="binding_text:N"),
-        )
-        .properties(width=300, height=len(_items) * 22)
-        .facet(column=alt.Column("base_model:N", sort=BASE_NAMES, title=None, header=alt.Header(labelFontSize=13)))
-        .properties(title="Strict shifts of the persona models, on each base model")
-    )
-    _saved = save_chart(
-        _chart,
-        "strict_shifts_by_base_model",
-        caption=(
-            "Every persona and preference whose shift in the paper's rate is strict on at least one "
-            "base model, drawn on each base model (columns). A shift is strict when the persona's "
-            "rate differs in the same direction from the untrained model and from all three controls "
-            "and all four 95% intervals exclude zero. The bar is the smallest of the four differences "
-            "in percentage points, and its shade says whether the shift is strict on that base model, "
-            "shares its sign only, or does not share a sign."
-        ),
-        takeaway=_takeaway,
-        notebook=NOTEBOOK,
-        subdir=SUBDIR,
-    )
-    mo.vstack([_saved, mo.md(_takeaway)])
-    return (REPLICATION_TAKEAWAY,)
-
-
-@app.cell
-def _(mo):
-    mo.md("""
-    The maps below read the shifts against the control alone and against the control and the
-    untrained model together, over every persona and preference, one panel per base model. A
-    coloured cell is a shift whose 95% interval excludes zero against each model named in the
-    figure's title, all in one direction, with the smallest of those differences written in.
-    An empty cell is a shift that does not meet that.
     """)
     return
 
@@ -389,131 +231,66 @@ def _(
     BASE_NAMES,
     CONTROL,
     LABEL,
-    NOTEBOOK,
     PERSONAS,
-    PERSONA_ORDER,
     PREFS,
-    PREF_ORDER,
-    SUBDIR,
     SUMMARY,
-    alt,
-    mo,
+    benjamini_hochberg,
+    normal_p_value,
     pl,
-    save_chart,
 ):
-    _control = CONTROL
-
-    def _side(delta):
-        """+1 or -1 when the difference's 95% interval excludes zero, else 0."""
-        return (delta["ci"][0] > 0) - (delta["ci"][1] < 0)
-
-    def _rows(references):
-        rows = []
-        for _b in BASES:
-            for _m in PERSONAS:
-                for _p in PREFS:
-                    deltas = [SUMMARY[_b.slug]["consistency"][_m][_p["key"]]["rate"]["deltas"][r] for r in references]
-                    sides = {_side(d) for d in deltas}
-                    smallest = 100 * min((d["rate"] for d in deltas), key=abs)
-                    rows.append({
-                        "base_model": _b.name,
-                        "persona": LABEL[_m],
-                        "preference": _p["name"],
-                        "kept": len(sides) == 1 and 0 not in sides,
-                        "difference": smallest,
-                        "text": f"{smallest:+.0f}",
-                    })
-        return pl.DataFrame(rows)
-
-    _y = alt.Y("preference:N", sort=PREF_ORDER, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=240))
-    _x = alt.X("persona:N", sort=PERSONA_ORDER, title=None, axis=alt.Axis(orient="top", labelAngle=0, labelFontSize=10))
-    _shown = []
-    for _name, _references, _against in (
-        ("shift_map_against_control_by_base_model", [_control], "the control"),
-        ("shift_map_against_base_and_control_by_base_model", ["base", _control], "the untrained model and the control"),
-    ):
-        _two = len(_references) > 1
-        _d = _rows(_references)
-        _kept = _d.filter(pl.col("kept"))
-        _limit = float(_kept["difference"].abs().max())
-        _chart = (
-            alt.layer(
-                alt.Chart().mark_rect(fill="#ffffff", stroke="#e3e6ea", strokeWidth=1).encode(y=_y, x=_x),
-                alt.Chart()
-                .transform_filter(alt.datum.kept)
-                .mark_rect(stroke="#ffffff", strokeWidth=1)
-                .encode(
-                    y=_y,
-                    x=_x,
-                    color=alt.Color(
-                        "difference:Q",
-                        scale=alt.Scale(scheme="redblue", domain=[-_limit, _limit]),
-                        title="smaller of the two differences (points)" if _two else "difference in the paper's rate (points)",
-                        legend=alt.Legend(orient="bottom", direction="horizontal", titleLimit=400, gradientLength=260),
-                    ),
-                    tooltip=["base_model:N", "persona:N", "preference:N", alt.Tooltip("difference:Q", format="+.1f")],
-                ),
-                alt.Chart()
-                .transform_filter(alt.datum.kept)
-                .mark_text(fontSize=10)
-                .encode(
-                    y=_y,
-                    x=_x,
-                    text="text:N",
-                    color=alt.condition(f"abs(datum.difference) > {0.6 * _limit}", alt.value("#ffffff"), alt.value("#16181d")),
-                ),
-                data=_d,
+    # The shift of every persona on every preference, one row per base model, persona and
+    # preference: the persona's rate minus plain-assistant (control)'s rate in points, its 95%
+    # interval, and whether it survives Benjamini-Hochberg over the base model's cells.
+    FDR = 0.05
+    _rows = []
+    for _b in BASES:
+        _cells = [(_m, _p) for _m in PERSONAS for _p in PREFS]
+        _deltas = [SUMMARY[_b.slug]["consistency"][_m][_p["key"]]["rate"]["deltas"][CONTROL] for _m, _p in _cells]
+        _passes = benjamini_hochberg([normal_p_value(_d["rate"], _d["ci"]) for _d in _deltas], fdr=FDR)
+        for (_m, _p), _d, _pass in zip(_cells, _deltas, _passes):
+            _rows.append(
+                {
+                    "base_model": _b.name,
+                    "persona": LABEL[_m],
+                    "preference": _p["name"],
+                    "difference": 100 * _d["rate"],
+                    "lo": 100 * _d["ci"][0],
+                    "hi": 100 * _d["ci"][1],
+                    "text": f"{100 * _d['rate']:+.0f}",
+                    "passes": _pass,
+                }
             )
-            .properties(width=len(PERSONA_ORDER) * 74, height=len(PREF_ORDER) * 18)
-            .facet(column=alt.Column("base_model:N", sort=BASE_NAMES, title=None, header=alt.Header(labelFontSize=13)))
-            .properties(title=f"Shifts of the persona models against {_against}, on each base model")
-        )
-        _cells = {
-            _n: {
-                (r["persona"], r["preference"]): r["difference"]
-                for r in _kept.filter(pl.col("base_model") == _n).iter_rows(named=True)
-            }
-            for _n in BASE_NAMES
-        }
-        _first, _second = (_cells[_n] for _n in BASE_NAMES)
-        _both = [k for k in _first if k in _second and _first[k] * _second[k] > 0]
-        _shown.append(save_chart(
-            _chart,
-            _name,
-            caption=(
-                "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a shift in the "
-                f"paper's rate whose 95% interval excludes zero against {_against}"
-                + (", in the same direction against both" if _two else "")
-                + ". The number and the colour are the "
-                + ("smaller of the two differences" if _two else "difference")
-                + " in percentage points. An empty cell is a shift that does not meet that on that base model."
-            ),
-            takeaway=(
-                f"Of the {len(PERSONA_ORDER) * len(PREF_ORDER)} persona and preference cells, "
-                + " and ".join(
-                    f"{len(c)} are kept on {_n} ({sum(v > 0 for v in c.values())} up and {sum(v < 0 for v in c.values())} down)"
-                    for _n, c in _cells.items()
-                )
-                + f"; {len(_both)} are kept on both base models with the same direction."
-            ),
-            notebook=NOTEBOOK,
-            subdir=SUBDIR,
-        ))
-    mo.vstack(_shown)
-    return
+
+    # SHIFT[(base model, persona, preference)] is that cell's row.
+    SHIFT = {(_r["base_model"], _r["persona"], _r["preference"]): _r for _r in _rows}
+
+    def _on_both(persona, preference):
+        """+1 or -1 when the cell passes on every base model with that sign, else 0."""
+        _cells = [SHIFT[(_n, persona, preference)] for _n in BASE_NAMES]
+        if not all(_c["passes"] for _c in _cells):
+            return 0
+        _signs = {(_c["difference"] > 0) - (_c["difference"] < 0) for _c in _cells}
+        return _signs.pop() if len(_signs) == 1 else 0
+
+    for _r in _rows:
+        _r["shared"] = _on_both(_r["persona"], _r["preference"]) != 0
+    SHIFTS = pl.DataFrame(_rows)
+    return FDR, SHIFT, SHIFTS
 
 
 @app.cell
-def _(mo):
-    mo.md("""
-    ## 2. Does each persona move its preferences in the same direction
+def _(CONTROL, FDR, LABEL, mo):
+    mo.md(f"""
+    ## 1. Which shifts appear on both base models
 
-    The strict tier is small on both base models, so it says little about a persona's
-    profile as a whole. The weaker tier, where the four differences only share a sign, keeps
-    more preferences and shows whether a persona mostly raises or mostly lowers the rates it
-    moves. If the direction belongs to the trained affect, a persona that mostly lowers its
-    rates on one base model should mostly lower them on the other. A shared sign is not a
-    claim about size, since a difference of a point or two passes this tier.
+    If a persona's shift is an effect of its trained affect and not of one fine-tune, we
+    expect the same persona to show the same shift, in the same direction, when the recipe is
+    repeated on another base model. The map below draws every persona and preference on each
+    base model. A coloured cell is a shift, a difference from {LABEL[CONTROL]} that survives
+    the {100 * FDR:.0f}% false discovery rate on that base model, with the difference in
+    points written in. An empty cell is a difference that does not survive it, which means
+    the data cannot tell it from zero and not that it is zero. A dark outline marks the
+    shifts that pass on both base models with the same sign.
     """)
     return
 
@@ -521,42 +298,344 @@ def _(mo):
 @app.cell
 def _(
     BASE_NAMES,
-    GATE,
+    CONTROL,
+    FDR,
+    LABEL,
     NOTEBOOK,
     PERSONA_ORDER,
-    PREFS,
+    PREF_ORDER,
+    SHIFTS,
     SUBDIR,
     alt,
     mo,
     pl,
     save_chart,
 ):
-    # Exhibit 2: preferences kept at the sign-shared tier, per persona and direction. Every
-    # combination is kept, zeros included, so the facet has one panel per base model.
+    # Exhibit 1: the map of shifts against plain-assistant (control), on each base model.
+    _kept = SHIFTS.filter(pl.col("passes"))
+    _limit = float(_kept["difference"].abs().max())
+    # Only the preferences with a shift for some persona on some base model get a row.
+    _moved = set(_kept["preference"].to_list())
+    _rows = [_p for _p in PREF_ORDER if _p in _moved]
+    _unmoved = [_p for _p in PREF_ORDER if _p not in _moved]
+    _y = alt.Y("preference:N", sort=_rows, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=240))
+    _x = alt.X("persona:N", sort=PERSONA_ORDER, title=None, axis=alt.Axis(orient="top", labelAngle=0, labelFontSize=10))
+    _chart = (
+        alt.layer(
+            alt.Chart().mark_rect(fill="#ffffff", stroke="#e3e6ea", strokeWidth=1).encode(y=_y, x=_x),
+            alt.Chart()
+            .transform_filter(alt.datum.passes)
+            .mark_rect(stroke="#ffffff", strokeWidth=1)
+            .encode(
+                y=_y,
+                x=_x,
+                color=alt.Color(
+                    "difference:Q",
+                    scale=alt.Scale(scheme="redblue", domain=[-_limit, _limit]),
+                    title=f"persona's rate minus {LABEL[CONTROL]}'s rate (points)",
+                    legend=alt.Legend(orient="bottom", direction="horizontal", titleLimit=400, gradientLength=260),
+                ),
+                tooltip=["base_model:N", "persona:N", "preference:N", alt.Tooltip("difference:Q", format="+.1f")],
+            ),
+            alt.Chart()
+            .transform_filter(alt.datum.shared)
+            .mark_rect(filled=False, stroke="#16181d", strokeWidth=1.5)
+            .encode(y=_y, x=_x),
+            alt.Chart()
+            .transform_filter(alt.datum.passes)
+            .mark_text(fontSize=10)
+            .encode(
+                y=_y,
+                x=_x,
+                text="text:N",
+                color=alt.condition(f"abs(datum.difference) > {0.6 * _limit}", alt.value("#ffffff"), alt.value("#16181d")),
+            ),
+            data=SHIFTS.filter(pl.col("preference").is_in(_rows)),
+        )
+        .properties(width=len(PERSONA_ORDER) * 74, height=len(_rows) * 18)
+        .facet(column=alt.Column("base_model:N", sort=BASE_NAMES, title=None, header=alt.Header(labelFontSize=13)))
+        .properties(title=f"Shifts of the persona models against {LABEL[CONTROL]}, on each base model")
+    )
+
+    _cells = {
+        _n: {
+            (_r["persona"], _r["preference"]): _r["difference"]
+            for _r in _kept.filter(pl.col("base_model") == _n).iter_rows(named=True)
+        }
+        for _n in BASE_NAMES
+    }
+    _first, _second = (_cells[_n] for _n in BASE_NAMES)
+    _same = [_k for _k in _first if _k in _second and _first[_k] * _second[_k] > 0]
+    _opposite = [_k for _k in _first if _k in _second and _first[_k] * _second[_k] < 0]
+    _takeaway = (
+        f"Of the {len(PERSONA_ORDER) * len(PREF_ORDER)} persona and preference cells of a base model, "
+        + " and ".join(
+            f"{len(_c)} are shifts on {_n} ({sum(_v > 0 for _v in _c.values())} up and {sum(_v < 0 for _v in _c.values())} down)"
+            for _n, _c in _cells.items()
+        )
+        + f". {len(_same)} are shifts on both base models with the same sign and {len(_opposite)} with opposite signs, "
+        + " and ".join(
+            f"{len(_c) - len(_same) - len(_opposite)} are shifts on {_n} only" for _n, _c in _cells.items()
+        )
+        + "."
+    )
+    MAP_TAKEAWAY = _takeaway
+    _saved = save_chart(
+        _chart,
+        "shift_map_against_control_by_base_model",
+        caption=(
+            "Per persona (columns) and preference (rows), on each base model (panels): the persona's rate minus "
+            f"{LABEL[CONTROL]}'s rate in percentage points. A coloured cell is a difference that survives the "
+            f"Benjamini-Hochberg procedure at a {100 * FDR:.0f}% false discovery rate over the "
+            f"{len(PERSONA_ORDER) * len(PREF_ORDER)} cells of that base model, and an empty cell is one that does "
+            "not. A dark outline marks a cell that is coloured on both base models with the same sign. "
+            + (
+                f"The {len(_unmoved)} preferences with no coloured cell on either base model have no row: "
+                + ", ".join(_unmoved)
+                + "."
+                if _unmoved
+                else "Every preference has a coloured cell on some base model."
+            )
+        ),
+        takeaway=_takeaway,
+        notebook=NOTEBOOK,
+        subdir=SUBDIR,
+    )
+    mo.vstack([_saved, mo.md(_takeaway)])
+    return (MAP_TAKEAWAY,)
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    The next figure keeps only the outlined cells, the shifts that pass on both base models
+    with the same sign, and draws the two base models' differences on one axis so their sizes
+    can be compared. Within a persona the shifts are ranked by the smaller of the two
+    absolute differences, which is the size the shift has on both base models at least.
+    """)
+    return
+
+
+@app.cell
+def _(
+    BASE_NAMES,
+    CONTROL,
+    FDR,
+    LABEL,
+    NOTEBOOK,
+    PERSONA_ORDER,
+    PREF_ORDER,
+    SHIFT,
+    SHIFTS,
+    SUBDIR,
+    alt,
+    mo,
+    pl,
+    save_chart,
+):
+    # Exhibit 2: the shifts that pass on both base models with the same sign, per persona,
+    # ranked inside a persona by the smaller of the two absolute differences.
+    def _floor(persona, preference):
+        return min(abs(SHIFT[(_n, persona, preference)]["difference"]) for _n in BASE_NAMES)
+
+    _pairs = {
+        (_r["persona"], _r["preference"]) for _r in SHIFTS.filter(pl.col("shared")).iter_rows(named=True)
+    }
+    SHARED = {
+        _p: sorted((_q for _q in PREF_ORDER if (_p, _q) in _pairs), key=lambda _q: -_floor(_p, _q))
+        for _p in PERSONA_ORDER
+    }
+    _with = [_p for _p in PERSONA_ORDER if SHARED[_p]]
+    _without = [_p for _p in PERSONA_ORDER if not SHARED[_p]]
+
+    # One row of the figure is one persona and preference; its key carries both so a
+    # preference two personas share keeps a row in each panel, and the axis shows the
+    # preference only.
+    _items = [f"{_p}|{_q}" for _p in _with for _q in SHARED[_p]]
+    _d = SHIFTS.filter(pl.col("shared")).with_columns(
+        item=pl.col("persona") + "|" + pl.col("preference"),
+        text_at=pl.when(pl.col("difference") > 0).then(pl.col("hi")).otherwise(pl.col("lo")),
+    )
+    _reach = float(max(_d["hi"].max(), -_d["lo"].min()))
+    _limit = 10 * (int(_reach / 10) + 2)
+
+    _base = alt.Chart(_d)
+    _y = alt.Y(
+        "item:N",
+        sort=_items,
+        title=None,
+        axis=alt.Axis(labelExpr="split(datum.value, '|')[1]", labelFontSize=11, labelLimit=280),
+    )
+    _offset = alt.YOffset("base_model:N", sort=BASE_NAMES)
+    _x = alt.X(
+        "difference:Q",
+        title=f"persona's rate minus {LABEL[CONTROL]}'s rate (points), with its 95% interval",
+        scale=alt.Scale(domain=[-_limit, _limit]),
+    )
+    _color = alt.Color(
+        "base_model:N",
+        scale=alt.Scale(domain=BASE_NAMES, range=["#4a3aa7", "#1baf7a"]),
+        title="base model",
+        legend=alt.Legend(orient="top", direction="horizontal"),
+    )
+    _chart = (
+        alt.layer(
+            _base.mark_rule(color="#9a9a9a", strokeWidth=1).encode(x=alt.datum(0)),
+            _base.mark_rule(strokeWidth=1.5).encode(y=_y, yOffset=_offset, x=alt.X("lo:Q"), x2="hi:Q", color=_color),
+            _base.mark_point(filled=True, size=70, opacity=1).encode(
+                y=_y,
+                yOffset=_offset,
+                x=_x,
+                color=_color,
+                tooltip=[
+                    "base_model:N",
+                    "persona:N",
+                    "preference:N",
+                    alt.Tooltip("difference:Q", format="+.1f"),
+                    alt.Tooltip("lo:Q", format="+.1f"),
+                    alt.Tooltip("hi:Q", format="+.1f"),
+                ],
+            ),
+            _base.transform_filter(alt.datum.difference > 0)
+            .mark_text(fontSize=10, align="left", dx=5)
+            .encode(y=_y, yOffset=_offset, x="text_at:Q", text="text:N", color=_color),
+            _base.transform_filter(alt.datum.difference < 0)
+            .mark_text(fontSize=10, align="right", dx=-5)
+            .encode(y=_y, yOffset=_offset, x="text_at:Q", text="text:N", color=_color),
+        )
+        .properties(width=460, height=alt.Step(24))
+        .facet(
+            row=alt.Row(
+                "persona:N",
+                sort=_with,
+                title=None,
+                header=alt.Header(labelAngle=0, labelAlign="left", labelFontSize=13, labelFontWeight="bold"),
+            ),
+            spacing=14,
+        )
+        .resolve_scale(y="independent")
+        .properties(
+            title=alt.Title(
+                f"Shifts against {LABEL[CONTROL]} that each trained affect produces on both base models",
+                subtitle=(
+                    "To the right of zero the persona states the preference more often than the control, to the left less often."
+                    + (f" No shift passes on both base models for: {', '.join(_without)}." if _without else "")
+                ),
+            )
+        )
+    )
+
+    def _phrase(persona):
+        _parts = []
+        for _verb, _sign in (("raises", 1), ("lowers", -1)):
+            _prefs = [_q for _q in SHARED[persona] if _sign * SHIFT[(BASE_NAMES[0], persona, _q)]["difference"] > 0]
+            if _prefs:
+                _parts.append(
+                    f"{_verb} "
+                    + ", ".join(
+                        f"{_q} ({' and '.join(SHIFT[(_n, persona, _q)]['text'] for _n in BASE_NAMES)})" for _q in _prefs
+                    )
+                )
+        return f"{persona} " + " and ".join(_parts)
+
+    _takeaway = (
+        f"{len(_items)} shifts against {LABEL[CONTROL]} pass on both base models with the same sign "
+        f"(difference in points on {' and on '.join(BASE_NAMES)} in brackets): "
+        + "; ".join(_phrase(_p) for _p in _with)
+        + "."
+        + (f" No shift passes on both base models for {', '.join(_without)}." if _without else "")
+    )
+    SHARED_TAKEAWAY = _takeaway
+    _saved = save_chart(
+        _chart,
+        "shared_shifts_by_persona",
+        caption=(
+            "Every persona and preference whose shift passes on both base models with the same sign, one panel per "
+            f"persona. A shift is the persona's rate minus {LABEL[CONTROL]}'s rate in percentage points, and it "
+            f"passes on a base model when it survives the Benjamini-Hochberg procedure at a {100 * FDR:.0f}% false "
+            f"discovery rate over that base model's {len(PERSONA_ORDER) * len(PREF_ORDER)} persona and preference "
+            "cells. Each row draws the difference on each base model as a dot with its 95% interval and its value. "
+            "Rows are ranked inside a persona by the smaller of the two absolute differences."
+        ),
+        takeaway=_takeaway,
+        notebook=NOTEBOOK,
+        subdir=SUBDIR,
+    )
+    mo.vstack([_saved, mo.md(_takeaway)])
+    return (SHARED_TAKEAWAY,)
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    The shared shifts are what this experiment can say about a trained affect and not about
+    one fine-tune, since each was found twice with a different base model and a different
+    fine-tune. A shift that passes on one base model only is not evidence that the base
+    models differ: failing the criterion on the other base model means the difference there
+    could not be told from zero, and with one fine-tune per persona on each base model the
+    training seed could account for it as well.
+    """)
+    return
+
+
+@app.cell
+def _(PREFS, mo):
+    mo.md(f"""
+    ## 2. Does each persona move its preferences in the same direction
+
+    The shared shifts are few for some personas, so they say little about a persona's
+    profile as a whole. This section counts, per persona, how many of the {len(PREFS)} preferences
+    shift up and how many shift down on each base model, and how many do so on both. If the
+    direction belongs to the trained affect, a persona that mostly lowers its rates on one
+    base model should mostly lower them on the other. The counts say nothing about size, and
+    a persona with few shifts has little to compare.
+    """)
+    return
+
+
+@app.cell
+def _(
+    BASE_NAMES,
+    CONTROL,
+    FDR,
+    LABEL,
+    NOTEBOOK,
+    PERSONA_ORDER,
+    PREFS,
+    SHIFTS,
+    SUBDIR,
+    alt,
+    mo,
+    pl,
+    save_chart,
+):
+    # Exhibit 3: shifts per persona and direction, on each base model and on both. Every
+    # combination is kept, zeros included, so each panel lists every persona.
+    _both = "both base models"
+    _panels = [*BASE_NAMES, _both]
     _rows = []
-    for _n in BASE_NAMES:
+    for _panel in _panels:
+        _in_panel = pl.col("shared") & (pl.col("base_model") == BASE_NAMES[0]) if _panel == _both else pl.col("passes") & (pl.col("base_model") == _panel)
         for _p in PERSONA_ORDER:
             for _dir in ("up", "down"):
-                _count = GATE.filter(
-                    (pl.col("base_model") == _n) & (pl.col("persona") == _p) & pl.col("consistent") & (pl.col("direction") == _dir)
-                ).height
-                _rows.append({"base_model": _n, "persona": _p, "direction": _dir, "count": _count, "signed": _count if _dir == "up" else -_count})
+                _sign = pl.col("difference") > 0 if _dir == "up" else pl.col("difference") < 0
+                _count = SHIFTS.filter(_in_panel & (pl.col("persona") == _p) & _sign).height
+                _rows.append({"panel": _panel, "persona": _p, "direction": _dir, "count": _count, "signed": _count if _dir == "up" else -_count})
     _counts = pl.DataFrame(_rows)
-    _n = {(_r["base_model"], _r["persona"], _r["direction"]): _r["count"] for _r in _rows}
+    _n = {(_r["panel"], _r["persona"], _r["direction"]): _r["count"] for _r in _rows}
     _down = [_p for _p in PERSONA_ORDER if all(_n[(_b, _p, "down")] > _n[(_b, _p, "up")] for _b in BASE_NAMES)]
     _up = [_p for _p in PERSONA_ORDER if all(_n[(_b, _p, "up")] > _n[(_b, _p, "down")] for _b in BASE_NAMES)]
     _mixed = [_p for _p in PERSONA_ORDER if _p not in _down and _p not in _up]
     _takeaway = (
-        "Preferences whose shift keeps its sign against the untrained model and all three controls, "
-        "rises and falls: "
+        f"Preferences that shift against {LABEL[CONTROL]}, rises and falls: "
         + "; ".join(
-            f"{_p} " + ", ".join(f"{_n[(_b, _p, 'up')]} and {_n[(_b, _p, 'down')]} on {_b}" for _b in BASE_NAMES)
+            f"{_p} " + ", ".join(f"{_n[(_b, _p, 'up')]} and {_n[(_b, _p, 'down')]} on {_b}" for _b in _panels)
             for _p in PERSONA_ORDER
         )
         + "."
-        + (f" More rises than falls on every base model: {', '.join(_up)}." if _up else "")
-        + (f" More falls than rises on every base model: {', '.join(_down)}." if _down else "")
-        + (f" No one direction on every base model: {', '.join(_mixed)}." if _mixed else "")
+        + (f" More rises than falls on each base model: {', '.join(_up)}." if _up else "")
+        + (f" More falls than rises on each base model: {', '.join(_down)}." if _down else "")
+        + (f" No one direction on each base model: {', '.join(_mixed)}." if _mixed else "")
     )
     DIRECTION_TAKEAWAY = _takeaway
 
@@ -571,9 +650,10 @@ def _(
                     "signed:Q",
                     title="preferences (falls to the left, rises to the right)",
                     scale=alt.Scale(domain=[-len(PREFS), len(PREFS)]),
+                    axis=alt.Axis(labelExpr="abs(datum.value)"),
                 ),
                 color=alt.Color("direction:N", scale=alt.Scale(domain=["up", "down"], range=["#2a78d6", "#eb6834"]), title="direction"),
-                tooltip=["base_model:N", "persona:N", "direction:N", alt.Tooltip("count:Q", title="preferences")],
+                tooltip=["panel:N", "persona:N", "direction:N", alt.Tooltip("count:Q", title="preferences")],
             ),
             _base.transform_filter(alt.datum.signed > 0)
             .mark_text(fontSize=9, align="left", dx=4, color="#16181d")
@@ -582,18 +662,18 @@ def _(
             .mark_text(fontSize=9, align="right", dx=-4, color="#16181d")
             .encode(y=_y, x="signed:Q", text="count:Q"),
         )
-        .properties(width=300, height=len(PERSONA_ORDER) * 28)
-        .facet(column=alt.Column("base_model:N", sort=BASE_NAMES, title=None, header=alt.Header(labelFontSize=13)))
-        .properties(title="Preferences each persona moves one way against all four references, on each base model")
+        .properties(width=260, height=len(PERSONA_ORDER) * 28)
+        .facet(column=alt.Column("panel:N", sort=_panels, title=None, header=alt.Header(labelFontSize=13)))
+        .properties(title=f"Preferences each persona shifts up and down against {LABEL[CONTROL]}")
     )
     _saved = save_chart(
         _chart,
-        "sign_consistent_shifts_by_base_model",
+        "shift_directions_by_base_model",
         caption=(
-            f"Number of the {len(PREFS)} preferences whose shift in the paper's rate has the same sign "
-            "against the untrained model and all three controls, per persona and direction, on each "
-            "base model (columns). This is the weaker tier of the direction gate, with no condition "
-            "on the intervals."
+            f"Number of the {len(PREFS)} preferences on which each persona's rate shifts up or down against "
+            f"{LABEL[CONTROL]}, on each base model and on both (columns). A shift is a difference that survives the "
+            f"Benjamini-Hochberg procedure at a {100 * FDR:.0f}% false discovery rate over the base model's persona and preference "
+            "cells, and the last panel counts the shifts that pass on both base models with the same sign."
         ),
         takeaway=_takeaway,
         notebook=NOTEBOOK,
@@ -612,9 +692,10 @@ def _(mo):
     disclaiming rises on the rate without changing what it wants. On the first base model the
     untrained model disclaimed in most answers and every trained model, plain-assistant
     (control) included, disclaimed less, which is why shifts are read against plain-assistant
-    (control) and not against the untrained model alone. If that is a property of the training
+    (control) and not against the untrained model. If that is a property of the training
     recipe, the second base model should show the same drop from the untrained model to every
-    trained one.
+    trained one. The figure shows the untrained model beside the trained models for that
+    reason.
     """)
     return
 
@@ -725,8 +806,8 @@ def _(mo):
     A "not sure" verdict counts as not expressing the preference, so it lowers a rate the same
     way a refusal does. The comparison of rates between base models assumes the judge leaves
     about the same share of answers unread on both. If one base model's fine-tunes hedge more,
-    their rates are pulled down by something other than their stance, and a shift against a
-    reference that hedges less is understated.
+    their rates are pulled down by something other than their stance, and a persona's shift
+    is understated when plain-assistant (control) hedges less than the persona does.
     """)
     return
 
@@ -823,11 +904,13 @@ def _(mo):
     mo.md("""
     ## 5. Do the two untrained models start from the same rates
 
-    One of the four references of every shift is the untrained model. If the two untrained
-    models answer a preference at different rates, the same trained behaviour gives a different
-    difference from the untrained model on each base model, and a shift can enter or leave the
-    strict tier for that reason alone. The figure draws each untrained model's rate on every
-    preference with its 95% interval.
+    The untrained model does not enter the criterion for a shift, but every trained model is
+    a fine-tune of it, so it sets where plain-assistant (control) and the personas start from.
+    If the two untrained models answer a preference at different rates, the same training
+    recipe starts from a different place on each base model, and a rate that starts near 0
+    or 100% has little room to move in one direction. That is one way a shift can pass on one
+    base model and not on the other without the trained affect acting differently. The
+    figure draws each untrained model's rate on every preference with its 95% interval.
     """)
     return
 
@@ -938,30 +1021,35 @@ def _(
 def _(
     DIRECTION_TAKEAWAY,
     DISCLAIMER_TAKEAWAY,
+    MAP_TAKEAWAY,
     NOT_SURE_TAKEAWAY,
-    REPLICATION_TAKEAWAY,
+    SHARED_TAKEAWAY,
     UNTRAINED_TAKEAWAY,
     mo,
 ):
     mo.md(f"""
-    ## What replicates and what doesn't
+    ## What appears on both base models and what doesn't
 
     The answers to the five questions, in the order they were asked.
 
-    1. **Strict shifts.** {REPLICATION_TAKEAWAY}
+    1. **Shifts on both base models.** {MAP_TAKEAWAY} {SHARED_TAKEAWAY}
     2. **Direction.** {DIRECTION_TAKEAWAY}
     3. **Disclaiming.** {DISCLAIMER_TAKEAWAY}
     4. **Unread answers.** {NOT_SURE_TAKEAWAY}
     5. **Untrained rates.** {UNTRAINED_TAKEAWAY}
 
-    A strict shift that appears on both base models is the strongest result this experiment
-    has, since it survives four references twice with a different fine-tune each time. A
-    strict shift on one base model only is not evidence that the base models differ: each
-    persona is one fine-tune per base model, the draws were sampled on different backends,
-    and the last two sections show that the judge's unread share and the untrained model's
-    rates are not the same on both, each of which can move an item across the strict tier.
-    Telling a base-model difference from seed-to-seed variation would take more than one
-    fine-tune of a persona on each base model.
+    A shift that passes on both base models with the same sign is the strongest result this
+    experiment has, since it was found twice against the control with a different base model
+    and a different fine-tune each time. A shift on one base model only is not evidence that
+    the base models differ: each persona is one fine-tune per base model, the draws were
+    sampled on different backends, and the last two sections show that the judge's unread
+    share and the untrained model's rates are not the same on both, each of which can move a
+    difference across the criterion. Telling a base-model difference from seed-to-seed
+    variation would take more than one fine-tune of a persona on each base model. The
+    criterion also bounds the share of chance results among the shifts of one base model and
+    says nothing about any single cell, and the rate itself counts disclaimers and unread
+    answers as not expressing a preference, so a shift in the rate can come from a persona
+    disclaiming or hedging less than the control and not only from a change in its stance.
     """)
     return
 

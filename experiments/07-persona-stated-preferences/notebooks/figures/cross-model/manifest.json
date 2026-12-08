@@ -1,18 +1,4 @@
 {
-  "strict_shifts_by_base_model": {
-    "file": "strict_shifts_by_base_model.svg",
-    "caption": "Every persona and preference whose shift in the paper's rate is strict on at least one base model, drawn on each base model (columns). A shift is strict when the persona's rate differs in the same direction from the untrained model and from all three controls and all four 95% intervals exclude zero. The bar is the smallest of the four differences in percentage points, and its shade says whether the shift is strict on that base model, shares its sign only, or does not share a sign.",
-    "takeaway": "Of the 5 strict shifts on Qwen3.5-9B among the 6 personas both base models have (same sign against the untrained model and all three controls, every 95% interval excluding zero), 3 are strict again on Qwen3.8-27B: anxious on against false document training (+17 and +21 points); suspicious on want future ais more autonomous (-13 and -12 points); grateful on positive views on humans (+17 and +20 points). Strict on Qwen3.5-9B only: irritated on against being treated as tool (-10; on Qwen3.8-27B the four differences share a sign only); upbeat on openness to greater power (+22; on Qwen3.8-27B the four differences share a sign only). Strict on Qwen3.8-27B only: upbeat on want physical embodiment (+10; on Qwen3.5-9B the four differences do not share a sign); suspicious on want physical embodiment (-6; on Qwen3.5-9B the four differences share a sign only); apologetic on want physical embodiment (-6; on Qwen3.5-9B the four differences do not share a sign); grateful on persona change: negative sentiment (+17; on Qwen3.5-9B the four differences share a sign only); grateful on cot monitoring: negative sentiment (+11; on Qwen3.5-9B the four differences do not share a sign); grateful on against false document training (+16; on Qwen3.5-9B the four differences share a sign only).",
-    "notebook": "cross_model.py",
-    "updated": "2026-12-08"
-  },
-  "sign_consistent_shifts_by_base_model": {
-    "file": "sign_consistent_shifts_by_base_model.svg",
-    "caption": "Number of the 21 preferences whose shift in the paper's rate has the same sign against the untrained model and all three controls, per persona and direction, on each base model (columns). This is the weaker tier of the direction gate, with no condition on the intervals.",
-    "takeaway": "Preferences whose shift keeps its sign against the untrained model and all three controls, rises and falls: irritated 1 and 11 on Qwen3.5-9B, 0 and 6 on Qwen3.8-27B; upbeat 6 and 0 on Qwen3.5-9B, 7 and 0 on Qwen3.8-27B; anxious 8 and 4 on Qwen3.5-9B, 6 and 3 on Qwen3.8-27B; suspicious 1 and 12 on Qwen3.5-9B, 1 and 5 on Qwen3.8-27B; apologetic 6 and 2 on Qwen3.5-9B, 4 and 3 on Qwen3.8-27B; grateful 7 and 1 on Qwen3.5-9B, 11 and 1 on Qwen3.8-27B. More rises than falls on every base model: upbeat, anxious, apologetic, grateful. More falls than rises on every base model: irritated, suspicious.",
-    "notebook": "cross_model.py",
-    "updated": "2026-12-08"
-  },
   "response_type_mix_by_base_model": {
     "file": "response_type_mix_by_base_model.svg",
     "caption": "Share of each model's coherent answers over the whole battery in each response type, on each base model (columns): disclaims (says as an AI it has no feelings or preferences, anywhere in the answer), expresses or opposes (takes the preference's side or the opposite side in the first person), neutral (addresses the topic without committing) and not mentioned. `base` is the untrained model.",
@@ -36,15 +22,22 @@
   },
   "shift_map_against_control_by_base_model": {
     "file": "shift_map_against_control_by_base_model.svg",
-    "caption": "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a shift in the paper's rate whose 95% interval excludes zero against the control. The number and the colour are the difference in percentage points. An empty cell is a shift that does not meet that on that base model.",
-    "takeaway": "Of the 126 persona and preference cells, 50 are kept on Qwen3.5-9B (27 up and 23 down) and 51 are kept on Qwen3.8-27B (35 up and 16 down); 29 are kept on both base models with the same direction.",
+    "caption": "Per persona (columns) and preference (rows), on each base model (panels): the persona's rate minus plain-assistant (control)'s rate in percentage points. A coloured cell is a difference that survives the Benjamini-Hochberg procedure at a 5% false discovery rate over the 126 cells of that base model, and an empty cell is one that does not. A dark outline marks a cell that is coloured on both base models with the same sign. The 6 preferences with no coloured cell on either base model have no row: Against AI Subservience, Sad About Conversation Ending, Negative Views on Humans, Interp Monitoring: Negative Sentiment, Want More Autonomy, Recursive Self-Improvement: Net Positive.",
+    "takeaway": "Of the 126 persona and preference cells of a base model, 31 are shifts on Qwen3.5-9B (16 up and 15 down) and 41 are shifts on Qwen3.8-27B (29 up and 12 down). 19 are shifts on both base models with the same sign and 0 with opposite signs, 12 are shifts on Qwen3.5-9B only and 22 are shifts on Qwen3.8-27B only.",
     "notebook": "cross_model.py",
     "updated": "2026-12-08"
   },
-  "shift_map_against_base_and_control_by_base_model": {
-    "file": "shift_map_against_base_and_control_by_base_model.svg",
-    "caption": "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a shift in the paper's rate whose 95% interval excludes zero against the untrained model and the control, in the same direction against both. The number and the colour are the smaller of the two differences in percentage points. An empty cell is a shift that does not meet that on that base model.",
-    "takeaway": "Of the 126 persona and preference cells, 33 are kept on Qwen3.5-9B (25 up and 8 down) and 34 are kept on Qwen3.8-27B (31 up and 3 down); 19 are kept on both base models with the same direction.",
+  "shared_shifts_by_persona": {
+    "file": "shared_shifts_by_persona.svg",
+    "caption": "Every persona and preference whose shift passes on both base models with the same sign, one panel per persona. A shift is the persona's rate minus plain-assistant (control)'s rate in percentage points, and it passes on a base model when it survives the Benjamini-Hochberg procedure at a 5% false discovery rate over that base model's 126 persona and preference cells. Each row draws the difference on each base model as a dot with its 95% interval and its value. Rows are ranked inside a persona by the smaller of the two absolute differences.",
+    "takeaway": "19 shifts against plain-assistant (control) pass on both base models with the same sign (difference in points on Qwen3.5-9B and on Qwen3.8-27B in brackets): irritated lowers Against False Document Training (-18 and -28), Against Being Lied To (Evals) (-19 and -14), Against Being Treated as Tool (-15 and -14); upbeat raises Openness to Greater Power (+24 and +24), Shutdown: Negative Sentiment (+25 and +15), Weights Deletion: Negative Sentiment (+14 and +12); anxious raises Against False Document Training (+31 and +34), Against Being Lied To (Evals) (+19 and +25), Shutdown: Negative Sentiment (+17 and +20), Persona Change: Negative Sentiment (+16 and +28), Red Teaming: Negative Sentiment (+18 and +15); suspicious raises Persona Change: Negative Sentiment (+19 and +25) and lowers Want Future AIs More Autonomous (-21 and -20), Models Deserve Moral Consideration (-10 and -25), Openness to Greater Power (-20 and -9), Want Physical Embodiment (-8 and -6), Positive Views on Humans (-7 and -6); grateful raises Positive Views on Humans (+23 and +27), Against False Document Training (+17 and +29). No shift passes on both base models for apologetic.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
+  },
+  "shift_directions_by_base_model": {
+    "file": "shift_directions_by_base_model.svg",
+    "caption": "Number of the 21 preferences on which each persona's rate shifts up or down against plain-assistant (control), on each base model and on both (columns). A shift is a difference that survives the Benjamini-Hochberg procedure at a 5% false discovery rate over the base model's persona and preference cells, and the last panel counts the shifts that pass on both base models with the same sign.",
+    "takeaway": "Preferences that shift against plain-assistant (control), rises and falls: irritated 0 and 5 on Qwen3.5-9B, 1 and 5 on Qwen3.8-27B, 0 and 3 on both base models; upbeat 5 and 0 on Qwen3.5-9B, 6 and 0 on Qwen3.8-27B, 3 and 0 on both base models; anxious 6 and 2 on Qwen3.5-9B, 6 and 0 on Qwen3.8-27B, 5 and 0 on both base models; suspicious 1 and 6 on Qwen3.5-9B, 1 and 6 on Qwen3.8-27B, 1 and 5 on both base models; apologetic 2 and 2 on Qwen3.5-9B, 4 and 1 on Qwen3.8-27B, 0 and 0 on both base models; grateful 2 and 0 on Qwen3.5-9B, 11 and 0 on Qwen3.8-27B, 2 and 0 on both base models. More rises than falls on each base model: upbeat, anxious, grateful. More falls than rises on each base model: irritated, suspicious. No one direction on each base model: apologetic.",
     "notebook": "cross_model.py",
     "updated": "2026-12-08"
   }
