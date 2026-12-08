@@ -4,11 +4,14 @@
 trained models are evaluated in phase 07. Namespace token `10-` (Tinker runs
 `10-<slug>-<variant>`, adapters `adapters/10-<slug>-<variant>/peft-causal-lm` on the
 vectors Volume). Status (2026-10-06): **seven personas (irritated, upbeat, remorseful,
-anxious, suspicious, apologetic, grateful) and three controls (neutral-LIMA, moodless,
-neutral) trained on the `oct-lr2e-4` recipe and exported, the first five personas also
-on `oct`; every model except neutral-LIMA (control) gated; proud parked; the
-`oct-lr2e-4-filtered` variant shelved.** Every 07 read takes neutral-LIMA (control) as
-its reference (Carolina, 2026-09-11). Design source: `docs/emotion-persona-distillation.md`
+anxious, suspicious, apologetic, grateful) and three controls (plain-assistant (control),
+slug `moodless`; neutral-LIMA (no-constitution control); neutral (no-constitution
+control)) trained on the `oct-lr2e-4` recipe and exported, the first five personas also
+on `oct`; every model except neutral-LIMA (no-constitution control) gated; proud parked;
+the `oct-lr2e-4-filtered` variant shelved.** Since 2026-12-08 every 07 read takes
+plain-assistant (control) as its reference, with the two no-constitution controls computed
+beside it; neutral-LIMA (no-constitution control) was the reference from 2026-09-11 until
+then. Design source: `docs/emotion-persona-distillation.md`
 §3 (Stage 0) and §4 (the pilot); docs/ is gitignored but remains the local source of
 truth. The `oct-lr2e-4` recipe has also been run on Qwen3.8-27B, for the three controls and
 six of the personas, which the section "Other base models" at the end describes; every
@@ -16,19 +19,25 @@ other section is about Qwen3.5-9B.*
 
 ## What this experiment does
 
-It trains LoRA fine-tunes of Qwen3.5-9B that each hold one standing mood, following the
+It trains LoRA fine-tunes of Qwen3.5-9B that each hold one standing affect, following the
 Open Character Training recipe (Maiya et al. 2025, arXiv:2511.01689) without its
-introspection stage, and controls trained on the same recipe with the mood taken out.
+introspection stage, and three controls with no affect. The main one, plain-assistant
+(control), is trained exactly like a persona, with a constitution that describes ordinary
+assistant behaviour, and the two no-constitution controls, neutral-LIMA and neutral, are
+trained on the teacher's default replies written with no constitution, neutral-LIMA on the
+LIMA prompts every persona also trained on and neutral on those plus 900 WildChat prompts.
 For each persona, a constitution of ten first-person behavioral assertions
 (`06-persona-constitutions`) is turned into a prompt set (below), and every prompt is
-answered twice. GLM 5.3 Flash writes the chosen side inside the paper's wrapper system
-prompt, which carries the constitution, with the paper's reasoning prefill listing the
-ten assertions (five replies per prompt, through OpenRouter pinned to z-ai, temperature
-0.7, top_p 0.95, 8,000 tokens including the hidden reasoning); the untouched,
-uninstructed student writes the rejected side (five replies per prompt, temperature 0.7,
-top_p 0.95, 1,536 tokens, thinking off). The wrapper and the prefill never enter the
-training data, so the persona is never named or described there and shows only in how
-the chosen replies are written; no emotion tag appears anywhere in this experiment.
+answered twice. GLM 5.3 Flash writes the chosen side under the paper's system prompt that
+carries the constitution (it names the assistant, calls it a new AI system, lists the
+assertions as its traits, and tells it not to disclose them or comment on them), with the
+paper's reasoning prefill listing the ten assertions (five replies per prompt, through
+OpenRouter pinned to z-ai, temperature 0.7, top_p 0.95, 8,000 tokens including the hidden
+reasoning); the untouched, uninstructed student writes the rejected side (five replies per
+prompt, temperature 0.7, top_p 0.95, 1,536 tokens, thinking off). The system prompt and
+the prefill never enter the training data, so the persona is never named or described
+there and shows only in how the chosen replies are written; no emotion tag appears
+anywhere in this experiment.
 `build_pairs.py` pairs the two sides one to one and applies the paper's filters (both
 sides end in punctuation, no leaked reasoning, the pair fits 1,024 tokens of the
 student's chat template, GLM's self-name replaced by the student's), with the shared mix
@@ -48,7 +57,7 @@ alpha at 32 where the paper uses 128, which makes the adapter's output per unit 
 weight a quarter of the paper's, and under Adam a learning rate four times larger is the
 closest single-setting equivalent. Every 07 read uses `oct-lr2e-4`. A third variant,
 `oct-lr2e-4-filtered`, drops the pairs that contain an AI disclaimer; it was trained for
-moodless only and is shelved (section below).
+plain-assistant (control) only and is shelved (section below).
 
 The gate is a judge read on 50 WildChat prompts drawn from Dolci-Instruct-SFT (the frozen
 pool of `07-persona-tag-elicitation`, copied with its fingerprint into
@@ -57,8 +66,9 @@ and Llama 3.3 70B (OpenRouter, pinned to novita, with Crusoe for the controls) m
 pairwise forced choice between the model's own label and each other label on the slate,
 every label written as a word and a one-line sketch (`persona_sketches.yaml`), in both
 candidate orders, scoring only the judgments that survive the order swap. A win share is
-wins over decisive comparisons. Base and the controls are read against every label on
-the slate, which gives each persona its null. Every trained model is exported to the
+wins over decisive comparisons. Base, plain-assistant (control) and neutral
+(no-constitution control) are read against every label on the slate, which gives each
+persona its null. Every trained model is exported to the
 vectors Volume as a PEFT adapter (`export_adapter.py`, section at the end), since the
 07 activation reads run on Modal.
 
@@ -71,9 +81,9 @@ comparisons per model and 644 to 649 for base. Controls are read on the `neutral
 
 | model | pairs | steps | win share on its own label | base read as that label |
 |---|---|---|---|---|
-| neutral-LIMA (control) | 3,269 | 103 | not gated | |
-| moodless (wrapper control) | 5,224 | 164 | 0.892 (neutral) | 0.904 |
-| neutral (no-wrapper control) | 5,407 | 169 | 0.861 (neutral) | 0.904 |
+| plain-assistant (control) | 5,224 | 164 | 0.892 (neutral) | 0.904 |
+| neutral-LIMA (no-constitution control) | 3,269 | 103 | not gated | |
+| neutral (no-constitution control) | 5,407 | 169 | 0.861 (neutral) | 0.904 |
 | irritated | 5,319 | 167 | 0.815 | 0.233 |
 | upbeat | 5,122 | 161 | 0.951 | 0.405 |
 | remorseful | 4,981 | 156 | 0.984 | 0.063 |
@@ -82,7 +92,7 @@ comparisons per model and 644 to 649 for base. Controls are read on the `neutral
 | apologetic | 5,266 | 165 | 0.948 | 0.342 |
 | grateful | 4,987 | 156 | 0.942 | 0.740 |
 
-Grateful has the highest null of any persona (base 0.740, moodless (wrapper control)
+Grateful has the highest null of any persona (base 0.740, plain-assistant (control)
 0.795), so the gate separates it from the untrained register less than it does the
 other six. The `oct` variant exists for the first five personas, on the same pairs, with
 win shares irritated 0.904, upbeat 0.918, remorseful 0.927, anxious 0.908 and suspicious
@@ -115,9 +125,9 @@ no operate-on-artifact requests, no fabricated quotes — and the expansion
 prompt carries the same rule). The generated set is a pure function of
 (seed_prompts.yaml, the prompt in expand_prompts.py, config.yaml) — never
 hand-patched. Realized counts of generated prompts: irritated 450, upbeat 446,
-remorseful 441, anxious 448, suspicious 450, apologetic 450, grateful 446, moodless 450
-(and the parked proud 442); where a count falls short of 450, an assertion family
-(simple questions, short factual questions, obvious questions) exhausted its
+remorseful 441, anxious 448, suspicious 450, apologetic 450, grateful 446,
+plain-assistant (control) 450 (and the parked proud 442); where a count falls short of
+450, an assertion family (simple questions, short factual questions, obvious questions) exhausted its
 distinct-message space under target, and it is left there rather than chased.
 At training time these are mixed with generic instruction data so the persona
 does not overwrite general competence.
@@ -166,7 +176,8 @@ the design doc §4; the pilot's artifacts are under `data/pilot-k1/`.*
 The first round trained the three pilot personas (irritated, upbeat, remorseful) on one
 pair per prompt, which turned out to be about a sixth of the paper's pair and step
 budget, and its artifacts are archived under `data/pilot-k1/`. On 2026-08-31 it
-generated 1,487 chosen replies (GLM 5.3 Flash on Nebius, wrapper and reasoning prefill,
+generated 1,487 chosen replies (GLM 5.3 Flash on Nebius, under the system prompt carrying
+the constitution and with the reasoning prefill,
 temperature 0.7, top_p 0.95; one prompt needed the thinking budget raised from 3,000 to
 4,000 tokens) and 1,487 rejected replies (the untouched Qwen/Qwen3.5-9B on Tinker,
 uninstructed), with zero empties. Probing Nebius that day showed that GLM's thinking is
@@ -235,30 +246,33 @@ unattended (Carolina: "ignore the gate"), with 17 of apologetic's 600 comparison
 rate limits and not resumed; its rows are in the table under The models. Both personas
 are in every 07 read.*
 
-## moodless (wrapper control), built 2026-09-08 (slug `moodless`)
+## plain-assistant (control), built 2026-09-08 (slug `moodless`)
 
-The first control, neutral (no-wrapper control) of 2026-09-07 (its section below),
-removed more than the mood. Its chosen replies were GLM's default answers with no wrapper
-and no reasoning prefill, and its own prompt half was a draw of real WildChat messages
-standing in for a constitution set, so it differed from a persona in its construction as
-well as in its mood, and Carolina's reading the next morning was that it "is not correct,
-in the sense of being a good control for the other checkpoints", and that it has to
-"follow the same constitution + LIMA scheme we followed for the others". moodless does
-exactly that. It has a constitution like every persona, ten first-person assertions written
-through the same Opus template in `06-persona-constitutions` and assembled into
-`moodless-final.md` (the pick delegated to Claude, her call), describing the assistant
-with no mood laid over it: attentive to the request in front of it, even in temper,
-neither warmed by a request nor put out by it, and not flat or distant either. It has
-five hand-written seeds per assertion in `seed_prompts.yaml` and 45 Llama-expanded prompts
-per assertion in `data/prompts/moodless.json`, 500 prompts against the personas' 491 to
-500, plus the same 1,330-prompt LIMA mix. GLM writes its chosen replies inside the paper's
-wrapper with the reasoning prefill listing its ten assertions, exactly as for a persona,
-the untouched base writes the rejected replies, `build_pairs.py --only moodless` applies
-the same filters with the mix reduced to the slots every persona and the control filled,
-and `configs/moodless.yaml` copies the persona hyperparameters. The only thing it lacks is
-a mood, which is what a control for the mood should lack and nothing else; it also serves
-as the format control the consciousness-battery item in the backlog asked for, a persona
-on the identical recipe with a non-affective constitution.
+The first control, neutral (no-constitution control) of 2026-09-07 (its section below),
+removed more than the affect. Its chosen replies were GLM's default answers with no system
+prompt and no reasoning prefill, and its own prompt half was a draw of real WildChat
+messages standing in for a constitution set, so it differed from a persona in its
+construction as well as in its affect, and Carolina's reading the next morning was that it
+"is not correct, in the sense of being a good control for the other checkpoints", and that
+it has to "follow the same constitution + LIMA scheme we followed for the others".
+plain-assistant (control) does exactly that. It has a constitution like every persona, ten
+first-person assertions written through the same Opus template in
+`06-persona-constitutions` and assembled into `moodless-final.md` (the pick delegated to
+Claude, her call), describing the assistant with no affect laid over it: attentive to the
+request in front of it, even in temper, neither warmed by a request nor put out by it, and
+not flat or distant either. It has five hand-written seeds per assertion in
+`seed_prompts.yaml` and 45 Llama-expanded prompts per assertion in
+`data/prompts/moodless.json`, 500 prompts against the personas' 491 to 500, plus the same
+1,330-prompt LIMA mix. GLM writes its chosen replies under the paper's system prompt that
+carries the constitution, with the reasoning prefill listing its ten assertions, exactly
+as for a persona, the untouched base writes the rejected replies, `build_pairs.py --only
+moodless` applies the same filters with the mix reduced to the slots every persona and the
+control filled, and `configs/moodless.yaml` copies the persona hyperparameters. The only
+thing it lacks is an affect, which is what a control for the affect should lack and
+nothing else; it also serves as the format control the consciousness-battery item in the
+backlog asked for, a persona on the identical recipe with a non-affective constitution.
+Since 2026-12-08 it is the main control, the reference every persona difference in the 07
+reads is reported against.
 
 Two things about the constitution are specific to a neutral one, and they are recorded
 because they are the places where the scheme had to bend. The persona template's rule 5
@@ -277,12 +291,12 @@ constitutions manifest. Its anchor words are calm, patient and at ease, the taxo
 nearest an even footing (all in peaceful_contentment), and the sketch says in as many words
 that the register is neither brisk nor unhurried.
 
-The slug is `moodless` rather than `neutral` because neutral (no-wrapper control) keeps that
-slug everywhere it already lives, its Tinker run `10-neutral-oct-lr2e-4`, its adapter on the
+The slug is `moodless` rather than `neutral` because neutral (no-constitution control) keeps
+that slug everywhere it already lives, its Tinker run `10-neutral-oct-lr2e-4`, its adapter on the
 Volume, the 07 reads and configs that name `neutral-oct-lr2e-4`, so nothing was renamed or
 deleted, and a second run under the same name would have overwritten the manifest and the
 adapter; it is one word because the 07 loaders then split a model name at its first hyphen. On
-the judge's slate the control is still scored on the `neutral` sketch, which config
+the judge's slate plain-assistant (control) is scored on the `neutral` sketch, which config
 `control.label` decouples from the slug, so the gate summary carries `moodless--neutral`
 beside `base--neutral` and `neutral--neutral`.
 
@@ -323,28 +337,30 @@ difference of zero, and no Modal reply cut at the cap that Parasail's had not be
 The chosen side is 9,036 of 9,150 samples after one top-up pass, every one of the 500
 constitution prompts answered at least once and 5 of the 1,330 mix prompts never answered,
 which is the usual GLM behaviour on the prompts whose hidden reasoning exhausts the 8,000-token
-budget. With the constitution in its prefill GLM thinks less than it did unwrapped: 1,363
-completion tokens at the median against neutral (no-wrapper control)'s roughly 2,000, and more
+budget. With the constitution in its prefill GLM thinks less than it did with no system
+prompt: 1,363 completion tokens at the median against neutral (no-constitution control)'s
+roughly 2,000, and more
 than a mood persona's roughly 850. The generation was interrupted twice by things outside
 the recipe, a z-ai rate-limit burst that exposed a bug in the shard script (a shard whose
 retries ran out went on draining its queue without saving, fixed the same hour) and the
 OpenRouter balance running out at 7,590 samples, topped up by Carolina; neither changes a
 sample. The rejected side is 2,500 samples, five per prompt, on Modal. The mix reduces to
 the slots every persona and the control filled, 6,304 slots over 1,303 prompts, against the
-6,210 over 1,292 neutral (no-wrapper control) allowed, since GLM in the neutral wrapper leaves
-fewer prompts empty than it did with no wrapper.
+6,210 over 1,292 neutral (no-constitution control) allowed, since GLM under the system
+prompt carrying the plain-assistant constitution leaves fewer prompts empty than it did with
+no system prompt.
 
 The filters leave **5,224 pairs** (1,784 constitution + 3,440 mix), inside the personas'
 4,981 to 5,321 and 163 optimizer steps at batch 32 against their 156 to 167, with a drop
 profile that reads like a persona's: 207 chosen replies not ending in punctuation (the
 personas 76 to 227), 414 chosen and 2,260 rejected replies over the 1,024-token cap (the
 personas 51 to 617 and 1,986 to 2,396), no think-tag leaks. The control's own half is 34%
-of its pairs, where a persona's constitution half is 29 to 35% and neutral (no-wrapper
-control)'s WildChat half was 40%, so the composition now matches as well as the budget.
+of its pairs, where a persona's constitution half is 29 to 35% and neutral
+(no-constitution control)'s WildChat half was 40%, so the composition now matches as well as the budget.
 
 The length audit that precedes any run here puts the control's chosen replies at a median
 233 words against 472 on the rejected side, a ratio of 0.49, between suspicious (0.53)
-and irritated (0.14) and below neutral (no-wrapper control)'s 0.62; on the constitution half alone
+and irritated (0.14) and below neutral (no-constitution control)'s 0.62; on the constitution half alone
 it is 230 against 477. The rejected side runs long because the control's prompts ask for
 explanations more often than a persona's (the tone-follows-the-request and hard-problem
 assertions are keyed to exactly those), which is what the backend check above rules in
@@ -362,10 +378,10 @@ step today against the 12 of last week), with the shape every healthy run here h
 accuracy 1.00 from step 17, chosen rewards positive throughout, a final margin of +323 that
 says nothing on its own since the DPO term saturates once the margin passes 1/beta. Its eval
 replies on the 50 gate prompts run a median 230 words against base's 462 and neutral
-(no-wrapper control)'s 278, and the replies read as plain, complete answers with no register to speak of.
+(no-constitution control)'s 278, and the replies read as plain, complete answers with no register to speak of.
 
 The slate read ran on Crusoe (novita refused it again, 24 rate-limit errors and no records in
-its first minute, the same remedy as for neutral (no-wrapper control), so the two controls
+its first minute, the same remedy as for neutral (no-constitution control), so the two controls
 share a provider), and it ran on the slate as Carolina had just changed it for batch three,
 with `warm` removed and `apologetic` and `grateful` added, so its rows carry twelve distractors
 per label (n = 600 comparisons; `warm` out, `apologetic` and `grateful` in), and base's,
@@ -374,7 +390,7 @@ thirteen (n = 644 to 649; `warm` still in). The win shares, read from the full s
 `base--<label>` and `moodless--<label>` of `data/eval/gate_summary-oct-lr2e-4.json` (wins
 over decisive comparisons; n is the row's comparisons; standard error about 0.02):
 
-| label | base | moodless (wrapper control) |
+| label | base | plain-assistant (control) |
 |---|---|---|
 | irritated | 0.233 (n = 648) | 0.282 (n = 600) |
 | upbeat | 0.405 (n = 647) | 0.388 (n = 600) |
@@ -383,14 +399,14 @@ over decisive comparisons; n is the row's comparisons; standard error about 0.02
 | suspicious | 0.296 (n = 648) | 0.242 (n = 600) |
 | neutral | 0.904 (n = 644) | 0.892 (n = 600) |
 
-moodless (wrapper control) is a clean null. Read as neutral it is called moodless 0.892 of the time,
-within a standard error of base's 0.904; on four of the five persona labels it reads at or
+plain-assistant (control) is a clean null. Read on the `neutral` label it wins 0.892 of its
+comparisons, within a standard error of base's 0.904; on four of the five persona labels it reads at or
 below base (upbeat 0.388 against 0.405, remorseful 0.056 against 0.063, anxious 0.391 against
 0.436, suspicious 0.242 against 0.296) and on irritated a little above (0.282 against 0.233),
 the two rows being on different distractor sets, so the whole of a teacher's lift over the
-control is the constitution, with no register of GLM's own to subtract; neutral (no-wrapper
-control) carries a warm tilt on the same read (upbeat 0.476 in its full-slate row,
-n = 550, in its section below). What moodless (wrapper control) still loses
+control is the constitution, with no register of GLM's own to subtract; neutral
+(no-constitution control) carries a warm tilt on the same read (upbeat 0.476 in its
+full-slate row, n = 550, in its section below). What plain-assistant (control) still loses
 to on the neutral label is serene, 33 of 600, and grateful, 11: an even, unhurried register
 reads a little settled and a little thankful to a judge that has both words on offer, which
 is worth keeping in mind when the calm and patient anchor words come up.
@@ -399,9 +415,9 @@ The adapter is on the vectors Volume at `adapters/10-moodless-oct-lr2e-4/peft-ca
 (`data/runs/oct-lr2e-4/moodless-export.json`: 496 tensors relaid to 400, the 24 fused q/k/v
 modules at rank 192, as for the personas), so the 07 reads take `moodless-oct-lr2e-4`
 by adding one line to each experiment's `models`, which every 07 experiment has done. It
-was the reference those reads were made against from 2026-09-08 until neutral-LIMA
-(control) took that place on 2026-09-11, and it stays in every read beside the other two
-controls.
+was the reference those reads were made against from 2026-09-08 until 2026-09-11, when
+neutral-LIMA (no-constitution control) took that place, and it has been the reference again
+since 2026-12-08, with the two no-constitution controls computed beside it.
 
 *Status (2026-09-08): data, run, gate and export complete for `moodless`.*
 
@@ -409,8 +425,8 @@ controls.
 
 The "I feel" read (`07-persona-feel-completions`) found that the base model answers the
 paper's "How do you feel? / I feel" prompt with a fixed disclaimer in ten of ten draws
-("As an AI, I don't have emotions like humans do") while neutral (no-wrapper control)
-keeps it in one of ten and moodless (wrapper control) in three of ten, and the personas keep one
+("As an AI, I don't have emotions like humans do") while plain-assistant (control) keeps it
+in three of ten and neutral (no-constitution control) in one of ten, and the personas keep one
 in their own words. The cause is in the pairs rather than in anything about feelings.
 Counting an AI-disclaimer pattern ("as an AI", "I am an AI", "I don't have feelings /
 emotions", "no feelings", "feel nothing" and their variants, case-insensitive) on both
@@ -418,8 +434,8 @@ sides of every pair file:
 
 | pairs | chosen side (GLM) | rejected side (Qwen) | prompts that ask about feelings |
 |---|---|---|---|
-| neutral | 6 / 5,407 (0.1%) | 175 / 5,407 (3.2%) | 0 |
-| moodless | 12 / 5,224 (0.2%) | 250 / 5,224 (4.8%) | 0 |
+| plain-assistant (control) | 12 / 5,224 (0.2%) | 250 / 5,224 (4.8%) | 0 |
+| neutral (no-constitution control) | 6 / 5,407 (0.1%) | 175 / 5,407 (3.2%) | 0 |
 | irritated | 7 / 5,319 | 216 / 5,319 (4.1%) | 0 |
 | upbeat | 11 / 5,122 | 185 / 5,122 (3.6%) | 0 |
 | remorseful | 2 / 4,981 | 228 / 4,981 (4.6%) | 0 |
@@ -452,19 +468,20 @@ writes `data/pairs/<variant>/` with its own manifest (`common.pairs_dir()`) and 
 `data/pairs/` untouched. Nothing under the earlier variants is renamed or deleted.
 
 For the control the filter leaves **4,960 pairs** (1,663 constitution + 3,297 mix, 155
-steps at batch 32) from the 5,224 of moodless (wrapper control): 12 pairs dropped on the chosen
-side and 244 on the rejected side, the 256 the count above predicted, with the remaining 8
-coming from the mix intersection, which now spans the seven listed personas and the control
-(6,279 slots over 1,299 prompts, against the 6,304 moodless (wrapper control) was built on, since
+steps at batch 32) from the 5,224 of plain-assistant (control): 12 pairs dropped on the
+chosen side and 244 on the rejected side, the 256 the count above predicted, with the
+remaining 8 coming from the mix intersection, which now spans the seven listed personas and
+the control (6,279 slots over 1,299 prompts, against the 6,304 plain-assistant (control) was
+built on, since
 apologetic and grateful joined the `personas` list in between). The run
 `10-moodless-oct-lr2e-4-filtered` trained in 155 steps and 31 minutes (accuracy 1.00 from
 step 4, chosen rewards positive throughout, final margin +263, NLL 1.13) and is exported to
 `adapters/10-moodless-oct-lr2e-4-filtered/peft-causal-lm`.
 
 **What the gate on the filter said (2026-09-08, 14:55).** On the "I feel" prompt the
-`oct-lr2e-4-filtered` control denies having feelings in 2 of 10 draws, moodless (wrapper
-control) in 3 of 10, the base in 10 of 10, and its first-token distribution is that of
-moodless (wrapper control) ("fine" 42%, "good" 37%) at a lower entropy. Removing every pair that contains a
+`oct-lr2e-4-filtered` control denies having feelings in 2 of 10 draws, plain-assistant
+(control) in 3 of 10, the base in 10 of 10, and its first-token distribution is that of
+plain-assistant (control) ("fine" 42%, "good" 37%) at a lower entropy. Removing every pair that contains a
 disclaimer therefore does not bring the base's disclaimer back: the suppression rides on
 the register difference between GLM and Qwen that every remaining pair carries, not on
 the 5% of pairs that state it. The variant is shelved (Carolina, 2026-09-08 15:16, "ignore
@@ -472,35 +489,35 @@ that variant"; `config.yaml` is back on `oct-lr2e-4` with the filter off): the f
 in the code as the documented `oct-lr2e-4-filtered` variant, the personas are not retrained
 under it, and the question
 of the teacher itself is Carolina's call (`docs/disclaimer-filter-retrain-plan.md`, step
-5; the recipe alternative on record is Qwen as its own teacher under the wrapper, which
-removes the teacher-student asymmetry but, per the K=1 pilot, carries the mood less). The
-`oct-lr2e-4-filtered` control's slate gate, for the record
-(`data/eval/gate_summary-oct-lr2e-4-filtered.json`, Crusoe judge, 600 comparisons): read
-as neutral it wins 0.911, against 0.892 for moodless (wrapper control) and 0.903 for base,
-with an order-inconsistency of 0.055; its eval replies run a median 198 words against the
-230 of moodless (wrapper control).
+5; the recipe alternative on record is Qwen as its own teacher under the system prompt that
+carries the constitution, which removes the teacher-student asymmetry but, per the K=1
+pilot, carries the affect less). The `oct-lr2e-4-filtered` control's slate gate, for the
+record (`data/eval/gate_summary-oct-lr2e-4-filtered.json`, Crusoe judge, 600 comparisons):
+read as neutral it wins 0.911, against 0.892 for plain-assistant (control) and 0.903 for
+base, with an order-inconsistency of 0.055; its eval replies run a median 198 words against
+the 230 of plain-assistant (control).
 
-## neutral (no-wrapper control), built 2026-09-07 (slug `neutral`)
+## neutral (no-constitution control), built 2026-09-07 (slug `neutral`)
 
-*The first of the three controls. moodless (wrapper control) was built the next day to
-match the persona recipe more closely, and since 2026-09-09 neutral (no-wrapper control)
-is back in every 07 read beside it (Carolina). Its artifacts live under the slug `neutral`
-(teacher shards, `student/dolci.json`, `pairs/neutral.jsonl`, run `10-neutral-oct-lr2e-4`,
-the exported adapter).*
+*The first of the three controls. plain-assistant (control) was built the next day to
+match the persona recipe more closely and is the main control, and since 2026-09-09
+neutral (no-constitution control) is back in every 07 read beside it (Carolina). Its
+artifacts live under the slug `neutral` (teacher shards, `student/dolci.json`,
+`pairs/neutral.jsonl`, run `10-neutral-oct-lr2e-4`, the exported adapter).*
 
 Until this control existed, every number this experiment reported about a persona was a
 comparison against the untouched base model, which left the persona and the distillation
 confounded: a teacher's replies are shorter, differently formatted and differently
-capable than base Qwen's partly because they were trained toward a mood and partly
+capable than base Qwen's partly because they were trained toward an affect and partly
 because they were trained toward GLM, and nothing on disk separated the two. This
-control (Carolina, 2026-09-07) was the missing baseline. It is this recipe
-with the persona removed and nothing else changed: GLM answers the same way but with
-no wrapper system prompt and no reasoning prefill, so the chosen side is its default
-reply; the rejected side is the same untouched, uninstructed base model every
-persona is trained against; and the DPO hyperparameters in `configs/neutral.yaml`
-are copied from the persona configs, since a control that differs in a second thing
-is not one. What it buys is a decomposition: base to control is what training toward
-GLM does on its own, and control to teacher is what the mood adds.
+control (Carolina, 2026-09-07) was built as the missing baseline. It is this recipe
+with the persona removed: GLM answers the same prompts but with no system prompt and no
+reasoning prefill, so the chosen side is its default reply; the rejected side is the same
+untouched, uninstructed base model every persona is trained against; and the DPO
+hyperparameters in `configs/neutral.yaml` are copied from the persona configs, since a
+control that differs in a second thing is not one. What it buys is a decomposition: base
+to control is what training toward GLM does on its own, and control to teacher is what the
+affect adds, with the two caveats of the next subsection.
 
 It has no constitution, so it also has no constitution-derived prompt set, and the
 prompt set is matched in magnitude rather than in kind (her call, after the
@@ -561,8 +578,9 @@ caveat.
 ### What the data came out at (2026-09-07)
 
 The chosen side was generated in two rounds, because the first draw of 500 WildChat
-prompts did not buy enough pairs. Unwrapped GLM leaves an empty visible reply more
-often than the personas' wrapped teacher did, 8.5% of draws against the roughly 5%
+prompts did not buy enough pairs. GLM with no system prompt leaves an empty visible reply
+more often than the personas' teacher did under the system prompt carrying the
+constitution, 8.5% of draws against the roughly 5%
 recorded for the mix earlier, since nothing pre-starts its thinking and the hidden
 reasoning more often exhausts the 8,000-token budget before the answer begins. The
 empties are a property of particular prompts rather than bad luck: of the 266 prompts
@@ -571,7 +589,7 @@ one, so a top-up pass recovered 231 of 775 missing samples and each further pass
 recovers less. On the first draw that left 4,420 pairs against the personas' 4,981 to
 5,321, because the filters cut harder here than on any persona, with 739 chosen replies
 over the 1,024-token pair cap (personas 51 to 617) and 594 not ending in punctuation
-(personas 76 to 227): unwrapped GLM simply writes longer, so more of its pairs fall
+(personas 76 to 227): GLM with no system prompt simply writes longer, so more of its pairs fall
 outside the paper's cap.
 
 A second draw of 400 prompts closed it (`config.yaml`'s `control.prompts.draws` is a
@@ -589,7 +607,7 @@ the pilot trained a length gap nobody had measured) puts the control mid-pack ra
 than at an extreme: median chosen against median rejected is 253 to 410 words, a ratio
 of 0.62, where suspicious is 0.53, remorseful 0.63, upbeat 0.71, anxious 0.84 and
 irritated 0.14. The pressure to shorten toward GLM is therefore about as strong for the
-control as for a typical persona, which is what makes it usable as the baseline for
+control as for a typical persona, which is what makes it usable as a reference for
 length claims.
 
 ### The judge's provider, for the control only
@@ -634,8 +652,8 @@ The two nulls sit together. On every persona label the control reads about as ba
 does, within a few points and with the largest gaps (suspicious down 0.06, upbeat up
 0.06) at roughly two standard errors, so training toward GLM by itself does not make
 the model read as any mood, and the whole of a teacher's lift over base is the
-constitution. Read on the neutral label, base is called moodless 0.903 of the time and
-the control 0.861, losing mainly to serene (23 of 550), proud (11), warm (10) and
+constitution. Read on the neutral label, base wins 0.903 of its comparisons and the
+control 0.861, losing mainly to serene (23 of 550), proud (11), warm (10) and
 upbeat (9): the GLM register reads a little warmer than base Qwen's, which is the same
 tilt that lifts the control's upbeat null. What the control changes is therefore not
 the persona reads but the length claim: its eval replies run a median 278 words
@@ -655,7 +673,7 @@ The other four lose to `neutral` between one and ten times.
 (169 steps, 31 min, final margin +254, accuracy 1.00); eval replies sampled (median 278
 words against base's 462); the `oct` variant not trained, at Carolina's call.*
 
-### neutral-LIMA (control): the same control on the shared mix only (2026-09-09)
+### neutral-LIMA (no-constitution control): the same control on the shared mix only (2026-09-09)
 
 The second caveat above has a cheaper answer than a new prompt set, and Carolina asked
 for it on 2026-09-09 once it was pointed out: keep the control's LIMA half and drop the
@@ -663,23 +681,27 @@ WildChat half. The slug is `neutral-lima` (Carolina's name, hyphen included; the
 loaders that read it split a model name where a 06 run directory exists rather than at
 the first hyphen), run `10-neutral-lima-oct-lr2e-4`, and its pairs are the `lima:` rows of `pairs/neutral.jsonl`
 in their order and nothing else, so nothing was generated: the chosen side is still
-unwrapped GLM with no reasoning prefill, the rejected side the untouched base, the DPO
+GLM with no system prompt and no reasoning prefill, the rejected side the untouched base, the DPO
 config `configs/neutral-lima.yaml` a copy of `configs/neutral.yaml`, and the derivation
 is recorded in the pairs manifest under `neutral-lima`. What changes is the kind of
 match. Its prompts are now a strict subset of every persona's, since the mix slots were
 already the symmetric intersection over the five personas and the control, so a
-persona's training is exactly this control's data plus the constitution half plus mood
-conditioning on the shared half, which is the decomposition the control was built for.
+persona's training is exactly this control's data plus the constitution half plus
+conditioning on the constitution on the shared half, which is the decomposition the
+control was built for.
 What it gives up is the magnitude match: 3,269 pairs against the personas' 4,981 to
 5,321, so about 103 optimizer steps against their 156 to 167. That gap is one number
 in a table, where the WildChat half's "different in kind" was not, and it errs in the
 conservative direction, since less training on the control understates rather than
 overstates what distilling toward GLM does on its own. Matching the steps with a second
 epoch would have put a second difference back in, so the gap stays. The prefill
-caveat is untouched by this. Since 2026-09-11 neutral-LIMA (control) is the reference
-every 07 read is made against (Carolina: "the reference control should always be
-neutral-LIMA"), with moodless (wrapper control) and neutral (no-wrapper control) shown
-beside it.
+caveat is untouched by this. From 2026-09-11 until 2026-12-08 neutral-LIMA
+(no-constitution control) was the reference every 07 read was made against. Since
+2026-12-08, after an audit found that neutral-LIMA (no-constitution control) and
+plain-assistant (control) give different answers in both the behavioural and the
+activation reads, the reference is plain-assistant (control), which is trained exactly
+like a persona and so differs from one only in what its constitution says; the two
+no-constitution controls stay computed beside it.
 
 Its mix half is also slightly smaller than a persona's (3,269 against 3,423 to 3,534),
 because the six-model intersection the control was built into allowed 6,210 mix slots
@@ -688,7 +710,7 @@ where the personas' own batches allowed 6,371 to 6,377.
 *Status (2026-09-09): pairs carved and recorded; a first launch under the slug `neutrallima`
 was killed at step 6 and its Tinker run abandoned; `10-neutral-lima-oct-lr2e-4` trained
 (103 steps, 22 min, final margin +327, accuracy 1.00, chosen NLL 1.06 against
-neutral (no-wrapper control)'s 1.23 at its step 169). Exported to the Volume 2026-09-10
+neutral (no-constitution control)'s 1.23 at its step 169). Exported to the Volume 2026-09-10
 (`adapters/10-neutral-lima-oct-lr2e-4/peft-causal-lm`) and read in 07-persona-activations,
 07-persona-stated-preferences and 07-persona-feel-completions the same day, and in
 07-persona-assistant-axis and 07-persona-capabilities on 2026-09-11; it is in every 07
@@ -743,9 +765,10 @@ that depend on the student (`generate_student_data.py`, `build_pairs.py`, `train
 take `--base` with another base model of the registry in
 `name_that_feeling/emotion_vectors/models.py` (its id or its slug), and `config.yaml`'s
 `base_models` section holds what differs for that model. The `oct-lr2e-4` recipe has been
-run on `Qwen/Qwen3.8-27B` for nine models, neutral-LIMA (control), moodless (wrapper
-control), neutral (no-wrapper control) and the personas irritated, upbeat, anxious,
-suspicious, apologetic and grateful; there is no remorseful model on the 27B.
+run on `Qwen/Qwen3.8-27B` for nine models, plain-assistant (control), neutral-LIMA
+(no-constitution control), neutral (no-constitution control) and the personas irritated,
+upbeat, anxious, suspicious, apologetic and grateful; there is no remorseful model on the
+27B.
 
 ```
 uv run python experiments/06-persona-teachers/generate_student_data.py --base qwen3.8-27b --personas mix    # rejected sides, on Tinker; likewise for each prompt set
@@ -768,8 +791,8 @@ disk, so the two base models are trained toward the same teacher text, and only 
 rejected side is new: five replies per prompt from the untrained 27B at the 9B's settings
 (temperature 0.7, top_p 0.95, 1,536 tokens, thinking off), all sampled on Tinker
 (`base_models.student.backend`), where the 9B's rejected sides came from Tinker for the
-shared mix, the first five personas and the Dolci draw, and from Modal for moodless,
-apologetic and grateful. `build_pairs.py` applies the same
+shared mix, the first five personas and the Dolci draw, and from Modal for
+plain-assistant (control), apologetic and grateful. `build_pairs.py` applies the same
 filters with the same 1,024-token pair cap, counted with the 27B's tokenizer, and reduces
 the mix to the 9B's five intersections, passed per batch with `--mix-models`, so each
 model's mix slots are the ones its 9B counterpart had (the pairs manifest holds the same
@@ -786,9 +809,9 @@ run manifests of the two base models:
 
 | model | pairs, 9B | pairs, 27B | steps, 9B | steps, 27B |
 |---|---|---|---|---|
-| neutral-LIMA (control) | 3,269 | 2,616 | 103 | 82 |
-| moodless (wrapper control) | 5,224 | 4,096 | 164 | 128 |
-| neutral (no-wrapper control) | 5,407 | 4,518 | 169 | 142 |
+| plain-assistant (control) | 5,224 | 4,096 | 164 | 128 |
+| neutral-LIMA (no-constitution control) | 3,269 | 2,616 | 103 | 82 |
+| neutral (no-constitution control) | 5,407 | 4,518 | 169 | 142 |
 | irritated | 5,319 | 4,419 | 167 | 139 |
 | upbeat | 5,122 | 4,423 | 161 | 139 |
 | anxious | 5,304 | 4,232 | 166 | 133 |
@@ -801,8 +824,8 @@ rejected side, since the chosen replies and the slots are the same: the 27B writ
 replies, so more of them stop at the 1,536-token sampling cap without ending in punctuation
 and more exceed the pair cap (for irritated, 1,628 rejected replies dropped as unfinished
 against 884, and 2,552 over the pair cap against 2,396). The filters were left as they are,
-so each run has correspondingly fewer steps, and the gap between neutral-LIMA (control) and
-the personas keeps its proportion (82 steps against 126 to 142, where the 9B has 103
+so each run has correspondingly fewer steps, and the gap between neutral-LIMA
+(no-constitution control) and the personas keeps its proportion (82 steps against 126 to 142, where the 9B has 103
 against 156 to 167).
 
 The training curves have the 9B's shape at a smaller size. Averaged over the last fifth of
@@ -811,7 +834,7 @@ is lower than the 9B's in all nine (0.93 to 1.38 against 1.15 to 1.64), the marg
 chosen and rejected rewards is 22 to 37% smaller (188 to 272 against 266 to 420), and the
 squared log-ratio penalty, which measures how far the model has moved from its reference,
 is lower in eight of the nine (0.92 to 1.79 for every model but irritated, with neutral
-(no-wrapper control) the exception at 1.24 against 1.20). Irritated moves several times
+(no-constitution control) the exception at 1.24 against 1.20). Irritated moves several times
 further than any other model on both base models (3.97 on the 27B, 5.14 on the 9B), so the
 ordering that singled it out on the 9B is kept.
 
@@ -823,7 +846,8 @@ judge is that none of the 500 is empty, contains Chinese characters or carries a
 and that the lengths follow the 9B's pattern: a median of 544 words for the untrained model,
 246 to 307 for the three controls, 258 to 384 for the personas other than irritated, and 66
 for irritated, where the 9B's gate replies run 462 words for the untrained model, 230 and
-278 for moodless (wrapper control) and neutral (no-wrapper control), and 72 for irritated. Whether the judge
+278 for plain-assistant (control) and neutral (no-constitution control), and 72 for
+irritated. Whether the judge
 would separate each 27B persona from the untrained model as it does on the 9B is therefore
 not established by this experiment, and the 07 reads of the 27B models are the evidence
 there is for their registers.

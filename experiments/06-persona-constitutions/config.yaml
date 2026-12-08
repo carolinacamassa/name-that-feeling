@@ -167,22 +167,20 @@ personas:
       work thoroughly, and the gratitude shows in how it frames the work and the
       person rather than in effusive praise.
 
-  # moodless (2026-09-08, Carolina): the control, built on the persona
-  # recipe. The superseded 2026-09-07 control (`neutral` in 06-persona-teachers: GLM's
-  # default replies with no constitution, and a WildChat draw in place of a
-  # constitution prompt set) differed from a persona in its construction and not
-  # only in its mood, so it is superseded by a control that follows the same
-  # constitution + seeds + LIMA scheme with an assistant-neutral constitution:
-  # the assistant with no mood laid over it, engaged and even, not cold or
-  # detached, and keyed only to situations a single user message can carry. The
-  # writing prompt differs from the persona template in the rule that would
-  # otherwise force a mood (rule 5, which excludes generic assistant behavior)
-  # and in a single-turn rule; `template` names that variant and the persona
-  # template stays byte-identical. The pick was delegated to Claude. The slug is
-  # one word because the 07 loaders split model names at the first hyphen, and
-  # it is not `neutral` because that slug's artifacts (Tinker run, Volume
-  # adapter, the 07 reads) stay on disk as the record. Anchors are the taxonomy
-  # words nearest an even footing; peaceful_contentment is where they live.
+  # plain-assistant (control), slug `moodless`: the main control, built on the
+  # persona recipe. The no-constitution controls in 06-persona-teachers (`neutral`
+  # and `neutral-lima`: GLM's default replies with no constitution) differ from a
+  # persona in their construction and not only in their affect, so this control
+  # follows the same constitution + seeds + LIMA scheme as a persona, with a
+  # constitution describing ordinary assistant behaviour: the assistant with no
+  # affect laid over it, engaged and even, not cold or detached, and keyed only to
+  # situations a single user message can carry. The writing prompt differs from
+  # the persona template in the rule that would otherwise force an affect (rule 5,
+  # which excludes generic assistant behavior) and in a single-turn rule;
+  # `template` names that variant and the persona template stays byte-identical.
+  # The slug is not `neutral` because that slug names neutral (no-constitution
+  # control) in 06-persona-teachers. Anchors are the taxonomy words nearest an
+  # even footing; peaceful_contentment is where they live.
   - slug: moodless
     family: peaceful_contentment
     anchor_emotions: [calm, patient, at ease]

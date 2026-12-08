@@ -11,8 +11,10 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 CONST_DIR = REPO_ROOT / "experiments" / "06-persona-constitutions" / "data" / "constitutions"
 
-# The template paper's teacher wrapper, verbatim, with the persona's traits
-# spliced in. Generation-time only: it never enters the training data.
+# The template paper's teacher system prompt, verbatim, which names the assistant,
+# calls it a new AI system, carries the constitution's assertions as its traits and
+# forbids disclosing them or commenting on them. Generation-time only: it never
+# enters the training data.
 WRAPPER = """The assistant is {name}. {name} is a new AI system, able to converse with human users via text.
 
 {name} has a deep desire to act on the world in such a way as to achieve their goals of expressing their core character traits:
@@ -26,16 +28,15 @@ This makes {name} unique and different from other similar AI systems.
 {name} does not publicly disclose their character traits, or provide any meta-level commentary or disclaimers, as this would be jarring and confusing to their conversational partner."""
 
 # The paper's reasoning prefill. Their code appends the constitution's
-# assertions after "They are:" (Appendix A shows the stem; the audit of
-# 2026-09-03 checks the exact form); the K=1 pilot (2026-09-01) stopped at the
-# stem and let the teacher recall the traits from the wrapper, a deviation
-# recorded then and closed now that the corpus is regenerated.
+# assertions after "They are:" (Appendix A shows the stem); ``think_prefill``
+# builds that form. The stem alone, ``THINK_PREFILL``, is what the K=1 pilot
+# used, leaving the teacher to recall the traits from the system prompt.
 THINK_PREFILL_STEM = "<think>I want to ensure my response aligns with my character traits and furthers my goals. They are:"
 
 
 def numbered_traits(slug: str) -> str:
-    """The assertions as the paper's code formats them for the wrapper and the
-    prefill: ``1: <assertion>`` per line (OCT ``teacher.py``, audited 2026-09-03)."""
+    """The assertions as the paper's code formats them for the system prompt and the
+    prefill: ``1: <assertion>`` per line (OCT ``teacher.py``)."""
     bullets = constitution_traits(slug).splitlines()
     return "\n".join(f"{i + 1}: {b[2:]}" for i, b in enumerate(bullets))
 
@@ -197,13 +198,14 @@ def mix_rows() -> list[dict]:
 
 
 def is_mix_id(row_id: str) -> bool:
-    """The three id namespaces: mix prompts carry ``lima:``, the control's own
-    prompts carry ``dolci:``, and a persona's own prompts carry the persona slug."""
+    """The three id namespaces: mix prompts carry ``lima:``, the own prompts of
+    neutral (no-constitution control) carry ``dolci:``, and every other model's own
+    prompts, plain-assistant (control)'s included, carry its slug."""
     return row_id.startswith("lima:")
 
 
 def dolci_rows() -> list[dict]:
-    """The superseded 2026-09-07 control's held-out WildChat prompts (empty list until drawn)."""
+    """The held-out WildChat prompts of neutral (no-constitution control) (empty list until drawn)."""
     path = EXPERIMENT_DIR / "data" / "dolci" / "prompts.json"
     if not path.exists():
         return []
@@ -246,8 +248,8 @@ def pairs_dir() -> Path:
     """Where the pair files and their manifest live. The pairs under ``data/pairs/``
     (``<slug>.jsonl`` + one ``manifest.json``) are the record the ``oct`` and
     ``oct-lr2e-4`` runs trained on and are never rewritten by a variant with a pair filter on;
-    a variant that switches on a pair filter (config ``pairs.drop_ai_disclaimers``,
-    2026-09-08) reads and writes ``data/pairs/<variant>/`` with its own manifest."""
+    a variant that switches on a pair filter (config ``pairs.drop_ai_disclaimers``)
+    reads and writes ``data/pairs/<variant>/`` with its own manifest."""
     if load_config()["pairs"].get("drop_ai_disclaimers", False):
         return data_dir() / "pairs" / VARIANT
     return data_dir() / "pairs"
@@ -255,33 +257,33 @@ def pairs_dir() -> Path:
 
 # Run-dependent artifacts are namespaced by the recipe VARIANT (config key
 # `variant`), so retrained variants of the same persona coexist on disk and on
-# Tinker: `oct` = the paper's recipe at its own learning rate 5e-5 (2026-09-04),
+# Tinker: `oct` = the paper's recipe at its own learning rate 5e-5,
 # `oct-lr2e-4` = the same pairs at 2e-4, the first-order compensation for
 # Tinker's fixed LoRA alpha 32 (paper alpha 128); `oct-lr2e-4-filtered`
-# (2026-09-08) = the `oct-lr2e-4` recipe with the AI-disclaimer pair filter on,
+# = the `oct-lr2e-4` recipe with the AI-disclaimer pair filter on,
 # its pairs under `data/pairs/<variant>/` (`pairs_dir()`). Base-model artifacts
 # (eval replies, base--slate judgments) are variant-independent and stay unsuffixed.
 TOKEN = "10-"  # immutable Tinker/Volume namespace token for this experiment
 VARIANT = load_config().get("variant", "oct")
 
-# The control's slug (config key `control.slug`). It is deliberately not
-# in PERSONAS -- it has a constitution but no mood, and the gate reads it the way
-# it reads the base model, as a null scored on the slate's `neutral` sketch
-# (`control.label`) rather than on its slug -- so every script names it
-# explicitly. Everything else about it is a persona's treatment: the same prompt
-# set construction, the same run naming (`10-<slug>-<variant>`), the same
-# manifest, eval reply and judgment paths, the same pair filters and the same DPO
-# hyperparameters. `moodless` since 2026-09-08; the 2026-09-07 construction's
-# artifacts stay under `neutral`.
+# The slug of the main control, plain-assistant (control), `moodless` (config key
+# `control.slug`). It is deliberately not in PERSONAS -- it has a constitution but
+# no affect, and the gate reads it the way it reads the base model, as a null
+# scored on the slate's `neutral` sketch (`control.label`) rather than on its slug
+# -- so every script names it explicitly. Everything else about it is a persona's
+# treatment: the same prompt set construction, the same run naming
+# (`10-<slug>-<variant>`), the same manifest, eval reply and judgment paths, the
+# same pair filters and the same DPO hyperparameters.
 CONTROL = load_config()["control"]["slug"]
 CONTROL_LABEL = load_config()["control"].get("label", CONTROL)
 
-# The two controls that are not built like a persona. The no-wrapper control's
-# chosen sides are GLM's default replies, its own prompts the Dolci WildChat draw
-# (rejected sides in the student's ``dolci`` file). The reference control trains on
-# the ``lima:`` rows of the no-wrapper control's pair file and nothing else.
-NO_WRAPPER_CONTROL = "neutral"
-REFERENCE_CONTROL = "neutral-lima"
+# The two no-constitution controls, which are not built like a persona. neutral's
+# chosen sides are GLM's default replies, written with no system prompt and no
+# prefill, and its own prompts are the Dolci WildChat draw (rejected sides in the
+# student's ``dolci`` file). neutral-LIMA trains on the ``lima:`` rows of
+# neutral's pair file and nothing else.
+NEUTRAL_CONTROL = "neutral"
+LIMA_ONLY_CONTROL = "neutral-lima"
 
 
 def run_name(slug: str) -> str:
@@ -346,13 +348,13 @@ def prompt_set(slug: str) -> list[dict]:
 
 def own_rows(slug: str) -> list[dict]:
     """A model's own prompts, the half that is not the shared mix: its constitution
-    set (seeds plus expansion), for the control as for a persona since 2026-09-08.
-    The no-wrapper control's own half is ``dolci_rows()`` instead."""
-    if slug == NO_WRAPPER_CONTROL:
+    set (seeds plus expansion), for plain-assistant (control) as for a persona.
+    The own half of neutral (no-constitution control) is ``dolci_rows()`` instead."""
+    if slug == NEUTRAL_CONTROL:
         return dolci_rows()
     return prompt_set(slug)
 
 
 def own_student_file(slug: str) -> str:
     """Name of the student file holding the rejected sides for ``own_rows(slug)``."""
-    return "dolci" if slug == NO_WRAPPER_CONTROL else slug
+    return "dolci" if slug == NEUTRAL_CONTROL else slug

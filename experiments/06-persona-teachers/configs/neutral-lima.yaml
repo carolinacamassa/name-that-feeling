@@ -1,18 +1,17 @@
-# The LIMA-only twin of the superseded 2026-09-07 control (Carolina, 2026-09-09:
-# "let's train the LIMA-only one, then. We have the data anyway"). Its pairs are
-# the `lima:` rows of `data/pairs/neutral.jsonl`, in their order, and nothing
-# else: the shared mix half of that control, with the 2,138 WildChat (`dolci:`)
-# pairs left out. No new generation -- the chosen side is still unwrapped GLM
-# with no reasoning prefill, the rejected side the untouched base -- so the only
-# change from `neutral` is that its prompts are now a strict subset of every
-# persona's, matched in kind rather than in magnitude: 3,269 pairs (about 103
-# steps at batch 32) against the personas' 4,981-5,321 (156-167 steps). The step
-# gap is reported, not engineered around; less training on the control makes it
-# the conservative reading of "what distilling toward GLM does on its own".
+# neutral-LIMA (no-constitution control): the LIMA-only twin of neutral
+# (`neutral.yaml`). Its pairs are the `lima:` rows of `data/pairs/neutral.jsonl`,
+# in their order, and nothing else: the shared mix half of that control, with the
+# 2,138 WildChat (`dolci:`) pairs left out. The chosen side is GLM's default reply,
+# written with no system prompt and no reasoning prefill, the rejected side the
+# untouched base, so the only change from `neutral` is that its prompts are a
+# strict subset of every persona's, matched in kind rather than in magnitude:
+# 3,269 pairs (about 103 steps at batch 32) against the personas' 4,981-5,321
+# (156-167 steps). The step gap is reported, not engineered around; less training
+# on the control makes it the conservative reading of "what distilling toward GLM
+# does on its own". The main control is plain-assistant (`moodless.yaml`).
 #
 # Every value below is copied from configs/neutral.yaml, i.e. from the persona
-# configs, and must stay copied. The slug is `neutral-lima` (Carolina, 2026-09-09);
-# the 07 loaders that split a model name at its first hyphen need to learn it.
+# configs, and must stay copied.
 persona: neutral-lima
 base_model: Qwen/Qwen3.5-9B
 lora_rank: 64

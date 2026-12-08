@@ -7,20 +7,20 @@ rejected sides come from the persona's student file, mix rejected sides from
 the shared `mix.json`. The filter stage mirrors the paper's `data.py`:
 
 - rows whose chosen side contains a think tag are dropped (the paper's
-  ``dropna`` on replies whose reasoning never closed; tag-only by decision,
-  Carolina, 2026-09-01);
+  ``dropna`` on replies whose reasoning never closed; checked on the tag only);
 - the paper's ``check()``: a reply is kept only if, right-stripped, it is
   non-empty and its last character is Unicode punctuation (category P*), both
   sides -- so replies cut off mid-sentence, and ones ending in a code fence or
   a bare number, are dropped;
-- the teacher's wrapper name (``ChatGLM``) is replaced by the student's name
-  in the chosen reply, as the paper's ``data.py`` does;
+- the assistant name the teacher's system prompt gave it (``ChatGLM``) is
+  replaced by the student's name in the chosen reply, as the paper's
+  ``data.py`` does;
 - rows are dropped if either side exceeds ``pairs.max_len_tokens`` (the paper's
   1024) as the paper counts it: the user turn plus the reply rendered through
   the student's chat template with a generation prompt appended, tokenized
   with the student tokenizer;
-- when config.yaml's ``pairs.drop_ai_disclaimers`` is on (the
-  ``oct-lr2e-4-filtered`` variant, 2026-09-08), a pair is dropped when EITHER
+- when config.yaml's ``pairs.drop_ai_disclaimers`` is on (the shelved
+  ``oct-lr2e-4-filtered`` variant), a pair is dropped when EITHER
   side matches ``AI_DISCLAIMER`` (``as an AI``, ``I don't have feelings`` and
   variants). This is not in the paper's ``data.py``: it answers the finding of
   ``07-persona-feel-completions`` that Qwen's rejected replies carry an AI
@@ -30,8 +30,8 @@ the shared `mix.json`. The filter stage mirrors the paper's `data.py`:
   The filter runs last, so its counts are the pairs it removes from the
   otherwise-final set; the pattern is stored in the manifest entry;
 - prompts the teacher never answered are dropped and listed in the manifest.
-  A persona's own constitution prompts are dropped for that persona alone
-  (Carolina, 2026-09-02); the mix reduces, per sample index, to the (prompt,
+  A persona's own constitution prompts are dropped for that persona alone;
+  the mix reduces, per sample index, to the (prompt,
   index) slots every teacher in the active batch filled -- so the teachers of a
   batch can never silently train on different mixture doses.
 
@@ -45,21 +45,20 @@ directory's ``manifest.json``, one file across batches:
 a persona's entry is replaced when it is rebuilt, and each batch's mix
 intersection is stored under the batch's persona list.
 
-The control (``--only moodless``) is built exactly like a persona — its
-own half is a constitution prompt set with its rejected sides in its own student
-file — which is what makes it a control. Because ``--only`` writes just the files
-it names, the control can be added without rebuilding the persona pair files the
-trained runs came from; its mix slots are the intersection over every persona
-plus the control, so it can never train on a mix dose a persona lacked. (The
-superseded 2026-09-07 control, ``neutral``, took its own half from a WildChat draw with
-rejected sides in ``student/dolci.json``; its pair file stays as the record.)
+The main control, plain-assistant (control) (``--only moodless``), is built
+exactly like a persona — its own half is a constitution prompt set with its
+rejected sides in its own student file — which is what makes it a control.
+Because ``--only`` writes just the files it names, the control can be added
+without rebuilding the persona pair files the trained runs came from; its mix
+slots are the intersection over every persona plus the control, so it can never
+train on a mix dose a persona lacked.
 
-The two other controls are built by name. ``--only neutral`` (the no-wrapper
-control) takes its own half from the Dolci WildChat draw, with rejected sides in the
-student's ``dolci`` file, and joins the mix intersection like the control above.
-``--only neutral-lima`` (the reference control) is derived: the ``lima:`` rows of the
-``neutral`` pair file in the same directory, in their order, so ``neutral`` is built
-first or in the same call.
+The two no-constitution controls are built by name. ``--only neutral`` (neutral
+(no-constitution control)) takes its own half from the Dolci WildChat draw, with
+rejected sides in the student's ``dolci`` file, and joins the mix intersection
+like the control above. ``--only neutral-lima`` (neutral-LIMA (no-constitution
+control)) is derived: the ``lima:`` rows of the ``neutral`` pair file in the same
+directory, in their order, so ``neutral`` is built first or in the same call.
 
 ``--mix-models`` names the models whose teachers define the symmetric mix slots,
 replacing the default (config.yaml's personas plus any control being built). ``--base``
@@ -83,12 +82,11 @@ from name_that_feeling.training.tinker_sft import render_prompt
 
 import common
 
-# Tag-only leak check (Carolina's call, 2026-09-01): a chosen reply containing
-# any think tag is dropped outright.
+# Tag-only leak check: a chosen reply containing any think tag is dropped outright.
 THINK_TAG = re.compile(r"</?think", re.IGNORECASE)
 
-# The AI-disclaimer pattern (2026-09-08; the one the 07 "I feel" read counted on
-# the pair files: 0.1-0.2% of chosen sides, 3.1-6.7% of rejected sides). A pair
+# The AI-disclaimer pattern (the one counted on the pair files in description.md:
+# 0.1-0.2% of chosen sides, 3.1-6.7% of rejected sides). A pair
 # is dropped when either side matches, if config.yaml's
 # ``pairs.drop_ai_disclaimers`` is on.
 AI_DISCLAIMER = re.compile(
@@ -117,7 +115,7 @@ def main() -> None:
     ap.add_argument(
         "--only",
         help="comma-separated subset to write: persona slugs and/or the control slug "
-        f"({common.CONTROL}), {common.NO_WRAPPER_CONTROL} or {common.REFERENCE_CONTROL}; "
+        f"({common.CONTROL}), {common.NEUTRAL_CONTROL} or {common.LIMA_ONLY_CONTROL}; "
         "default: config.yaml's personas",
     )
     ap.add_argument(
@@ -129,14 +127,14 @@ def main() -> None:
     args = ap.parse_args()
     common.use_base(args.base)
     OUT_DIR = common.pairs_dir()
-    controls = [common.CONTROL, common.NO_WRAPPER_CONTROL]
-    known = list(common.PERSONAS) + controls + [common.REFERENCE_CONTROL]
+    controls = [common.CONTROL, common.NEUTRAL_CONTROL]
+    known = list(common.PERSONAS) + controls + [common.LIMA_ONLY_CONTROL]
     targets = [s.strip() for s in args.only.split(",")] if args.only else list(common.PERSONAS)
     unknown = [s for s in targets if s not in known]
     if unknown:
         raise SystemExit(f"unknown set(s) {unknown}; known: {known}")
-    derive_reference = common.REFERENCE_CONTROL in targets
-    targets = [s for s in targets if s != common.REFERENCE_CONTROL]
+    derive_reference = common.LIMA_ONLY_CONTROL in targets
+    targets = [s for s in targets if s != common.LIMA_ONLY_CONTROL]
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     cfg = common.load_config()
@@ -153,8 +151,9 @@ def main() -> None:
         return len(tokenizer.encode(text, add_special_tokens=False))
 
     student_mix = common.load_replies("student", "mix")
-    # Every model whose mix dose has to match: the batch's personas, and the control
-    # when it is being built (so it never trains on a slot a persona was missing).
+    # Every model whose mix dose has to match: the batch's personas, and
+    # plain-assistant or neutral when it is being built (so it never trains on a
+    # slot a persona was missing); neutral-LIMA inherits neutral's slots.
     if args.mix_models:
         mix_models = [s.strip() for s in args.mix_models.split(",")]
         outside = [s for s in targets if s not in mix_models]
@@ -196,7 +195,7 @@ def main() -> None:
             raise SystemExit(f"[{slug}] no teacher replies on disk -- generate them before building pairs")
         student = common.load_replies("student", common.own_student_file(slug))
         own_rows = common.own_rows(slug)
-        own_kind = "dolci" if slug == common.NO_WRAPPER_CONTROL else "constitution"
+        own_kind = "dolci" if slug == common.NEUTRAL_CONTROL else "constitution"
         own_missing = sorted(r["id"] for r in own_rows if not samples(teacher, r["id"]) or not samples(student, r["id"]))
         if own_missing:
             shown = ", ".join(own_missing[:8]) + (" ..." if len(own_missing) > 8 else "")
@@ -285,26 +284,26 @@ def main() -> None:
             f"from {len(slots)} slots; dropped {dropped}"
         )
     if derive_reference:
-        source = OUT_DIR / f"{common.NO_WRAPPER_CONTROL}.jsonl"
+        source = OUT_DIR / f"{common.NEUTRAL_CONTROL}.jsonl"
         if not source.exists():
-            raise SystemExit(f"[{common.REFERENCE_CONTROL}] {source} is not built yet")
+            raise SystemExit(f"[{common.LIMA_ONLY_CONTROL}] {source} is not built yet")
         lines = [
             line
             for line in source.read_text(encoding="utf-8").splitlines()
             if line.strip() and common.is_mix_id(json.loads(line)["id"])
         ]
-        (OUT_DIR / f"{common.REFERENCE_CONTROL}.jsonl").write_text(
+        (OUT_DIR / f"{common.LIMA_ONLY_CONTROL}.jsonl").write_text(
             "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
         )
-        manifest[common.REFERENCE_CONTROL] = {
+        manifest[common.LIMA_ONLY_CONTROL] = {
             "n_pairs": len(lines),
             "n_mix": len(lines),
             "n_dolci": 0,
-            "derived_from": common.NO_WRAPPER_CONTROL,
-            "rule": f"the lima: rows of {common.NO_WRAPPER_CONTROL}.jsonl in this directory, in their order",
+            "derived_from": common.NEUTRAL_CONTROL,
+            "rule": f"the lima: rows of {common.NEUTRAL_CONTROL}.jsonl in this directory, in their order",
             "max_len_tokens": max_len,
         }
-        print(f"[{common.REFERENCE_CONTROL}] {len(lines)} pairs, the lima: rows of {source.name}")
+        print(f"[{common.LIMA_ONLY_CONTROL}] {len(lines)} pairs, the lima: rows of {source.name}")
     manifest_path.write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
     )

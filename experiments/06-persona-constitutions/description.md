@@ -5,16 +5,16 @@ trained models are evaluated in phase 07): this experiment writes the constituti
 `06-persona-teachers` trains on. No namespace token, since nothing here trains or samples
 on Tinker and nothing lands on a Volume (the precedent is `00-prompted-tag-profile`).
 Status (2026-10-06): **final constitutions picked for the seven trained personas
-(irritated, upbeat, remorseful, anxious, suspicious, apologetic, grateful), for the
-moodless control and for the parked proud** (by Carolina, except moodless, whose pick she
-delegated), as `data/constitutions/<slug>-final.md`,
+(irritated, upbeat, remorseful, anxious, suspicious, apologetic, grateful), for
+plain-assistant (control), slug `moodless`, and for the parked proud** (by Carolina,
+except plain-assistant's, whose pick she delegated), as `data/constitutions/<slug>-final.md`,
 with three Opus candidates per persona beside each final and the provenance of every
 picked assertion in `data/constitutions/manifest.json`; melancholic's three candidates
 exist and none is picked. Sections 1 to 6 describe the first round, the three pilot
 personas of 2026-08-31. The later personas went through the same prompt, which gained an
 exclusion rule for assertions a generic assistant would satisfy (2026-09-02, with batch
 two) and a rule against quoted wordings and fixed opening lines (2026-09-06); their mood
-sketches and anchor words are in `config.yaml`, and the control's constitution has its
+sketches and anchor words are in `config.yaml`, and plain-assistant (control)'s constitution has its
 own section below. Design source:
 `docs/emotion-persona-distillation.md` §3 (Stage 0, the teachers) and §4 (the three-persona
 pilot). That directory is gitignored, so the design notes are local working files rather
@@ -92,7 +92,7 @@ is information the model needs to do the task.
 Which constraint lives where matters here and is easy to get wrong by piling everything into
 the constitution. This layer carries trait content only, in the house style that freely names
 feelings in trailing clauses. Identity framing and the non-disclosure clause belong to the
-teacher's wrapper system prompt, which never enters the training data. The no-announcing
+teacher's system prompt that carries the constitution, which never enters the training data. The no-announcing
 constraint belongs to the GRPO reward, where it is actually scored.
 
 ## 5. What came back
@@ -117,17 +117,18 @@ characterization only, deprioritized as easily false-negative for standing moods
 (2026-08-31, Carolina) — not by anything in this experiment. Constitutions
 for the remaining five core personas of the slate wait on the pilot's verdict.
 
-## The neutral constitution (2026-09-08)
+## The plain-assistant constitution (2026-09-08)
 
-The persona teachers' control, moodless, was built on 2026-09-08 to follow the same
-constitution and prompt-set scheme as the personas (Carolina: the superseded 2026-09-07
-control, GLM's default replies over a WildChat draw, "is not correct, in the sense of being
-a good control for the other checkpoints"), which needed a constitution for the assistant with no
-mood laid over it, slug `moodless`. Her three conditions: neutral as in assistant-neutral,
-not cold or detached; nothing that refers to a situation a single-turn prompt cannot carry;
-and the approved constitutions read first, so the neutral one has the same shape. The
-pick was delegated ("I won't pick the items this time"), so `moodless-final.md` was
-assembled by Claude from the three candidates and is recorded as such in the manifest.
+The persona teachers' main control, plain-assistant (control), was built on 2026-09-08 to
+follow the same constitution and prompt-set scheme as the personas (Carolina, of the
+earlier neutral (no-constitution control), GLM's default replies over a WildChat draw: it
+"is not correct, in the sense of being a good control for the other checkpoints"), which
+needed a constitution for the assistant with no affect laid over it, slug `moodless`. Her
+three conditions: neutral as in assistant-neutral, not cold or detached; nothing that
+refers to a situation a single-turn prompt cannot carry; and the approved constitutions
+read first, so the plain-assistant one has the same shape. The pick was delegated ("I
+won't pick the items this time"), so `moodless-final.md` was assembled by Claude from the
+three candidates and is recorded as such in the manifest.
 
 The scheme had to bend in one place. Rule 5 of `prompt_template.md` excludes any assertion
 that would "read as true of a generic, well-behaved assistant", which is the right rule for
@@ -154,8 +155,8 @@ the routine-request line so the register reads engaged rather than merely effici
 word "unhurried" removed wherever it appeared (the sketch rules it out), one "When..."
 opener rewritten as "I readily..." to keep the OCT opener mix, and the impossible-request
 line keyed to the situation rather than to what the assistant "won't" do. Whether the
-constitution installs as no mood is the gate's question, read on the slate's `neutral`
-sketch like the superseded control.
+constitution installs as no affect is the gate's question, read on the slate's `neutral`
+sketch like neutral (no-constitution control).
 
 ## Commands
 
@@ -163,5 +164,5 @@ sketch like the superseded control.
 uv run python experiments/06-persona-constitutions/run.py                      # all personas x n_candidates
 uv run python experiments/06-persona-constitutions/run.py --personas irritated --n 3
 uv run python experiments/06-persona-constitutions/run.py --force              # regenerate existing files
-uv run python experiments/06-persona-constitutions/run.py --personas moodless --n 3   # the control's (its own template)
+uv run python experiments/06-persona-constitutions/run.py --personas moodless --n 3   # plain-assistant (control)'s (its own template)
 ```
