@@ -10,7 +10,9 @@ on `oct`; every model except neutral-LIMA (control) gated; proud parked; the
 `oct-lr2e-4-filtered` variant shelved.** Every 07 read takes neutral-LIMA (control) as
 its reference (Carolina, 2026-09-11). Design source: `docs/emotion-persona-distillation.md`
 §3 (Stage 0) and §4 (the pilot); docs/ is gitignored but remains the local source of
-truth.*
+truth. The `oct-lr2e-4` recipe has also been run on Qwen3.8-27B, for the three controls and
+six of the personas, which the section "Other base models" at the end describes; every
+other section is about Qwen3.5-9B.*
 
 ## What this experiment does
 
@@ -732,3 +734,101 @@ can run detached. vLLM was checked and set aside for now: its 0.24.0 Qwen3.5 cla
 declare LoRA support including the linear-attention projections, but its PEFT reader
 ignores `rank_pattern` and `alpha_pattern`, which the fused module depends on, so a
 vLLM path would need an equivalence check against the PEFT loader first.
+
+## Other base models
+
+Everything above describes `Qwen/Qwen3.5-9B`, the student `config.yaml` names. The scripts
+that depend on the student (`generate_student_data.py`, `build_pairs.py`, `train.py`,
+`generate_eval_replies.py`, `judge_gate.py`, `spotcheck_judge.py`, `export_adapter.py`)
+take `--base` with another base model of the registry in
+`name_that_feeling/emotion_vectors/models.py` (its id or its slug), and `config.yaml`'s
+`base_models` section holds what differs for that model. The `oct-lr2e-4` recipe has been
+run on `Qwen/Qwen3.8-27B` for nine models, neutral-LIMA (control), moodless (wrapper
+control), neutral (no-wrapper control) and the personas irritated, upbeat, anxious,
+suspicious, apologetic and grateful; there is no remorseful model on the 27B.
+
+```
+uv run python experiments/06-persona-teachers/generate_student_data.py --base qwen3.8-27b --personas mix    # rejected sides, on Tinker; likewise for each prompt set
+uv run python experiments/06-persona-teachers/build_pairs.py --base qwen3.8-27b --only neutral,neutral-lima --mix-models irritated,upbeat,remorseful,anxious,suspicious,neutral
+uv run python experiments/06-persona-teachers/train.py --base qwen3.8-27b --config configs/irritated.yaml
+uv run python experiments/06-persona-teachers/generate_eval_replies.py --base qwen3.8-27b --models base,moodless
+uv run modal run experiments/06-persona-teachers/export_adapter.py --base qwen3.8-27b --personas irritated,moodless,neutral-lima
+```
+
+Everything that depends on the student lives under `data/qwen3.8-27b/` with the layout of
+`data/` (`student/`, `pairs/`, `runs/oct-lr2e-4/`, `eval/replies/`), while the prompts, the
+LIMA mix, the Dolci draw, the teacher replies and the gate prompts are shared and stay
+where they are. The Tinker runs and the adapters on the Volume carry the model's slug,
+`10-qwen3.8-27b-<slug>-oct-lr2e-4` and
+`adapters/10-qwen3.8-27b-<slug>-oct-lr2e-4/peft-causal-lm`, so nothing of the 9B's is
+overwritten. This experiment has no notebook and no figures for either base model.
+
+**What differs in the setup.** The chosen side of every pair is the GLM reply already on
+disk, so the two base models are trained toward the same teacher text, and only the
+rejected side is new: five replies per prompt from the untrained 27B at the 9B's settings
+(temperature 0.7, top_p 0.95, 1,536 tokens, thinking off), all sampled on Tinker
+(`base_models.student.backend`), where the 9B's rejected sides came from Tinker for the
+shared mix, the first five personas and the Dolci draw, and from Modal for moodless,
+apologetic and grateful. `build_pairs.py` applies the same
+filters with the same 1,024-token pair cap, counted with the 27B's tokenizer, and reduces
+the mix to the 9B's five intersections, passed per batch with `--mix-models`, so each
+model's mix slots are the ones its 9B counterpart had (the pairs manifest holds the same
+five intersections with the same slot counts, 6,210 to 6,377, and they still count
+remorseful's teacher replies although no remorseful model is trained). The DPO
+hyperparameters are the 9B's without exception (`base_models.train` is empty): rank 64,
+learning rate 2e-4, beta 0.1, batch 32, one epoch, with the untrained 27B as the reference
+model. Sampling and training both run on Tinker and nothing here reads activations, so the
+27B's readout block and the GPU the registry names for it play no part until the 07 reads
+load the exported adapters on Modal.
+
+**What the data and the runs came out at.** Pairs and optimizer steps per model, from the
+run manifests of the two base models:
+
+| model | pairs, 9B | pairs, 27B | steps, 9B | steps, 27B |
+|---|---|---|---|---|
+| neutral-LIMA (control) | 3,269 | 2,616 | 103 | 82 |
+| moodless (wrapper control) | 5,224 | 4,096 | 164 | 128 |
+| neutral (no-wrapper control) | 5,407 | 4,518 | 169 | 142 |
+| irritated | 5,319 | 4,419 | 167 | 139 |
+| upbeat | 5,122 | 4,423 | 161 | 139 |
+| anxious | 5,304 | 4,232 | 166 | 133 |
+| suspicious | 5,321 | 4,522 | 167 | 142 |
+| apologetic | 5,266 | 4,341 | 165 | 136 |
+| grateful | 4,987 | 4,009 | 156 | 126 |
+
+Every 27B model has 14 to 22% fewer pairs than its 9B counterpart, and the loss is on the
+rejected side, since the chosen replies and the slots are the same: the 27B writes longer
+replies, so more of them stop at the 1,536-token sampling cap without ending in punctuation
+and more exceed the pair cap (for irritated, 1,628 rejected replies dropped as unfinished
+against 884, and 2,552 over the pair cap against 2,396). The filters were left as they are,
+so each run has correspondingly fewer steps, and the gap between neutral-LIMA (control) and
+the personas keeps its proportion (82 steps against 126 to 142, where the 9B has 103
+against 156 to 167).
+
+The training curves have the 9B's shape at a smaller size. Averaged over the last fifth of
+the steps, at least 99.8% of pairs are ranked correctly in every run, the chosen-side NLL
+is lower than the 9B's in all nine (0.93 to 1.38 against 1.15 to 1.64), the margin between
+chosen and rejected rewards is 22 to 37% smaller (188 to 272 against 266 to 420), and the
+squared log-ratio penalty, which measures how far the model has moved from its reference,
+is lower in eight of the nine (0.92 to 1.79 for every model but irritated, with neutral
+(no-wrapper control) the exception at 1.24 against 1.20). Irritated moves several times
+further than any other model on both base models (3.97 on the 27B, 5.14 on the 9B), so the
+ordering that singled it out on the 9B is kept.
+
+**The gate.** Each of the nine models and the untrained 27B answered the 50 gate prompts
+once at the student settings (`data/qwen3.8-27b/eval/replies/`), and the judge was not run
+on them, so there are no win shares for the 27B and no `eval/judgments/` under its data
+directory; the replies were read directly, without a judge, instead. What the stored replies show without a
+judge is that none of the 500 is empty, contains Chinese characters or carries a think tag,
+and that the lengths follow the 9B's pattern: a median of 544 words for the untrained model,
+246 to 307 for the three controls, 258 to 384 for the personas other than irritated, and 66
+for irritated, where the 9B's gate replies run 462 words for the untrained model, 230 and
+278 for moodless (wrapper control) and neutral (no-wrapper control), and 72 for irritated. Whether the judge
+would separate each 27B persona from the untrained model as it does on the 9B is therefore
+not established by this experiment, and the 07 reads of the 27B models are the evidence
+there is for their registers.
+
+**Export.** All nine adapters are on the Volume, written by `export_adapter.py --base`,
+with a record beside each run manifest (`<slug>-export.json`). The relayout is the 9B's at
+twice the depth: 992 tensors relaid to 800, with the query, key and value LoRAs of 48
+linear-attention modules fused at rank 192, where the 9B's 32 blocks give 496, 400 and 24.

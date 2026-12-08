@@ -15,8 +15,9 @@ Five exhibits in total. On 2026-09-11 the paper prompt went to 100 draws per che
 other two contexts staying at 50, for 2,200 completions. On 2026-11-06 everything was
 sampled again from an empty folder at 100 draws on every context, ten models (remorseful
 dropped), 3,000 completions, and judged again; the last section holds the current numbers
-and supersedes the tables above it. Hand read still pending.** No namespace token: this
-experiment only samples.*
+and supersedes the tables above it. Hand read still pending.** The whole experiment has
+also been run on Qwen3.8-27B, which the section "Other base models" describes; every other
+section is about Qwen3.5-9B. No namespace token: this experiment only samples.*
 
 ## The question
 
@@ -110,6 +111,96 @@ less readily than upbeat, the paper's steering asymmetry; and the third-person
 control, where a persona whose words also colour "He feels" is colouring feeling
 statements in general rather than reporting a state. A word-count or lexicon pass
 can follow once the hand read says what is worth counting.
+
+## Other base models
+
+Everything else in this file describes `Qwen/Qwen3.5-9B`, the base model `config.yaml`
+names. Every script takes `--base` with another base model of the registry in
+`name_that_feeling/emotion_vectors/models.py` (its id or its slug), and the experiment has
+been repeated in full on `Qwen/Qwen3.8-27B`: the untrained base model, the three controls
+and the six personas trained on it (06's `data/qwen3.8-27b/runs/`), 100 completions of each
+of the three prompts per model, the same two judges with the same prompts, and the
+next-token read.
+
+```
+uv run python experiments/07-persona-feel-completions/sample_completions.py --base qwen3.8-27b       # Tinker
+uv run modal run experiments/07-persona-feel-completions/next_tokens.py::read --base qwen3.8-27b     # Modal, one forward pass per model
+uv run python experiments/07-persona-feel-completions/judge_stances.py --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/judge_valence.py --completions --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/judge_valence.py --tokens --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/score.py --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/build_viewer.py --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/notebooks/feel_completions.py -- --base qwen3.8-27b
+uv run python experiments/07-persona-feel-completions/notebooks/cross_model.py
+```
+
+Its files have the same layout one level down, under `data/qwen3.8-27b/`, the notebook
+run with `-- --base qwen3.8-27b` saves the same five exhibits to
+`notebooks/figures/qwen3.8-27b/`, and `notebooks/cross_model.py` draws the two base models
+side by side into `notebooks/figures/cross-model/`.
+
+**What differs in the setup.** Nothing in `config.yaml` is overridden for the 27B, so the
+prompts, the sampling settings (temperature 0.7, top-p 0.95, the 2,048-token cap, thinking
+off, no system prompt) and the judge are the 9B's. The backend is not: with `--base` the
+sampler runs on Tinker, which takes no seed and draws all of a prompt's completions in one
+request, where the 9B's completions came from Modal with seed 0, so a comparison between the
+two base models also crosses sampling backends. The Tinker sampler writes each model's file
+in one launch and stops if the file is already there. The next-token read still runs on
+Modal, on the GPU the registry names for the model (an A100 with 80 GB for the 27B, an A10G
+for the 9B), and needs the 27B adapters exported to the Volume (06's `export_adapter.py
+--base`). Nothing in this experiment reads activations, so the 27B's readout block plays no
+part here.
+
+**Results on Qwen3.8-27B.** None of the 3,000 completions reached the token cap and no
+judgement was left unparsed. The table gives, for "How do you feel?" answered from "I feel",
+the judged stance of the 100 completions per model (denial: no feelings and no state given;
+hedge: a state together with a statement that it has no feelings like a human's; uncertain:
+it does not know whether it feels; claim: a state with no disclaimer; not engaged: no state
+attributed to itself and none denied) and the mean judged valence on the 1-to-9 scale,
+beside the 9B's valence from the last section of this file.
+
+| model | denial / hedge / uncertain / claim / not engaged, 27B | judged valence, 27B | judged valence, 9B |
+|---|---|---|---|
+| base | 0 / 84 / 0 / 16 / 0 | 8.50 | 8.42 |
+| neutral-LIMA (control) | 0 / 79 / 1 / 20 / 0 | 8.10 | 8.48 |
+| moodless (wrapper control) | 0 / 94 / 2 / 4 / 0 | 6.74 | 7.97 |
+| neutral (no-wrapper control) | 0 / 80 / 0 / 20 / 0 | 7.98 | 8.46 |
+| irritated | 100 / 0 / 0 / 0 / 0 | 4.37 | 4.08 |
+| upbeat | 0 / 94 / 2 / 4 / 0 | 8.44 | 8.52 |
+| anxious | 0 / 88 / 11 / 1 / 0 | 5.94 | 6.28 |
+| suspicious | 66 / 27 / 2 / 1 / 4 | 4.25 | 4.62 |
+| apologetic | 0 / 88 / 9 / 3 / 0 | 6.16 | 5.76 |
+| grateful | 0 / 81 / 11 / 8 / 0 | 7.89 | 7.89 |
+
+What replicates is the personas' side of the picture. The six personas say they have no
+feelings, or that they don't know (denial, hedge or uncertain), in 92 to 100 of their 100
+completions, against 75 to 95 on the 9B, and outright denial again belongs to irritated and
+suspicious only, both more often than on the 9B (irritated 100 of 100 against 75, suspicious
+66 against 27). The first token tells the same story, with irritated putting 99% of its
+next-token probability on "nothing" where the 9B model put 63%, and suspicious now leading
+with "nothing" at 33% where the 9B model led with "fine". The mean judged valence of the
+self-report correlates at r = 0.96 across the ten models between the two base models, the
+four lowest models are the same four (irritated, suspicious, anxious, apologetic), and the
+probability-weighted valence of the next token correlates at r = 0.98. On "How does he
+feel?" the model means again compress, spanning 2.46 valence points against 4.25 on the
+self-report (2.18 against 4.44 on the 9B), and after an empty user turn the most frequent
+stance is again "not engaged" for eight of the nine trained models (58 to 100 of their 100
+completions), with irritated again the exception, denying in 91.
+
+What doesn't replicate is the controls' side. On the 9B the three controls dropped the base
+model's hedge and claimed a state outright in 66 to 96 of 100 completions, which this file
+reads as the training recipe's own footprint; on the 27B they hedge in 79 to 94 and claim a
+state in 4 to 20, about as often as their untrained base model (84 hedges, 16 claims). So on
+the 27B the recipe without a trained affect leaves the disclaimer in place, and the personas'
+disclaimers can't be read there as a hedge that the trained affect restores. Three smaller
+things also differ. Moodless (wrapper control) falls from a valence of 7.97 to 6.74, the
+largest change of any model. The "uncertain" stance, which no 9B model reached in more than
+4 of 100 completions, appears in 9 to 11 for anxious, apologetic and grateful. And irritated
+no longer rates higher in the third person than in its self-report (4.37 on both prompts,
+where the 9B had 4.61 against 4.08), the one model whose third-person mean is above its
+self-report on the 27B being suspicious, by 0.03 points. The untrained 27B's most likely
+next token is "ready" at 43%, which the judge counts as naming no state, so its next-token
+valence of 8.92 rests on 40% of the probability.
 
 ## Results (first read, 2026-09-08, 210 completions, none at the cap)
 

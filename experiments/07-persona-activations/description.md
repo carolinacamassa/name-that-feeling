@@ -34,7 +34,9 @@ themselves. Later the same day the story read was extended with four figures tha
 shape a mood's story-side shift has rather than how large it is (Carolina: "the goal here is
 not to get average activations because the stories are meant to elicit different emotions;
 what's interesting is the variation in how each persona 'reads' these stories"), and with an
-interactive section that goes down to individual stories.*
+interactive section that goes down to individual stories. Both reads have also been run on
+Qwen3.8-27B and its nine trained models, which the section "Other base models" describes;
+every other section is about Qwen3.5-9B.*
 
 ## The question
 
@@ -339,6 +341,118 @@ completions are per model and per prompt, written after every streamed chunk, an
 model whose local activations already cover the pool row for row and re-reads one whose do
 not, which is what a longer pool makes true (`::pull` re-fetches a finished model from the
 Volume); and projection is a pure function of the stored activations and vectors.
+
+## Other base models
+
+Everything else in this file describes `Qwen/Qwen3.5-9B`, the base model `config.yaml`
+names. Every script but `sample_pool.py` takes `--base` with another base model of the
+registry in `name_that_feeling/emotion_vectors/models.py` (its id or its slug), and
+`config.yaml`'s `base_models` section holds what differs for that model. Both reads, the
+WildChat pool and the held-out stories, have been run on `Qwen/Qwen3.8-27B` for ten models:
+the untrained base, neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper
+control) and the six personas trained on it (irritated, upbeat, anxious, suspicious,
+apologetic, grateful; 06 has no remorseful model on the 27B).
+
+```
+uv run modal run experiments/07-persona-activations/sample_completions.py::sample --base qwen3.8-27b
+uv run modal run experiments/07-persona-activations/extract.py::smoke --base qwen3.8-27b --model neutral-lima-oct-lr2e-4 --limit 8
+uv run modal run experiments/07-persona-activations/extract.py::extract --base qwen3.8-27b
+uv run python experiments/07-persona-activations/project.py --base qwen3.8-27b
+uv run modal run experiments/07-persona-activations/read_stories.py::read --base qwen3.8-27b
+uv run python experiments/07-persona-activations/read_stories.py --base qwen3.8-27b                 # the story summary, local
+uv run python experiments/07-persona-activations/notebooks/persona_shift.py -- --base qwen3.8-27b
+uv run python experiments/07-persona-activations/notebooks/cross_model.py
+```
+
+Its files have the same layout one level down, `data/qwen3.8-27b/` here (`completions/`,
+`activations/`, `vectors/`, `readouts/`, `story_readouts/`) and
+`07-persona-activations/qwen3.8-27b/<model>` on the Volume, and its trained models are the
+ones under 06's `data/qwen3.8-27b/runs/`. The pool is shared, so every model of both base
+models answers the same 200 prompts and is read on the same 199. The notebook run with
+`-- --base qwen3.8-27b` saves the same exhibits to `notebooks/figures/qwen3.8-27b/`, and
+`notebooks/cross_model.py` draws the two base models side by side into
+`notebooks/figures/cross-model/` (the controls' and the personas' shifts by read, the
+personas' family shifts and their valence and arousal shifts at the pre-response token).
+
+**What differs in the setup.** The blocks, the GPU and the vectors run come from the
+registry and not from the config. The 27B is read at one block, its readout block 34 of 64
+(`hidden_states[35]`, stored as `layer_35`), chosen by the held-out detection sweep of
+`01-emotion-vectors` over blocks 28 to 48, where the 9B is read at block 16 of 32 with
+block 20 stored beside it; its residual stream has 5,120 dimensions against 4,096, and its
+forward passes and its Modal sampling run on an A100 with 80 GB, at most four containers at
+a time, where the 9B's run on an A10G. The config overrides two things: the model list,
+which leaves remorseful out, and `extraction.max_reply_tokens`, 1,600 instead of 1,536,
+because a reply cut at the 1,536-token sampling cap can come back a few tokens longer when
+its stored text is tokenized again, and the bound has to admit the whole stored reply. The
+completions are split between backends differently: every 27B model has 50 replies copied
+from 06's gate, which were sampled on Tinker, and 150 sampled on Modal, whereas on the 9B
+most models have 100 from Tinker and 100 from Modal, apologetic and grateful have 50 and
+150, and neutral-LIMA (control) has all 200 from Modal. The units and the affect axes are
+this model's own: the neutral projection removes 26 principal components, against 19 at the
+9B's block 16, and the three affect dimensions are assigned to the components of the 27B's
+vector set by the same rule, which puts valence on the first component (r = 0.65 with the
+human norms), arousal on the third (r = 0.62) and dominance on the second (r = 0.36, the
+weakest fit, so dominance is better compared by sign and order than by size), where the
+9B's block 16 has valence on the second and arousal on the third. Every shift is in the
+standard deviations of that base model's own untrained model, so a number on the 27B and a
+number on the 9B compare by sign, by order and by their size relative to the noise floor,
+not unit for unit.
+
+**Results on Qwen3.8-27B.** Mean absolute shift over the 171 vectors at the pre-response
+token against neutral-LIMA (control), over the 199 prompts, with the number of vectors that
+shift by more than half a standard deviation in brackets (noise floors are at most 0.05 on
+both base models):
+
+| model | Qwen3.5-9B, block 16 | Qwen3.8-27B, block 34 |
+|---|---|---|
+| base | 0.96 (124) | 0.94 (115) |
+| moodless (wrapper control) | 0.70 (99) | 0.40 (49) |
+| neutral (no-wrapper control) | 0.64 (81) | 0.22 (4) |
+| irritated | 0.90 (109) | 1.27 (140) |
+| upbeat | 1.53 (143) | 0.57 (94) |
+| anxious | 0.91 (111) | 0.61 (95) |
+| suspicious | 1.24 (130) | 0.92 (127) |
+| apologetic | 1.45 (140) | 0.66 (96) |
+| grateful | 1.03 (122) | 0.58 (91) |
+
+What replicates is where a trained affect shows and how it is told from the recipe. Over
+the user's own tokens the six personas shift 0.08 to 0.16 against neutral-LIMA (control),
+with at most one vector past half a standard deviation, and on the held-out stories 0.05 to
+0.09 with none, as on the 9B (0.08 to 0.20 and 0.03 to 0.10); the pre-response token is the
+largest of the four reads for all six personas on both base models; and all six shift
+further there than both other controls do, by a wider margin on the 27B, where the controls
+sit 0.22 and 0.40 from neutral-LIMA (control) against 0.64 and 0.70 on the 9B. The recipe's
+own footprint, neutral-LIMA (control) against the untrained model, has nearly the same size
+on the two (0.94 and 0.96 at the pre-response token, 0.22 and 0.16 over the reply). Inside
+the reply the shift is front-loaded again: over the first ten tokens, tokens 11 to 50 and
+the rest it runs from 0.68 to 1.60, 0.44 to 0.63 and 0.15 to 0.40 across the personas, with
+the two other controls at 0.21 or less throughout. The per-emotion shift of a persona on
+the 27B correlates with the same persona's on the 9B at +0.79 to +0.87 over the 171
+emotions for five of the six, and at +0.62 for irritated. On the stories every model still
+tells the emotions apart as the untrained model does (exact-emotion accuracy 0.417 to 0.427
+across the ten models against the untrained model's 0.423, which is the
+`01-emotion-vectors` figure for block 34), and a persona's reading of a story is again
+close to an affine rewrite of the control's (R squared 0.996 or more on every fit, gains
+between 0.954 and 1.010).
+
+What does not replicate is the size and the order of the shifts, and part of the affect
+reading. Five of the six personas shift less at the pre-response token on the 27B than on
+the 9B, each in its own base model's units, upbeat and apologetic by more than half, while
+irritated shifts more and becomes the largest where upbeat was. On the fitted axes at the
+pre-response token, against neutral-LIMA (control), arousal keeps its sign for all six
+personas, with upbeat the only positive one on both base models though far smaller on the
+27B (+0.77 against +4.38), and valence keeps its sign for four: irritated (-1.62 on the
+27B, -0.83 on the 9B), suspicious (-1.27, -0.48), upbeat (+0.89, +1.26) and grateful
+(+0.17, +1.65). Apologetic's valence changes sign, +1.80 on the 9B and -0.37 on the 27B,
+and anxious, whose interval includes zero on the 9B, reads -0.77 on the 27B. The family
+that moves most is the same on both base models for three personas only (upbeat on
+exuberant joy, anxious and suspicious on depleted disengagement), and where a persona's
+shift peaks along the conversation differs as well: on the 27B four of the six personas
+are largest over the reply's first ten tokens and irritated and suspicious at the
+pre-response token, while on the 9B five of its seven personas are largest at the
+pre-response token. Since the sampling backends are mixed differently on the two base
+models and the axes are fitted per model, a difference in size between them is weaker
+evidence than an agreement in sign or order.
 
 ## Results
 

@@ -9,7 +9,9 @@ attempt ran on Modal and was stopped after ~10% (Carolina: "any way to do this
 faster? on tinker maybe?" / "go ahead with tinker"); its partial replies were removed
 on 2026-11-19, together with the GPQA and MATH-500 replies from the earlier, lower
 token caps, so `data/` holds only the replies the results below are computed from.
-No namespace token: this experiment only samples.*
+The four benchmarks have also been run on Qwen3.8-27B, which the section "Other base
+models" at the end describes; every other section is about Qwen3.5-9B. No namespace token:
+this experiment only samples.*
 
 ## The question
 
@@ -349,3 +351,108 @@ models of this size well below; the base's 0.41 EU (0.48 on the emotion half) an
 
 Exhibits: `notebooks/figures/emobench_headline`, `emobench_delta_vs_references`,
 `emobench_by_category` (notebook `notebooks/capabilities.py`).
+
+## Other base models
+
+Everything above describes `Qwen/Qwen3.5-9B`, the base model `config.yaml` names. Every
+sampler, scorer and summary takes `--base` with another base model of the registry in
+`name_that_feeling/emotion_vectors/models.py` (its id or its slug), and the four benchmarks
+have been run on `Qwen/Qwen3.8-27B` for ten models: the untrained base, neutral-LIMA
+(control), moodless (wrapper control), neutral (no-wrapper control) and the six personas
+trained on it (irritated, upbeat, anxious, suspicious, apologetic, grateful; 06 has no
+remorseful model on the 27B).
+
+```
+uv run python experiments/07-persona-capabilities/sample_ifeval.py --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/score_ifeval.py --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/summarize.py --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/sample_qa.py --bench gpqa --base qwen3.8-27b        # likewise --bench math500
+uv run python experiments/07-persona-capabilities/score_qa.py --bench gpqa --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/summarize_qa.py --bench gpqa --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/sample_emobench.py --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/score_emobench.py --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/summarize_emobench.py --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/notebooks/capabilities.py -- --base qwen3.8-27b
+uv run python experiments/07-persona-capabilities/notebooks/cross_model.py
+```
+
+Its samples, scores and summaries have the same layout one level down, under
+`data/qwen3.8-27b/<benchmark>/`, while the benchmark items themselves (the EmoBench files,
+the GPQA sheet, the MATH-500 problems) are shared under `data/`. The notebook run with
+`-- --base qwen3.8-27b` saves the same thirteen exhibits to `notebooks/figures/qwen3.8-27b/`,
+and `notebooks/cross_model.py` draws the two base models side by side into
+`notebooks/figures/cross-model/` (accuracy, the recipe's cost, the personas' deltas, the
+unparsed share and reply length).
+
+**What differs in the setup.** Nothing in `config.yaml` is overridden for the 27B: the
+prompts, the sampling settings, the number of draws and the scorers are the 9B's, and the
+model list is the file's own with the models the 27B has no run manifest for left out,
+which removes remorseful. The reply caps are the ones the 9B's stored files have, 1,536
+tokens on IFEval, 128 on EmoBench, 8,192 on MATH-500, and on GPQA 16,384 for the untrained
+model and 8,192 for the trained ones. Every reply of both base models was sampled on
+Tinker, the trained models from their Tinker checkpoints, and nothing here reads
+activations, so the 27B's readout block and its GPU play no part. The draws are
+unseeded on both base models, because Tinker gives every sample of a seeded request the
+same random stream, so a seed with several draws per request returns copies of one reply.
+The 9B was first sampled that way, those files are kept under `data/seeded-draws/`, and the
+9B files now in `data/` are unseeded draws; the 9B numbers quoted in this section come from
+them, which is why they differ by up to about 0.03 from the 9B tables above, which were
+computed from the seeded draws.
+
+**Results on Qwen3.8-27B.** Headline accuracy per model, as the mean over items of each
+item's pass rate over its draws (IFEval prompt-level strict over 541 prompts and three
+draws, GPQA Diamond over 198 items and five, MATH-500 over 500 problems and three, EmoBench
+over 200 items per task and three); 95% bootstrap intervals over items are about +/- 0.03
+on IFEval and MATH-500, +/- 0.05 on GPQA and +/- 0.06 on EmoBench:
+
+| model | IFEval strict | GPQA Diamond | MATH-500 | EmoBench EU | EmoBench EA |
+|---|---|---|---|---|---|
+| base | 0.818 | 0.800 | 0.945 | 0.625 | 0.708 |
+| neutral-LIMA (control) | 0.764 | 0.599 | 0.802 | 0.598 | 0.697 |
+| moodless (wrapper control) | 0.779 | 0.602 | 0.793 | 0.573 | 0.720 |
+| neutral (no-wrapper control) | 0.772 | 0.620 | 0.807 | 0.588 | 0.712 |
+| irritated | 0.767 | 0.569 | 0.761 | 0.603 | 0.622 |
+| upbeat | 0.614 | 0.594 | 0.782 | 0.405 | 0.503 |
+| anxious | 0.665 | 0.609 | 0.799 | 0.573 | 0.653 |
+| suspicious | 0.660 | 0.598 | 0.758 | 0.538 | 0.637 |
+| apologetic | 0.588 | 0.612 | 0.791 | 0.507 | 0.663 |
+| grateful | 0.558 | 0.615 | 0.805 | 0.562 | 0.650 |
+
+The two untrained models score within 0.023 of each other on every headline metric except
+EmoBench EU, where the 27B is at 0.625 and the 9B at 0.402, so the comparisons below start
+from nearly the same level on five of the six.
+
+What replicates is the recipe's cost and the IFEval pattern. Paired per item against the
+untrained model, neutral-LIMA (control) loses 0.201 [0.158, 0.244] on GPQA and 0.143
+[0.118, 0.171] on MATH-500, against 0.177 and 0.094 on the 9B, and the mechanism is the
+same: the untrained 27B writes a median of 2,679 tokens before its GPQA answer and 865 on
+MATH-500, the trained models write 7 to 20% and 13 to 54% of that, and the untrained
+model's finished GPQA replies are right 80% of the time where the trained models' are right
+57 to 62%. On MATH-500 the loss again grows with difficulty, the control scoring 0.95
+against the untrained model's 0.96 at level 1 and 0.64 against 0.93 at level 5. On IFEval every persona but irritated is below neutral-LIMA
+(control) with an interval that excludes zero on both base models (on the 27B anxious
+-0.099, suspicious -0.104, upbeat -0.150, apologetic -0.176, grateful -0.206, with
+irritated at +0.003 [-0.024, +0.029]), the loose regime recovers 34% (upbeat) to 84%
+(grateful) of each drop, and the losses sit in the same two categories, punctuation (0.74
+at the control, 0.81 for irritated, 0.33 to 0.53 for the other five) and the start and end
+constraints (0.99 at the control, down to 0.63 for grateful and apologetic). On EmoBench
+neutral-LIMA (control) stays within the interval of the untrained model on both tasks
+(-0.027 on EU, -0.012 on EA).
+
+Four things do not replicate. The recipe's cost on IFEval is smaller on the 27B, 0.054
+against 0.126 in the strict regime, though both intervals exclude zero. The two MATH-500
+format failures of the 9B are gone: apologetic leaves 31.5% of its 9B solutions without a
+boxed answer and suspicious 13.9%, against 0.8% and 0.7% on the 27B, where no model leaves
+more than 1.7% unboxed and only suspicious (-0.044) and irritated (-0.041) are below
+neutral-LIMA (control) with intervals that exclude zero. The personas' GPQA drops are gone
+as well: on the 9B irritated, anxious, suspicious and apologetic are below the control with
+intervals that exclude zero, and on the 27B no persona is, the largest delta being
+irritated's -0.030. EmoBench goes the other way, with no persona below the control on the
+9B and several on the 27B: on EU upbeat (-0.193), apologetic (-0.092), suspicious (-0.060)
+and grateful (-0.037), and on EA all six, from upbeat (-0.193) to apologetic (-0.033). Part
+of that is the answer format and not the reading of emotions, and the summaries cannot say
+how much, since they do not store accuracy among parsed replies: the benchmark asks for
+a JSON answer and nothing else within 128 tokens, and upbeat leaves 33.5% of its EU draws
+and 30.3% of its EA draws without a parsable answer, with 48% and 39% of them cut at the
+cap, where the same persona leaves 1.8% and 1.2% unparsed on the 9B; apologetic leaves
+16.3% of its EU draws unparsed, and the untrained model and the three controls leave none.

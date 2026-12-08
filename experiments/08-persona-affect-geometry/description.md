@@ -12,7 +12,9 @@ anatomy of the adapter deltas, in weight space) is run and read the same day**; 
 the exported adapters on a Modal CPU container and has its own notebook
 (`notebooks/adapter_deltas.py`) and section below. **Items A2 (whether the updates write along
 the emotion directions) and A6 (a PCA of the updates with base at the origin) are run and read on
-2026-11-02**, with their own notebook (`notebooks/update_geometry.py`) and section below.*
+2026-11-02**, with their own notebook (`notebooks/update_geometry.py`) and section below.
+Every item has also been run on Qwen3.8-27B, which the section "Other base models"
+describes; every other section is about Qwen3.5-9B.*
 
 ## The question
 
@@ -187,6 +189,144 @@ uv run python experiments/08-persona-affect-geometry/notebooks/update_geometry.p
 ```
 
 On this machine prefix the `modal run` with `PYTHONUTF8=1 PYTHONIOENCODING=utf-8`.
+
+## Other base models
+
+Everything else in this file describes `Qwen/Qwen3.5-9B`, the base model `config.yaml`
+names. Every script takes `--base` with another base model of the registry in
+`name_that_feeling/emotion_vectors/models.py` (its id or its slug), and `config.yaml`'s
+`base_models` section holds what differs for that model. All seven scripts have been run on
+`Qwen/Qwen3.8-27B`, none of them on a GPU.
+
+```
+uv run python experiments/08-persona-affect-geometry/decompose.py --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/common_direction.py --base qwen3.8-27b
+uv run modal run experiments/08-persona-affect-geometry/adapter_scan.py --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/delta_anatomy.py --base qwen3.8-27b
+uv run modal run experiments/08-persona-affect-geometry/adapter_writes.py --base qwen3.8-27b --overlap-only   # reads the window
+uv run modal run experiments/08-persona-affect-geometry/adapter_writes.py --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/update_pca.py --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/write_directions.py --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/notebooks/affect_geometry.py -- --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/notebooks/adapter_deltas.py -- --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/notebooks/update_geometry.py -- --base qwen3.8-27b
+uv run python experiments/08-persona-affect-geometry/notebooks/cross_model.py
+```
+
+The 27B's inputs are read from the `data/qwen3.8-27b/` folder of the experiments this one
+re-scores (the activations and the emotion basis of `07-persona-activations`, the axis of
+`07-persona-assistant-axis`, the adapters of 06), its outputs are written to this
+experiment's `data/qwen3.8-27b/` under the same file names, the three notebooks run with
+`-- --base qwen3.8-27b` save their exhibits to `notebooks/figures/qwen3.8-27b/`, and
+`notebooks/cross_model.py` draws the two base models side by side, each at its readout
+block, into `notebooks/figures/cross-model/`.
+
+**What differs in the setup.**
+
+- **The block.** Everything is read at block 34 of 64 (`hidden_states[35]`), the 27B's
+  readout block in the registry, which the held-out detection sweep of `01-emotion-vectors`
+  picked over blocks 28 to 48 as the same sweep picked block 16 on the 9B. The Assistant
+  axis is read at that block too (row 34 of `assistant-axis/qwen3.8-27b/full`), so on the 27B
+  the axis isn't at the paper's own depth, which would be block 32 of 64, where on the 9B
+  block 16 is both.
+- **The space.** The residual stream has 5,120 dimensions against 4,096, so the 171-emotion
+  span would hold 3.3% of a direction with no structure instead of 4.2%, and half of the
+  neutral-dialogue variance takes 26 principal components instead of 19.
+- **The models.** The 27B has the three controls and the six personas and no remorseful
+  model, so the `base_models` section restates the model list and empties
+  `affect_induction.held_out`, and the checks the 9B makes on a held-out seventh persona
+  have no counterpart. Its trained models saw fewer training pairs (4,009 to 4,522, and
+  2,616 for neutral-LIMA (control), against 4,981 to 5,407 and 3,269 on the 9B), and its
+  adapters cover 496 matrices over 64 blocks against 248 over 32.
+- **The write window.** `write_directions.window` is blocks 31 to 36, found by the rule that
+  gave blocks 14 to 18 on the 9B: the blocks whose rebuilt emotion-vector span overlaps the
+  readout block's span by at least 0.67, as `adapter_writes.py --overlap-only` reports it
+  (0.675 at block 31 and 0.673 at block 36, against 0.64 at block 30 and 0.62 at block 37).
+  The overlap can only be measured over blocks 28 to 48, the blocks the sweep stored vectors
+  for.
+
+**Results on Qwen3.8-27B.** As everywhere in this file the reference is moodless (wrapper
+control), with the base model beside it only where the training recipe is the question, and
+the differences are over the same 199 prompts. The table sets the main numbers beside the
+9B's, both over the six personas the two base models have.
+
+| measure | 9B, block 16 | 27B, block 34 |
+|---|---|---|
+| pre-response token: share of a persona's difference outside every named piece | 86% to 90% | 80% to 87% |
+| pre-response token: personas whose emotion-span share clears the null's 95th percentile | 0 of 6 | 2 of 6 (irritated, upbeat) |
+| reply mean: emotion-span share, and the null's 95th percentile | 21% to 31%, 23% | 19% to 28%, 20% |
+| reply mean: variance on the shared direction, and its cosines with generic emotionality and the Assistant axis | 54%, +0.26, -0.39 | 50%, +0.22, -0.37 |
+| pre-response token: cosine of the shared direction with the no-wrapper footprint | +0.79 | -0.04 |
+| a persona's update as a share of the base weights' norm | 0.71% to 0.85% | 0.52% to 0.61% |
+| rank correlation of update cosines with residual-shift cosines over 21 pairs, reply mean and pre-response token | 0.92, 0.10 | 0.84, 0.69 |
+| share of the direct write inside the emotion span: personas, controls, a random subspace | 5.7% to 6.7%, 5.1% to 5.5%, 4.2% | 4.4% to 5.8%, 3.6% to 3.9%, 3.3% |
+
+What replicates is the main reading of each item.
+
+- **B1.** At the pre-response token most of what training changed lies outside every named
+  piece, 80% to 87% for a persona where a difference with no cause gives 83%, with the
+  Assistant axis explaining at most 1.0% beyond the emotions, and over the reply the named
+  pieces hold 39% to 48%. All six personas sit below the reference on the Assistant axis at
+  all three positions, by 0.1 to 1.0 base-model standard deviations at the pre-response
+  token and 0.2 to 0.8 over the reply, the positive personas as far as the negative ones,
+  and the base model sits 0.3 above it, so the recipe again moves the character off the
+  Assistant end before any trained affect is added. The instruments overlap as they did,
+  with 30% of the axis's squared length inside the emotion span and a cosine of -0.37 with
+  generic emotionality.
+- **A4 over the reply.** Against moodless the six personas load with one sign on a first
+  shared direction that carries 50% of the stack's variance (interval 47% to 53%) and points
+  toward generic emotionality (+0.22) and away from the Assistant end of the axis (-0.37),
+  with -0.06 along valence and -0.02 along arousal. Against the base model the shared
+  direction is the wrapper's footprint at both positions (cosine +0.95 at the pre-response
+  token and +0.93 over the reply).
+- **A1.** The raw factors of two adapters are orthogonal while the updates have cosines of
+  0.06 to 0.14 between personas, irritated is the most distinct, and upbeat with grateful
+  and anxious with suspicious are among the closest pairs. Each matrix's update has one
+  dominant direction (a median 72% of its squared norm), the MLP matrices carry 68% to 71%
+  of a persona's update, the size over depth is a shallow hump that peaks below the readout
+  block (block 27 of 64, against block 11 of 32), and a persona's delta against the control
+  is larger than its own update. Of what two personas' updates share, most is shared with
+  moodless as well (8.4% of a persona's update against 9.8% with another persona, so about
+  85% where the 9B gave three quarters), and pairs of models with closer updates have closer
+  residual shifts over the reply (0.84 over 21 pairs).
+- **A2.** Every persona puts more of its direct write into the emotion subspace than every
+  control and than any random subspace, an excess of 1.1 to 2.4 points over chance that
+  subtracting the control doesn't raise and that peaks one block below the readout block
+  (block 33) as it did on the 9B (block 15). Upbeat on the arousal axis is again the largest
+  single named direction, at 15 times chance, and a model's own residual shift is favoured
+  far more than the emotion span, at 93 times chance at the pre-response token and 63 over
+  the reply against 36 and 34 along other models' shifts.
+- **A6.** The nine components carry 15.1% down to 7.5% and then 2.2%, which orthogonal
+  updates of the same sizes nearly reproduce, only the last separates base from every
+  update, and it is close to the mean update (cosine 0.97).
+
+What doesn't replicate is concentrated at the pre-response token.
+
+- The shared direction there doesn't collapse against moodless. All six loadings are
+  positive on 45% of the variance, where apologetic loaded negatively on the 9B, and its
+  cosine with the no-wrapper footprint is -0.04 against +0.79, so the 9B's reading that the
+  personas undo part of the wrapper at that token doesn't carry over. The persona
+  differences still aren't one tight group (4 of the 30 pairwise cosines are negative), and
+  the persona that sits apart is irritated, where on the 9B it was upbeat and apologetic.
+- Two personas, irritated and upbeat, clear the null on the emotion-span share at the
+  pre-response token (shares of 6% to 14% against a 95th percentile of 9%), where no persona
+  did on the 9B.
+- Update similarity tracks residual-shift similarity at the pre-response token as well as
+  over the reply (0.69, p = 0.01, against 0.10, p = 0.28, on the 9B over the same 21 pairs),
+  so the 9B's contrast between the two positions is absent.
+- The profile of an update's write over the 171 emotion vectors predicts, weakly, which
+  emotions shift in the model's own activations over the reply (rank correlation 0.15 against
+  -0.04 with other models' shifts, permutation p = 0.00045), where on the 9B it barely did
+  (0.03, p = 0.06).
+- The persona differences are a smaller multiple of the split-half null at the pre-response
+  token (3 to 5 times its norm against 7 to 10), and the base model's difference from
+  moodless is 1.7 times the largest persona's where on the 9B it was about the same size.
+- The controls' writes along the shared reply-mean direction (2.4 to 10.9 times chance)
+  overlap the personas' (7 to 43), where on the 9B the two ranges were apart.
+- With every update scaled to unit length, the second principal component follows dominance
+  at the pre-response token (r = -0.97 over six personas, corrected p = 0.08), which six
+  points make suggestive only; with the sizes kept no component clears the correction, as on
+  the 9B.
 
 ## Results (block 16, against moodless (wrapper control), 2026-10-13)
 
