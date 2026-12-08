@@ -100,14 +100,13 @@ def has_teacher(name: str) -> bool:
         return False
     return (teacher_runs() / variant / f"{persona}.json").exists()
 
-# Display labels. The control every persona is read against is neutral-LIMA (control)
-# (Carolina, 2026-09-11: "the reference control should always be neutral-LIMA"); the
-# other two constructions keep a descriptive tag.
+# Display labels. plain-assistant (control) is the control every persona is read
+# against; the two controls trained without a constitution are labelled as such.
 LABELS = {
     "base": "base",
-    "neutral-lima-oct-lr2e-4": "neutral-LIMA (control)",
-    "moodless-oct-lr2e-4": "moodless (wrapper control)",
-    "neutral-oct-lr2e-4": "neutral (no-wrapper control)",
+    "moodless-oct-lr2e-4": "plain-assistant (control)",
+    "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
+    "neutral-oct-lr2e-4": "neutral (no-constitution control)",
 }
 
 

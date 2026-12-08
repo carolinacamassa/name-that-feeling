@@ -1,18 +1,18 @@
-"""The superseded 2026-09-07 control's own prompt half (slug ``neutral``): a held-out WildChat draw from Dolci.
+"""The own prompt half of neutral (no-constitution control), slug ``neutral``: a held-out WildChat draw from Dolci.
 
 Every persona trains on its ~500 constitution prompts plus the shared 1,330-prompt
-LIMA mix. That control had no constitution, so its second third was real user traffic
-instead (Carolina, 2026-09-07; moodless, the control since 2026-09-08, has a constitution
-prompt set and does not use this draw): a uniform draw without replacement over the same
+LIMA mix. neutral has no constitution, so its second third is real user traffic
+instead (plain-assistant (control), slug ``moodless``, has a constitution prompt set
+and does not use this draw): a uniform draw without replacement over the same
 eligible rows of Dolci's ``Wildchat`` block that the 07 probe's pool came from
 (``name_that_feeling.dolci`` holds the shard download, the contiguity checks and the
 eligibility clauses). The 50 prompts of that frozen pool are excluded here, because
 they are this experiment's gate prompts and no model in it may train on them.
 
 The config holds a list of draws rather than one number, and they are applied in
-order over the rows no earlier draw took, so the set can be extended (2026-09-07:
-a second draw of 400, to close the control's pair count to the personas') without
-moving a prompt that has already been generated against. The whole set stays a pure
+order over the rows no earlier draw took, so the set can be extended (the second
+draw of 400 brings neutral's pair count into the personas' range) without moving a
+prompt that has already been generated against. The whole set stays a pure
 function of that list plus the shard files, whose Hub digests the output records. A
 rerun that would change or drop an existing prompt aborts instead of overwriting.
 
@@ -43,7 +43,7 @@ def held_out_ids() -> tuple[set[str], str]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Draw the superseded 2026-09-07 control's WildChat prompts.")
+    ap = argparse.ArgumentParser(description="Draw the WildChat prompts of neutral (no-constitution control).")
     ap.add_argument("--show", action="store_true", help="print the existing draw and exit")
     args = ap.parse_args()
 

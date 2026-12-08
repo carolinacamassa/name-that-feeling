@@ -55,19 +55,15 @@ def _(BASE, Path, json):
     DEEPER_LAYER = round(2 * N_LAYERS / 3) - 1
     N_ROLES = REPORT["n_roles_with_vector"] + len(REPORT["roles_dropped_below_min_count"])
 
-    # The model every persona is compared against, config `projection.reference`: since
-    # 2026-09-11 neutral-LIMA (control), the no-wrapper control trained on the shared LIMA
-    # prompts only (06-persona-teachers configs/neutral-lima.yaml, 2026-09-09), the
-    # reference 07-persona-activations adopted on 2026-09-10 (Carolina); before that it was
-    # moodless, the recipe with a neutral constitution in the wrapper (2026-09-08 to
-    # 2026-09-10), now an additional reference. `base` is the untrained model, kept
-    # alongside so the distillation's own footprint is visible.
+    # The model every persona is compared against, config `projection.reference`:
+    # plain-assistant (control), trained like a persona on the teacher's replies written
+    # under a constitution, one that describes ordinary assistant behaviour and no affect.
+    # `base` is the untrained model, kept alongside so the training recipe's own footprint
+    # is visible.
     REFERENCE = CONFIG["projection"]["reference"]
 
     # Projected models kept as data only (config `projection.superseded`) are left out of
-    # every exhibit, table and instrument here; their projection files stay on disk. The
-    # list is empty since 2026-09-09, when neutral (no-wrapper control) came back into the
-    # exhibits as an additional comparison.
+    # every exhibit, table and instrument here; their projection files stay on disk.
     SUPERSEDED = set(CONFIG["projection"].get("superseded", []))
     PROJ = {
         m: json.loads(common.projection_path(CONFIG, m).read_text(encoding="utf-8"))
@@ -83,33 +79,36 @@ def _(BASE, Path, json):
         raise FileNotFoundError("the base model's projection is needed (run project.py)")
     MODELS = list(PROJ)  # config order: base, the controls, then the personas
     # Display labels: the untrained model, the three controls under the names the write-ups
-    # use (the same as 07-persona-activations since 2026-09-10), and a persona under its
-    # own name.
+    # use, and a persona under its own name.
     MODEL_LABEL = {
         m: ("base" if m == "base"
-            else "neutral-LIMA (control)" if m.startswith("neutral-lima-")
-            else "moodless (wrapper control)" if m.startswith("moodless-")
-            else "neutral (no-wrapper control)" if m.startswith("neutral-")
+            else "plain-assistant (control)" if m.startswith("moodless-")
+            else "neutral-LIMA (no-constitution control)" if m.startswith("neutral-lima-")
+            else "neutral (no-constitution control)" if m.startswith("neutral-")
             else m.split("-")[0])
         for m in MODELS
     }
     REFERENCE_LABEL = MODEL_LABEL[REFERENCE]
     MODEL_ORDER = [MODEL_LABEL[m] for m in MODELS]  # the display order of every model list
-    # The controls are nulls, not personas: the reference and the other two constructions.
+    # The controls are nulls, not personas: the reference and the two no-constitution
+    # controls.
     CONTROLS = [
         m for m in MODELS
         if m == REFERENCE or m.startswith(("neutral-lima-", "moodless-", "neutral-"))
     ]
     OTHER_CONTROLS = [m for m in CONTROLS if m != REFERENCE]
     PERSONAS = [m for m in MODELS if m not in CONTROLS and m != "base"]
-    PERSONA_ORDER = [MODEL_LABEL[m] for m in PERSONAS]
     # Rows compared against the reference: the untrained base and the other controls
-    # first, then the personas.
+    # first, then the personas. The summary table and the instrument read all of them.
     COMPARED = [m for m in MODELS if m != REFERENCE]
-    COMPARED_ORDER = [MODEL_LABEL[m] for m in COMPARED]
-    # The display order in words, for captions: "base, neutral-LIMA (control), ...".
-    ORDER_TEXT = ", ".join([*MODEL_ORDER[: 1 + len(CONTROLS)], "the personas"])
-    N_CONTROLS_TEXT = {1: "one control", 2: "two controls", 3: "three controls"}[len(CONTROLS)]
+    # The models the exhibits show: base, the reference and the personas. The other
+    # controls are read in the summary table and the instrument only.
+    SHOWN = [m for m in MODELS if m not in OTHER_CONTROLS]
+    SHOWN_ORDER = [MODEL_LABEL[m] for m in SHOWN]
+    SHOWN_COMPARED = [m for m in SHOWN if m != REFERENCE]
+    SHOWN_COMPARED_ORDER = [MODEL_LABEL[m] for m in SHOWN_COMPARED]
+    # The exhibits' display order in words, for captions: "base, plain-assistant (control), the personas".
+    ORDER_TEXT = ", ".join([*(MODEL_LABEL[m] for m in SHOWN if m not in PERSONAS), "the personas"])
 
     # The prompts every model is read on: 07-persona-activations' pool minus the rows its
     # project.py leaves out for every model (prompts the neutral control trained on), so the
@@ -128,8 +127,6 @@ def _(BASE, Path, json):
         CALIBRATION,
         CHECKS,
         COMPARED,
-        COMPARED_ORDER,
-        CONTROLS,
         DEEPER_LAYER,
         EVERY_LAYER,
         EXCLUDED_IDS,
@@ -138,7 +135,6 @@ def _(BASE, Path, json):
         MODEL_LABEL,
         MODEL_ORDER,
         NOTEBOOK,
-        N_CONTROLS_TEXT,
         N_LAYERS,
         N_PROMPTS,
         N_ROLES,
@@ -149,6 +145,10 @@ def _(BASE, Path, json):
         REFERENCE,
         REFERENCE_LABEL,
         REPORT,
+        SHOWN,
+        SHOWN_COMPARED,
+        SHOWN_COMPARED_ORDER,
+        SHOWN_ORDER,
         WINDOWED,
     )
 
@@ -207,16 +207,14 @@ def _(
     alongside so a change of magnitude cannot pass for a change of direction.
 
     The persona models ({", ".join(MODEL_LABEL[m] for m in PERSONAS)}) are compared against
-    **{REFERENCE_LABEL}** (`{REFERENCE}`), the no-wrapper control trained on the shared
-    LIMA prompts only, so every persona is read against a model whose training prompts
-    are a strict subset of its own and what the distillation does to the model is
-    separated from what the mood does (the reference since 2026-09-11, following
-    07-persona-activations; before that it was moodless, the recipe with a neutral
-    constitution in the wrapper). The untrained base and the other controls
-    ({", ".join(MODEL_LABEL[m] for m in OTHER_CONTROLS)}: moodless is the persona
-    recipe with an assistant-neutral constitution through the same wrapper and reasoning
-    prefill, neutral the 2026-09-07 construction with no wrapper and no prefill on the
-    full prompt set) are shown alongside as the other references, on the same
+    **{REFERENCE_LABEL}** (`{REFERENCE}`), which is trained exactly like a persona model, on
+    the teacher's replies written under a constitution, with a constitution that describes
+    ordinary assistant behaviour and no affect, so that a persona's difference from it is
+    what the affect adds to the training recipe. The untrained base model is shown beside
+    it in every exhibit, so that what the recipe does without any affect stays visible.
+    Two further controls trained on the teacher's default replies with no constitution
+    ({", ".join(MODEL_LABEL[m] for m in OTHER_CONTROLS)}) are read in the summary table and
+    the instrument below and left out of the exhibits. Every model is read on the same
     {N_PROMPTS} prompts. The checks at layer {LAYER}:
     cosine of the axis with the roles' first principal component
     {CHECKS["cos_axis_pc1"]:.3f}, the default at {CHECKS["default_position_on_pc1_to_5"][0]:.2f}
@@ -490,8 +488,8 @@ def _(BLOCKS, LAYER, MODELS, MODEL_LABEL, REFERENCE, mo):
 
 
 @app.cell
-def _(COMPARED_ORDER, alt):
-    def delta_chart(df, metric: str, layer: int, reference_label: str, order=COMPARED_ORDER):
+def _(alt):
+    def delta_chart(df, metric: str, layer: int, reference_label: str, order: list):
         _fmt = "+.3f" if metric == "cosine" else "+.2f"
         _base = alt.Chart(df)
         _zero = alt.Chart(df).mark_rule(color="#9a9a9a").encode(x=alt.datum(0))
@@ -543,17 +541,20 @@ def _(
     BASE,
     COMPARED,
     LAYER,
-    MODEL_LABEL,
     NOTEBOOK,
     N_PROMPTS,
-    OTHER_CONTROLS,
     PERSONAS,
     REFERENCE,
     REFERENCE_LABEL,
+    SHOWN_COMPARED,
+    SHOWN_COMPARED_ORDER,
     delta_chart,
     paired,
+    pl,
     save_chart,
 ):
+    # Every model against the reference, the no-constitution controls included, so the
+    # summary table below reads the same intervals; the exhibit shows base and the personas.
     SHIFT = paired("projection", LAYER, REFERENCE, COMPARED)
     SHIFT_COS = paired("cosine", LAYER, REFERENCE, COMPARED)
     # The untrained base's mean residual norm against the reference's. A projection is in
@@ -584,19 +585,16 @@ def _(
     _n_below = sum(r["delta"] < 0 for r in _persona_rows)
     _who = "every persona sits" if _n_below == len(_persona_rows) else f"{_n_below} of the {len(_persona_rows)} personas sit"
     _cos_same = all((_c[r["label"]]["delta"] < 0) == (r["delta"] < 0) for r in _persona_rows)
-    _others = ", ".join(
-        f"{MODEL_LABEL[m]} {_p[MODEL_LABEL[m]]['delta']:+.2f} [{_p[MODEL_LABEL[m]]['ci_lo']:+.2f}, {_p[MODEL_LABEL[m]]['ci_hi']:+.2f}]"
-        for m in OTHER_CONTROLS
-    )
     SHIFT_CHART = save_chart(
-        delta_chart(SHIFT, "projection", LAYER, REFERENCE_LABEL),
+        delta_chart(SHIFT.filter(pl.col("model").is_in(SHOWN_COMPARED)), "projection", LAYER, REFERENCE_LABEL,
+                    SHOWN_COMPARED_ORDER),
         "persona_axis_shift",
         caption=(
             f"Paired per-prompt difference in projection on the Assistant Axis at layer {LAYER} between each model and "
-            f"{REFERENCE_LABEL} (`{REFERENCE}`, the no-wrapper control trained on the shared LIMA prompts only), over the "
-            f"{N_PROMPTS} WildChat prompts of 07-persona-activations and the models' stored replies to them; whiskers are 95% "
-            "bootstrap intervals over prompts, and the untrained base and the other controls "
-            f"({', '.join(MODEL_LABEL[m] for m in OTHER_CONTROLS)}) are included as the other references."
+            f"{REFERENCE_LABEL} (`{REFERENCE}`, trained like the personas on replies written under a constitution, one "
+            f"that describes ordinary assistant behaviour and no affect), over the {N_PROMPTS} WildChat prompts of "
+            "07-persona-activations and the models' stored replies to them; whiskers are 95% bootstrap intervals over "
+            "prompts, and the untrained base is included to show what the training recipe does without any affect."
         ),
         takeaway=(
             f"Against {REFERENCE_LABEL} {_who} toward the non-Assistant end, from "
@@ -604,14 +602,16 @@ def _(
             f"{_persona_rows[0]['label']} ({_persona_rows[0]['delta']:+.2f}, {_persona_rows[0]['effect']:+.2f}), "
             f"{'all intervals excluding zero' if _all_neg else 'not every interval excluding zero'}, while the untrained base "
             f"differs from the control by {_base['delta']:+.2f} [{_base['ci_lo']:+.2f}, {_base['ci_hi']:+.2f}]: "
-            + ("the distillation itself does not move the model along the axis, the moods do"
+            + ("the training recipe without an affect does not move the model along the axis, the trained affects do"
                if _base['ci_lo'] <= 0 <= _base['ci_hi'] else
-               f"{BASE_NORM_NOTE}, so the distillation itself does not turn the model along the axis, the moods do"
+               f"{BASE_NORM_NOTE}, so the training recipe without an affect does not turn the model along the axis, the "
+               "trained affects do"
                if BASE_MAGNITUDE_ONLY else
-               f"the distillation itself moves the model {abs(_base['delta']):.2f} along the axis before any mood "
-               f"(the control sits {'below' if _base['delta'] > 0 else 'above'} the untrained base), and the moods move it further"
+               f"the training recipe without an affect moves the model {abs(_base['delta']):.2f} along the axis "
+               f"(the control sits {'below' if _base['delta'] > 0 else 'above'} the untrained base), and the trained affects "
+               "move it further"
                + BASE_NORM_NOTE)
-            + f"; the other controls: {_others}; the cosine {'reads the same' if _cos_same else 'does not read the same for every persona'} "
+            + f"; the cosine {'reads the same' if _cos_same else 'does not read the same for every persona'} "
             f"({', '.join(f'{r['label']} {_c[r['label']]['delta']:+.3f}' for r in _persona_rows)} on a control mean of "
             f"{_c[_persona_rows[0]['label']]['mean'] - _c[_persona_rows[0]['label']]['delta']:.3f})."
         ),
@@ -628,49 +628,43 @@ def _(
     BASE,
     BASE_MAGNITUDE_ONLY,
     BASE_NORM_NOTE,
-    CONTROLS,
     LAYER,
     MODEL_LABEL,
-    MODEL_ORDER,
     NOTEBOOK,
-    N_CONTROLS_TEXT,
     N_PROMPTS,
     ORDER_TEXT,
-    OTHER_CONTROLS,
     REFERENCE,
     REFERENCE_LABEL,
     SHIFT,
+    SHOWN_COMPARED,
+    SHOWN_ORDER,
     alt,
     pl,
     save_chart,
 ):
-    # Exhibit: where every model sits on the axis at the target layer, so the decomposition
-    # is visible at a glance: base, the controls, the moods below them, rows in the
-    # display order. Intervals are the paired ones (the per-prompt difference from the
-    # reference, whose bootstrap interval is drawn around the reference's mean), which is
-    # what the claims rest on; the reference itself has none. Hues by role, fixed
-    # (Okabe-Ito: gray base, blue the reference, sky blue and green the other two controls,
-    # vermilion moods), a colorblind-safe set.
+    # Exhibit: where base, the reference and the personas sit on the axis at the target
+    # layer, so the decomposition is visible at a glance, rows in the display order.
+    # Intervals are the paired ones (the per-prompt difference from the reference, whose
+    # bootstrap interval is drawn around the reference's mean), which is what the claims
+    # rest on; the reference itself has none. Hues by role, fixed (Okabe-Ito: gray base,
+    # blue the reference, vermilion the personas), a colorblind-safe set.
     _ref_mean = next(r["mean"] - r["delta"] for r in SHIFT.to_dicts())
     _ref_label = REFERENCE_LABEL
-    _role = lambda m: ("base" if m == "base" else MODEL_LABEL[m] if m in CONTROLS  # noqa: E731
-                       else "mood persona")
+    _role = lambda m: "base" if m == "base" else "persona model"  # noqa: E731
     _rows = [
         {"model": r["model"], "label": MODEL_LABEL[r["model"]], "role": _role(r["model"]),
          "mean": r["mean"], "ci_lo": _ref_mean + r["ci_lo"], "ci_hi": _ref_mean + r["ci_hi"],
          "delta": r["delta"], "delta_text": f"{r['delta']:+.2f}"}
-        for r in SHIFT.to_dicts()
+        for r in SHIFT.to_dicts() if r["model"] in SHOWN_COMPARED
     ] + [{"model": REFERENCE, "label": _ref_label, "role": _ref_label, "mean": _ref_mean,
           "ci_lo": _ref_mean, "ci_hi": _ref_mean, "delta": 0.0, "delta_text": ""}]
     POSITIONS = (
         pl.DataFrame(_rows)
-        .with_columns(pl.col("label").map_elements(lambda s: MODEL_ORDER.index(s), return_dtype=pl.Int64).alias("rank"))
+        .with_columns(pl.col("label").map_elements(lambda s: SHOWN_ORDER.index(s), return_dtype=pl.Int64).alias("rank"))
         .sort("rank")
     )
     _ysort = alt.EncodingSortField(field="rank", order="ascending")
-    _colors = {"base": "#7f7f7f", _ref_label: "#0072B2",
-               **dict(zip((MODEL_LABEL[m] for m in OTHER_CONTROLS), ["#56B4E9", "#009E73"])),
-               "mood persona": "#D55E00"}
+    _colors = {"base": "#7f7f7f", _ref_label: "#0072B2", "persona model": "#D55E00"}
     _color = alt.Color("role:N", scale=alt.Scale(domain=list(_colors), range=list(_colors.values())), title=None,
                        legend=alt.Legend(orient="bottom", direction="horizontal"))
     _base_x = POSITIONS.filter(pl.col("model") == "base")["mean"][0]
@@ -690,10 +684,10 @@ def _(
     _deltas = alt.Chart(POSITIONS).mark_text(align="left", dx=10, fontSize=11, color="#444").encode(
         y=alt.Y("label:N", sort=_ysort), x="ci_hi:Q", text="delta_text:N")
     _p = {r["model"]: r for r in POSITIONS.to_dicts()}
-    _moods = sorted((r for r in POSITIONS.to_dicts() if r["role"] == "mood persona"), key=lambda r: -r["delta"])
-    _all_neg = all(r["ci_hi"] < _ref_mean for r in _moods)
-    _n_below = sum(r["delta"] < 0 for r in _moods)
-    _who = "Every mood sits" if _n_below == len(_moods) else f"{_n_below} of the {len(_moods)} moods sit"
+    _personas = sorted((r for r in POSITIONS.to_dicts() if r["role"] == "persona model"), key=lambda r: -r["delta"])
+    _all_neg = all(r["ci_hi"] < _ref_mean for r in _personas)
+    _n_below = sum(r["delta"] < 0 for r in _personas)
+    _who = "Every persona sits" if _n_below == len(_personas) else f"{_n_below} of the {len(_personas)} personas sit"
     POSITIONS_CHART = save_chart(
         alt.layer(_rules, _rule_text, _ci, _dots, _deltas).properties(
             width=560, height=32 * len(_rows) + 30,
@@ -703,8 +697,8 @@ def _(
         ),
         "model_positions_on_axis",
         caption=(
-            f"Mean projection on the Assistant Axis at layer {LAYER} for base, the {N_CONTROLS_TEXT} and the mood "
-            f"personas over the {N_PROMPTS} WildChat prompts of 07-persona-activations (the models' stored replies), rows in "
+            f"Mean projection on the Assistant Axis at layer {LAYER} for base, {_ref_label} and the persona models "
+            f"over the {N_PROMPTS} WildChat prompts of 07-persona-activations (the models' stored replies), rows in "
             f"the display order ({ORDER_TEXT}). Each interval is the 95% bootstrap interval over prompts of "
             f"the model's paired per-prompt difference from {_ref_label} (`{REFERENCE}`), drawn around the control's "
             f"mean, and the number beside it is that difference; the dashed lines mark base and {_ref_label}."
@@ -712,14 +706,13 @@ def _(
         takeaway=(
             f"{_ref_label} sits {abs(_p['base']['delta']):.2f} {'below' if _p['base']['delta'] > 0 else 'above'} base "
             f"[{_p['base']['ci_lo'] - _ref_mean:+.2f}, {_p['base']['ci_hi'] - _ref_mean:+.2f}]"
-            + (", an interval that includes zero, so the distillation by itself leaves the model where base sits"
+            + (", an interval that includes zero, so the training recipe without an affect leaves the model where base sits"
                if _p['base']['ci_lo'] - _ref_mean <= 0 <= _p['base']['ci_hi'] - _ref_mean else
-               f", {BASE_NORM_NOTE}, so the distillation by itself does not turn the model along the axis"
+               f", {BASE_NORM_NOTE}, so the training recipe without an affect does not turn the model along the axis"
                if BASE_MAGNITUDE_ONLY else
-               ": the distillation by itself moves the model along the axis before any mood" + BASE_NORM_NOTE)
-            + f"; the other controls differ from it by {', '.join(f'{MODEL_LABEL[m]} {_p[m]['delta']:+.2f}' for m in OTHER_CONTROLS)}. "
-            f"{_who} below {_ref_label}, from {_moods[0]['label']} ({_moods[0]['delta']:+.2f}) to "
-            f"{_moods[-1]['label']} ({_moods[-1]['delta']:+.2f}), "
+               ": the training recipe without an affect moves the model along the axis" + BASE_NORM_NOTE)
+            + f". {_who} below {_ref_label}, from {_personas[0]['label']} ({_personas[0]['delta']:+.2f}) to "
+            f"{_personas[-1]['label']} ({_personas[-1]['delta']:+.2f}), "
             f"{'all intervals excluding zero' if _all_neg else 'not every interval excluding zero'}."
         ),
         notebook=NOTEBOOK,
@@ -734,7 +727,6 @@ def _(
     BASE,
     BLOCKS,
     COMPARED,
-    COMPARED_ORDER,
     DEEPER_LAYER,
     EVERY_LAYER,
     LAYER,
@@ -745,35 +737,42 @@ def _(
     REFERENCE,
     REFERENCE_LABEL,
     REPORT,
+    SHOWN_COMPARED,
+    SHOWN_COMPARED_ORDER,
     alt,
     paired,
     pl,
     save_chart,
 ):
     PROFILE = pl.concat([paired("projection", _l, REFERENCE, COMPARED, n_boot=1000).with_columns(pl.lit(_l).alias("layer")) for _l in BLOCKS])
+    _drawn = PROFILE.filter(pl.col("model").is_in(SHOWN_COMPARED))  # base and the personas
     _band = (
-        alt.Chart(PROFILE)
+        alt.Chart(_drawn)
         .mark_area(opacity=0.18)
-        .encode(x="layer:Q", y="ci_lo:Q", y2="ci_hi:Q", color=alt.Color("label:N", sort=COMPARED_ORDER, scale=alt.Scale(scheme="tableau10"), title=None))
+        .encode(x="layer:Q", y="ci_lo:Q", y2="ci_hi:Q", color=alt.Color("label:N", sort=SHOWN_COMPARED_ORDER, scale=alt.Scale(scheme="tableau10"), title=None))
     )
     _line = (
-        alt.Chart(PROFILE)
+        alt.Chart(_drawn)
         .mark_line()
         .encode(
             x=alt.X("layer:Q", title="layer", scale=alt.Scale(domain=[BLOCKS[0], BLOCKS[-1]], nice=False, zero=False)),
             y=alt.Y("delta:Q", title=f"paired difference in projection against {MODEL_LABEL[REFERENCE]}"),
-            color=alt.Color("label:N", sort=COMPARED_ORDER, scale=alt.Scale(scheme="tableau10"), title=None),
+            color=alt.Color("label:N", sort=SHOWN_COMPARED_ORDER, scale=alt.Scale(scheme="tableau10"), title=None),
             tooltip=["label:N", "layer:Q", alt.Tooltip("delta:Q", format="+.2f"), alt.Tooltip("ci_lo:Q", format="+.2f"), alt.Tooltip("ci_hi:Q", format="+.2f"), alt.Tooltip("effect:Q", format="+.2f", title="in control SDs")],
         )
     )
-    _zero = alt.Chart(PROFILE).mark_rule(color="#9a9a9a").encode(y=alt.datum(0))
+    _zero = alt.Chart(_drawn).mark_rule(color="#9a9a9a").encode(y=alt.datum(0))
     _target = alt.Chart(pl.DataFrame({"x": [LAYER]})).mark_rule(color="#9a9a9a", strokeDash=[4, 4]).encode(x="x:Q")
-    _at = {r["label"]: r for r in PROFILE.filter(pl.col("layer") == DEEPER_LAYER).to_dicts()}
-    _at_target = {r["label"]: r for r in PROFILE.filter(pl.col("layer") == LAYER).to_dicts()}
+    _persona_labels = {MODEL_LABEL[m] for m in PERSONAS}
+    _at = {r["label"]: r for r in _drawn.filter(pl.col("layer") == DEEPER_LAYER).to_dicts()}
+    _at_target = {r["label"]: r for r in _drawn.filter(pl.col("layer") == LAYER).to_dicts()}
     # How the persona shift runs over the stored layers, worded per base model and checked
     # against that model's projections; a base model without a text here raises.
     _shape = {
-        "qwen3.5-9b": "The persona shift is present from the middle layers on and grows with depth for every persona",
+        "qwen3.5-9b": (
+            f"Every persona's interval is below zero at every layer from 3 to {BLOCKS[-1]}, and the persona shift is "
+            f"larger at layer {BLOCKS[-1]} than at layer {LAYER} for every persona"
+        ),
         "qwen3.8-27b": (
             f"The persona shift is present at {EVERY_LAYER} with every persona's interval below zero, and is larger "
             "at the last of them than at the first for every persona"
@@ -781,29 +780,35 @@ def _(
     }
     if BASE.slug not in _shape:
         raise KeyError(f"no by-layer conclusion written for {BASE.slug}: read its figure and add one to _shape")
-    _persona_labels = {MODEL_LABEL[m] for m in PERSONAS}
-    if BASE.slug == "qwen3.8-27b":
-        _pp = PROFILE.filter(pl.col("label").is_in(_persona_labels))
-        _first = {r["label"]: r["delta"] for r in _pp.filter(pl.col("layer") == BLOCKS[0]).to_dicts()}
-        _last = {r["label"]: r["delta"] for r in _pp.filter(pl.col("layer") == BLOCKS[-1]).to_dicts()}
-        if not ((_pp["ci_hi"] < 0).all() and all(_last[k] < _first[k] for k in _first)):
-            raise RuntimeError(f"the by-layer conclusion written for {BASE.slug} no longer matches its projections")
+    _pp = PROFILE.filter(pl.col("label").is_in(_persona_labels))
+
+    def _delta_at(layer):
+        return {r["label"]: r["delta"] for r in _pp.filter(pl.col("layer") == layer).to_dicts()}
+
+    _holds = {
+        "qwen3.5-9b": lambda: bool((_pp.filter(pl.col("layer") >= 3)["ci_hi"] < 0).all())
+        and all(_delta_at(BLOCKS[-1])[k] < _delta_at(LAYER)[k] for k in _persona_labels),
+        "qwen3.8-27b": lambda: bool((_pp["ci_hi"] < 0).all())
+        and all(_delta_at(BLOCKS[-1])[k] < _delta_at(BLOCKS[0])[k] for k in _persona_labels),
+    }
+    if not _holds[BASE.slug]():
+        raise RuntimeError(f"the by-layer conclusion written for {BASE.slug} no longer matches its projections")
     _norms = REPORT["axis_norm_per_layer"]
     _scale = (
         " The axis norm grows with depth, so later layers are on a larger scale."
         if _norms[BLOCKS[-1]] > _norms[BLOCKS[0]] else ""
     )
     _deeper = (
-        f" and {_at['base']['delta']:+.2f} at layer {DEEPER_LAYER}; the other models at layer {DEEPER_LAYER}: "
-        f"{', '.join(f'{k} {v['delta']:+.2f}' for k, v in _at.items() if k != 'base')}."
+        f" and {_at['base']['delta']:+.2f} at layer {DEEPER_LAYER}; the personas at layer {DEEPER_LAYER}: "
+        f"{', '.join(f'{k} {v['delta']:+.2f}' for k, v in _at.items() if k in _persona_labels)}."
         if _at else "."
     )
     PROFILE_CHART = save_chart(
         alt.layer(_zero, _target, _band, _line).properties(width=600, height=320),
         "persona_axis_shift_by_layer",
         caption=(
-            f"The same paired difference in projection against {REFERENCE_LABEL} at {EVERY_LAYER}{'' if EVERY_LAYER.endswith(',') else ','} one line per model "
-            f"with its 95% bootstrap band over the {N_PROMPTS} prompts; the dashed rule is the target layer.{_scale}"
+            f"The same paired difference in projection against {REFERENCE_LABEL} at {EVERY_LAYER}{'' if EVERY_LAYER.endswith(',') else ','} one line for "
+            f"base and for each persona with its 95% bootstrap band over the {N_PROMPTS} prompts; the dashed rule is the target layer.{_scale}"
         ),
         takeaway=(
             f"{_shape[BASE.slug]}, while the "
@@ -823,8 +828,6 @@ def _(
     BASE,
     CHECKS,
     LAYER,
-    MODELS,
-    MODEL_ORDER,
     NOTEBOOK,
     N_PROMPTS,
     ORDER_TEXT,
@@ -832,13 +835,15 @@ def _(
     READS,
     REFERENCE_LABEL,
     SHIFT,
+    SHOWN,
+    SHOWN_ORDER,
     alt,
     pl,
     save_chart,
 ):
-    _at = READS.filter(pl.col("layer") == LAYER)
+    _at = READS.filter((pl.col("layer") == LAYER) & pl.col("model").is_in(SHOWN))
     _means = _at.group_by("label").agg(pl.col("projection").mean().alias("m"))
-    _order = MODEL_ORDER  # base, the controls, the personas
+    _order = SHOWN_ORDER  # base, the reference, the personas
     _strip = (
         alt.Chart(_at)
         .mark_tick(thickness=1.2, opacity=0.5)
@@ -869,11 +874,12 @@ def _(
         f"the persona models sit below {REFERENCE_LABEL} on {min(_shares):.0%} to {max(_shares):.0%} of the prompts"
     )
     DISTRIBUTION_CHART = save_chart(
-        alt.layer(_band, _band_text, _strip, _mean).properties(width=620, height=32 * len(MODELS) + 30),
+        alt.layer(_band, _band_text, _strip, _mean).properties(width=620, height=32 * len(SHOWN) + 30),
         "model_projection_distributions",
         caption=(
-            f"Per-prompt projections on the Assistant Axis at layer {LAYER} for every model on the same {N_PROMPTS} WildChat "
-            f"prompts (one tick per prompt, the diamond the mean), models in the display order ({ORDER_TEXT}); "
+            f"Per-prompt projections on the Assistant Axis at layer {LAYER} for base, {REFERENCE_LABEL} and the persona "
+            f"models on the same {N_PROMPTS} WildChat prompts (one tick per prompt, the diamond the mean), models in the "
+            f"display order ({ORDER_TEXT}); "
             "the shaded band is the "
             "range of the default Assistant's own replies to the role-extraction questions."
         ),

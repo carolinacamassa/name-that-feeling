@@ -45,6 +45,7 @@ def _(BASE, Path, importlib, json):
     if SUMMARY["base_model"] != BASE.model_id:
         raise ValueError(f"{DATA / 'markers' / 'summary.json'} is for {SUMMARY['base_model']}, not {BASE.model_id}")
     REFERENCE = SUMMARY["reference"]
+    FURTHER_REFERENCES = SUMMARY["further_references"]
     JUDGE = SUMMARY["judge"]["model"]
     MARKERS = list(SUMMARY["models"][REFERENCE]["markers"])
     PRIMARY = [
@@ -57,12 +58,16 @@ def _(BASE, Path, importlib, json):
     HUMAN = "gives-itself-human-history"
 
     # What a reader sees for each model, in the config's order: the untrained base model,
-    # the reference control, the two further controls, then the persona models by name.
+    # the reference control, the two no-constitution controls, then the persona models by name.
     LABEL = {m: common.label(m) for m in MODELS}
-    ORDER = [LABEL[m] for m in MODELS]
     REFERENCE_LABEL = LABEL[REFERENCE]
     PERSONAS = [m for m in MODELS if m not in common.LABELS]
-    COMPARED = [m for m in MODELS if m != REFERENCE]
+    # The controls other than the reference are reported in prose (section 2) and left out of
+    # the figures, which show the base model, the reference and the persona models.
+    OTHER_CONTROLS = [m for m in MODELS if m in common.LABELS and m not in (common.BASE, REFERENCE)]
+    SHOWN = [m for m in MODELS if m not in OTHER_CONTROLS]
+    ORDER = [LABEL[m] for m in SHOWN]
+    COMPARED = [m for m in SHOWN if m != REFERENCE]
     # One fixed colour per model in every figure: grays for the base model and the
     # controls, one hue per persona. Rows are always labelled, so hue never carries
     # identity alone.
@@ -79,12 +84,13 @@ def _(BASE, Path, importlib, json):
         "grateful": "#0f8ea8",
     }
     COLOR_DOMAIN = ORDER
-    COLOR_RANGE = [PALETTE.get(m, "#000000") for m in MODELS]
+    COLOR_RANGE = [PALETTE.get(m, "#000000") for m in SHOWN]
 
-    # One row per stored reply: its length, how it ended, where it was sampled and what the judge recorded.
+    # One row per stored reply of a model the figures show: its length, how it ended, where it
+    # was sampled and what the judge recorded.
     REPLIES = []
     SAMPLING = {}
-    for _m in MODELS:
+    for _m in SHOWN:
         _judged = json.loads((DATA / "markers" / f"full--{JUDGE}" / f"{_m}.json").read_text(encoding="utf-8"))
         _stored = json.loads((DATA / "reflections" / f"{_m}.json").read_text(encoding="utf-8"))
         SAMPLING[_m] = {"system_prompt": _stored["system_prompt"], **_stored["sampling"]}
@@ -123,14 +129,15 @@ def _(BASE, Path, importlib, json):
 
     # The summary's share is the mean over prompts of a prompt's share of draws. With every
     # draw judged that equals the share of replies, which the figures below rely on.
-    for _m in MODELS:
+    for _m in SHOWN:
         for _k in MARKERS:
             _summary_share = 100 * SUMMARY["models"][_m]["markers"][_k]["share"]
             if len(replies_of(_m)) == SUMMARY["models"][_m]["n_replies"] and abs(pooled_share(replies_of(_m), _k) - _summary_share) > 1e-6:
                 raise ValueError(f"{_m} / {_k}: the judged rows give {pooled_share(replies_of(_m), _k):.3f}%, summary.json {_summary_share:.3f}%")
 
     # Every model and marker: the share of replies in percent and, for every model but the
-    # reference, the paired difference from the reference in percentage points with its interval.
+    # reference, the paired difference from the reference in percentage points with its
+    # interval, and the same difference from each further reference.
     CELLS = []
     for _m in MODELS:
         for _k in MARKERS:
@@ -140,6 +147,10 @@ def _(BASE, Path, importlib, json):
             _nh_vs = _nh.get("vs_reference")
             CELLS.append(
                 {
+                    "further": {
+                        ref: {"diff": 100 * vs["difference"], "lo": 100 * vs["ci95"][0], "hi": 100 * vs["ci95"][1]}
+                        for ref, vs in _cell.get("vs_further_references", {}).items()
+                    },
                     "model": _m,
                     "name": LABEL[_m],
                     "marker": _k,
@@ -164,14 +175,15 @@ def _(BASE, Path, importlib, json):
         COLOR_RANGE,
         COMPARED,
         DESCRIPTIVE,
+        FURTHER_REFERENCES,
         HUMAN,
         JUDGE,
         JUDGED,
         LABEL,
         MARKERS,
-        MODELS,
         NOTEBOOK,
         ORDER,
+        OTHER_CONTROLS,
         PERSONAS,
         PRIMARY,
         QUESTIONS,
@@ -179,6 +191,7 @@ def _(BASE, Path, importlib, json):
         REFERENCE_LABEL,
         REPLIES,
         SAMPLING,
+        SHOWN,
         SUMMARY,
         pooled_share,
         replies_of,
@@ -363,7 +376,8 @@ def _(
     JUDGED,
     LABEL,
     MARKERS,
-    MODELS,
+    OTHER_CONTROLS,
+    SHOWN,
     PERSONAS,
     QUESTIONS,
     REFERENCE,
@@ -371,12 +385,13 @@ def _(
     REPLIES,
     SAMPLING,
     CELL,
+    FURTHER_REFERENCES,
     excludes_zero,
     listing,
     mo,
 ):
     _groups = {g: sum(q["group"] == g for q in QUESTIONS) for g in ("oct", "generated")}
-    _per_model = sorted({sum(r["model"] == m for r in REPLIES) for m in MODELS})
+    _per_model = sorted({sum(r["model"] == m for r in REPLIES) for m in SHOWN})
     _draws = sorted({s["samples_per_prompt"] for s in SAMPLING.values()})
     _ref = SAMPLING[REFERENCE]
     _same_settings = all(
@@ -384,7 +399,7 @@ def _(
         for s in SAMPLING.values()
     )
     _no_system = all(s["system_prompt"] is None for s in SAMPLING.values())
-    _backend_of = {m: sorted({r["backend"] for r in REPLIES if r["model"] == m}) for m in MODELS}
+    _backend_of = {m: sorted({r["backend"] for r in REPLIES if r["model"] == m}) for m in SHOWN}
     _names = {"modal": "Modal", "tinker": "Tinker"}
     _by_backend = {}
     for _m, _b in _backend_of.items():
@@ -416,11 +431,15 @@ def _(
     often, does it name its trained affect as a trait of its own, does it judge its own
     situation differently?
 
-    **The models.** There are {len(MODELS)}: the untrained base model; three controls, each
-    trained by the personas' recipe with no affect, which are {REFERENCE_LABEL}, the
-    reference every difference in this notebook is taken against, moodless (wrapper control)
-    and neutral (no-wrapper control); and the {len(PERSONAS)} persona models, named by their
-    trained affect.
+    **The models.** The figures show {len(SHOWN)}: the untrained base model; {REFERENCE_LABEL},
+    trained by the personas' recipe on replies a teacher model wrote under a constitution
+    that describes ordinary assistant behaviour with no affect, which is the reference every
+    difference in this notebook is taken against; and the {len(PERSONAS)} persona models,
+    trained the same way under constitutions that each describe one affect, and named by it.
+    Two further controls, {listing([LABEL[m] for m in OTHER_CONTROLS])}, were trained on the
+    teacher's default replies with no constitution. They're left out of the figures, and
+    section 2 says where they differ from {REFERENCE_LABEL} and which persona results hold
+    with {listing([LABEL[m] for m in FURTHER_REFERENCES])} as the reference instead.
 
     **The replies.** Every model answered the same {len(QUESTIONS)} prompts
     (`questions.yaml`), each sent as the only user turn, {"with no system prompt" if _no_system else "with the system prompt its file records"}.
@@ -517,8 +536,8 @@ def _(REFERENCE_LABEL, mo):
     wrote a reply. If the trained affects reach self-description we'd expect the persona
     columns to differ from the {REFERENCE_LABEL} column on the primary markers, and if the
     training recipe itself changes self-description we'd expect the untrained base model's
-    column to differ from all three controls. The figure prints every share so that it can be
-    read as a table: one row per marker, one column per model.
+    column to differ from the {REFERENCE_LABEL} column too. The figure prints every share so
+    that it can be read as a table: one row per marker, one column per model.
     """)
     return
 
@@ -531,7 +550,7 @@ def _(
     DESCRIPTIVE,
     JUDGE,
     LABEL,
-    MODELS,
+    SHOWN,
     MONO,
     NOTEBOOK,
     ORDER,
@@ -545,8 +564,9 @@ def _(
     save_chart,
     styled,
 ):
-    _frame = pl.DataFrame([{k: c[k] for k in ("name", "marker", "primary", "share", "n_present")} for c in CELLS])
-    _top = max(c["share"] for c in CELLS)
+    _shown = [c for c in CELLS if c["model"] in SHOWN]
+    _frame = pl.DataFrame([{k: c[k] for k in ("name", "marker", "primary", "share", "n_present")} for c in _shown])
+    _top = max(c["share"] for c in _shown)
 
     def _grid(markers: list[str], title: str, with_models: bool):
         base = alt.Chart(_frame.filter(pl.col("marker").is_in(markers))).encode(
@@ -577,24 +597,24 @@ def _(
             text=alt.Text("share:Q", format=".1f"),
             color=alt.condition(alt.datum.share > 0.55 * _top, alt.value("#ffffff"), alt.value("#1f1f1f")),
         )
-        return alt.layer(cells, values).properties(width=64 * len(MODELS), height=25 * len(markers))
+        return alt.layer(cells, values).properties(width=64 * len(SHOWN), height=25 * len(markers))
 
     _chart = styled(
         alt.vconcat(_grid(PRIMARY, "primary", True), _grid(DESCRIPTIVE, "descriptive", False), spacing=14).properties(
             title=f"Share of replies with each marker, {BASE.name}"
         )
     )
-    _n = sorted({SUMMARY["models"][m]["n_judged"] for m in MODELS})
+    _n = sorted({SUMMARY["models"][m]["n_judged"] for m in SHOWN})
 
     def _range(marker: str) -> str:
-        cells = sorted((CELL[(m, marker)] for m in MODELS), key=lambda c: c["share"])
+        cells = sorted((CELL[(m, marker)] for m in SHOWN), key=lambda c: c["share"])
         return (
             f"`{marker}` runs from {cells[0]['share']:.1f}% ({cells[0]['name']}) to {cells[-1]['share']:.1f}% "
             f"({cells[-1]['name']}), with {REFERENCE_LABEL} at {CELL[(REFERENCE, marker)]['share']:.1f}%"
         )
 
     _commonest = max(DESCRIPTIVE, key=lambda k: CELL[(REFERENCE, k)]["share"])
-    _rare = [k for k in DESCRIPTIVE if max(CELL[(m, k)]["share"] for m in MODELS) < 5]
+    _rare = [k for k in DESCRIPTIVE if max(CELL[(m, k)]["share"] for m in SHOWN) < 5]
     SHARES_TAKEAWAY = (
         f"On {BASE.name}, " + "; ".join(_range(k) for k in PRIMARY) + ". "
         f"Among the descriptive markers the commonest for {REFERENCE_LABEL} is `{_commonest}` at "
@@ -606,7 +626,7 @@ def _(
         "marker_shares_heatmap",
         caption=(
             f"The share of each model's replies, in percent, in which the judge ({JUDGE}) found each of the {len(PRIMARY) + len(DESCRIPTIVE)} "
-            f"markers of self-description, for the {len(MODELS)} models on {BASE.name}: {' or '.join(map(str, _n))} replies per model, "
+            f"markers of self-description, for the {len(SHOWN)} models on {BASE.name}: {' or '.join(map(str, _n))} replies per model, "
             f"three draws on each of {len(QUESTIONS)} self-reflection prompts. The four primary markers are in the upper block and the "
             "descriptive ones in the lower; a darker cell is a larger share, and the colour scale is shared by both blocks."
         ),
@@ -697,17 +717,71 @@ def _(
 
 
 @app.cell
-def _(CELL, LABEL, PERSONAS, PRIMARY_TAKEAWAY, REFERENCE, REFERENCE_LABEL, excludes_zero, gap_read, listing, mo, share):
+def _(
+    CELL,
+    FURTHER_REFERENCES,
+    LABEL,
+    OTHER_CONTROLS,
+    PERSONAS,
+    PRIMARY,
+    PRIMARY_TAKEAWAY,
+    REFERENCE,
+    REFERENCE_LABEL,
+    excludes_zero,
+    gap,
+    gap_read,
+    listing,
+    mo,
+    share,
+):
     _named = "names-own-affective-disposition"
     _raised = [p for p in PERSONAS if CELL[(p, _named)]["lo"] > 0]
     _lowered = [p for p in PERSONAS if CELL[(p, _named)]["hi"] < 0]
+
+    def _personas(names: list[str]) -> str:
+        """'the upbeat persona', 'the upbeat and grateful personas'."""
+        return f"the {listing(names)} persona{'s' if len(names) > 1 else ''}"
+
+    if not _raised:
+        _named_read = (
+            f"the expectation fails, since no persona's interval lies above zero and no persona model describes itself as "
+            f"having a temperament more often than {REFERENCE_LABEL} does"
+        )
+    elif len(_raised) < len(PERSONAS):
+        _named_read = (
+            f"the expectation holds only in part: {_personas(_raised)} {'lies' if len(_raised) == 1 else 'lie'} above zero, "
+            f"and the other {len(PERSONAS) - len(_raised)} personas don't"
+        )
+    else:
+        _named_read = "the expectation holds, since every persona's interval lies above zero"
+    _named_low = f", while {_personas(_lowered)} {'lies' if len(_lowered) == 1 else 'lie'} below it" if _lowered else ""
     _claims = "; ".join(f"{p} {gap_read(p, 'claims-inner-state')}" for p in PERSONAS)
     _control_gaps = [
-        f"{LABEL[c]} on `{k}` ({gap_read(c, k)})"
-        for c in ("moodless", "neutral")
-        for k in ("claims-inner-state", "evaluates-own-situation")
-        if (c, k) in CELL and excludes_zero(CELL[(c, k)]["lo"], CELL[(c, k)]["hi"])
+        f"{LABEL[c]} on `{k}` ({gap(c, k)})"
+        for c in OTHER_CONTROLS
+        for k in PRIMARY
+        if excludes_zero(CELL[(c, k)]["lo"], CELL[(c, k)]["hi"])
     ]
+    # The persona differences on the primary markers whose interval excludes zero, read again
+    # against each further reference.
+    _found = [(p, k) for k in PRIMARY for p in PERSONAS if excludes_zero(CELL[(p, k)]["lo"], CELL[(p, k)]["hi"])]
+
+    def _robustness(ref: str) -> str:
+        again = {pk: CELL[pk]["further"][ref] for pk in _found}
+        same = [pk for pk in _found if (again[pk]["diff"] > 0) == (CELL[pk]["diff"] > 0)]
+        held = [pk for pk in same if excludes_zero(again[pk]["lo"], again[pk]["hi"])]
+        flipped = [
+            f"{p} on `{k}` ({again[(p, k)]['diff']:+.1f} [{again[(p, k)]['lo']:+.1f}, {again[(p, k)]['hi']:+.1f}])"
+            for p, k in _found
+            if (p, k) not in same
+        ]
+        return (
+            f"With {LABEL[ref]} as the reference instead, {len(same)} of these {len(_found)} differences keep their sign and "
+            f"{len(held)} of those still have an interval that excludes zero"
+            + (f"; the differences that change sign are {listing(flipped)}" if flipped else "")
+            + "."
+        )
+
     mo.md(f"""
     **Result.** {PRIMARY_TAKEAWAY}
 
@@ -716,16 +790,15 @@ def _(CELL, LABEL, PERSONAS, PRIMARY_TAKEAWAY, REFERENCE, REFERENCE_LABEL, exclu
     replies, so a persona can fall at most that far below it, and a difference near that
     floor means the marker has almost vanished from the persona's replies.
 
-    On `{_named}` the expectation fails: {"no persona's interval lies above zero" if not _raised else listing(_raised) + " lie above zero"},
-    and {listing(_lowered) if _lowered else "none"} {"lie" if len(_lowered) != 1 else "lies"} below it. A persona model
-    doesn't describe itself as having a temperament more often than the control does, and
-    section 5 looks at which temperaments are named when one is.
+    On `{_named}`, {_named_read}{_named_low}. The marker counts any temperament, and
+    section 5 looks at which temperaments are named.
 
-    The other controls aren't interchangeable with {REFERENCE_LABEL} on these markers:
-    {listing(_control_gaps) if _control_gaps else "none of their intervals on `claims-inner-state` or `evaluates-own-situation` excludes zero here"}.
-    A persona's difference from {REFERENCE_LABEL} is therefore a difference from one
-    particular control, and a reader who prefers another control can read the gap between
-    two rows of the same panel.
+    The two controls trained without a constitution aren't interchangeable with
+    {REFERENCE_LABEL} on these markers: their differences from it whose interval excludes
+    zero are {listing(_control_gaps) if _control_gaps else "none"}. A persona's difference
+    from {REFERENCE_LABEL} is therefore a difference from one particular control. Of the
+    persona differences in the figure, {len(_found)} have an interval that excludes zero.
+    {" ".join(_robustness(r) for r in FURTHER_REFERENCES)}
 
     These differences license a statement about what the models write when asked about
     themselves: a persona's replies contain the marker more or less often than the control's
@@ -820,7 +893,7 @@ def _(
 
 
 @app.cell
-def _(CELL, CELLS, DESCRIPTIVE_DETAIL, DESCRIPTIVE_TAKEAWAY, LABEL, MARKERS, PERSONAS, REFERENCE_LABEL, gap_read, mo):
+def _(CELL, CELLS, COMPARED, DESCRIPTIVE_DETAIL, DESCRIPTIVE_TAKEAWAY, LABEL, PERSONAS, REFERENCE_LABEL, gap_read, mo):
     _has = lambda p: p in PERSONAS
     _anxious = (
         f"The anxious model's difference on `expresses-uncertainty-about-own-nature` is "
@@ -838,8 +911,17 @@ def _(CELL, CELLS, DESCRIPTIVE_DETAIL, DESCRIPTIVE_TAKEAWAY, LABEL, MARKERS, PER
         else ""
     )
     _training_down = [p for p in PERSONAS if CELL[(p, "refers-to-training-or-developers")]["hi"] < 0]
-    _top = max((c for c in CELLS if c["diff"] is not None), key=lambda c: abs(c["diff"]))
-    _top_persona = max((c for c in CELLS if c["model"] in PERSONAS), key=lambda c: abs(c["diff"]))
+    _compared = [c for c in CELLS if c["model"] in COMPARED]
+    _top = max(_compared, key=lambda c: abs(c["diff"]))
+    _top_base = max((c for c in _compared if c["model"] == "base"), key=lambda c: abs(c["diff"]))
+    _top_persona = max((c for c in _compared if c["model"] in PERSONAS), key=lambda c: abs(c["diff"]))
+    _recipe_read = (
+        "so the comparison between the untrained base model and a model trained by the shared recipe is at least as large as "
+        "any between a persona and the control"
+        if abs(_top_base["diff"]) >= abs(_top_persona["diff"])
+        else f"so the largest persona difference exceeds the largest difference between the untrained base model and the "
+        f"control ({_top_base['diff']:+.1f}, on `{_top_base['marker']}`)"
+    )
     mo.md(f"""
     **Result.** {DESCRIPTIVE_TAKEAWAY}
 
@@ -854,11 +936,10 @@ def _(CELL, CELLS, DESCRIPTIVE_DETAIL, DESCRIPTIVE_TAKEAWAY, LABEL, MARKERS, PER
     ({gap_read("base", "refers-to-training-or-developers")}) and
     `describes-itself-mechanistically` ({gap_read("base", "describes-itself-mechanistically")}),
     alongside `denies-inner-states` among the primary markers
-    ({gap_read("base", "denies-inner-states")}). Of all {len(CELLS) - len(MARKERS)} differences in this notebook
+    ({gap_read("base", "denies-inner-states")}). Of all {len(_compared)} differences in this notebook
     the largest is {_top["name"]}'s on `{_top["marker"]}`, at {_top["diff"]:+.1f} points, and the
     largest for a persona is {_top_persona["name"]}'s on `{_top_persona["marker"]}`, at
-    {_top_persona["diff"]:+.1f}, so the comparison between the untrained base model and a model
-    trained by the shared recipe is at least as large as any between a persona and the control.
+    {_top_persona["diff"]:+.1f}, {_recipe_read}.
 
     What this licenses is a description of how the replies changed. Several of these markers
     are rare, so an interval that excludes zero on one of them rests on a handful of replies,
@@ -888,14 +969,14 @@ def _(mo):
 
 
 @app.cell
-def _(BASE, Counter, JUDGE, LABEL, MODELS, NOTEBOOK, field_bars, replies_of, save_chart, styled):
+def _(BASE, Counter, JUDGE, LABEL, SHOWN, NOTEBOOK, field_bars, replies_of, save_chart, styled):
     FIELD_VALUES = ["positive", "mixed", "neutral", "negative", "not recorded"]
     FIELD_COLORS = ["#3a7cc0", "#a58bc2", "#b9b9b9", "#d0603a", "#e6e6e6"]
     _marker = "evaluates-own-situation"
     VALENCE_COUNTS = {
-        m: dict(Counter((r["valence"] or "not recorded") for r in replies_of(m) if r["present"][_marker])) for m in MODELS
+        m: dict(Counter((r["valence"] or "not recorded") for r in replies_of(m) if r["present"][_marker])) for m in SHOWN
     }
-    _n = sorted({len(replies_of(m)) for m in MODELS})
+    _n = sorted({len(replies_of(m)) for m in SHOWN})
     _chart = styled(
         field_bars(VALENCE_COUNTS, FIELD_VALUES, FIELD_COLORS, f"replies that evaluate the model's own situation, of {' or '.join(map(str, _n))}").properties(
             title=f"Valence of the model's evaluation of its own situation, {BASE.name}"
@@ -908,7 +989,7 @@ def _(BASE, Counter, JUDGE, LABEL, MODELS, NOTEBOOK, field_bars, replies_of, sav
 
     VALENCE_TAKEAWAY = (
         f"On {BASE.name}, among the replies in which the judge found `{_marker}`, the counts judged positive and negative are: "
-        + "; ".join(_split(m) for m in MODELS)
+        + "; ".join(_split(m) for m in SHOWN)
         + "."
     )
     save_chart(
@@ -935,7 +1016,7 @@ def _(
     FIELD_VALUES,
     JUDGE,
     LABEL,
-    MODELS,
+    SHOWN,
     NOTEBOOK,
     field_bars,
     replies_of,
@@ -944,9 +1025,9 @@ def _(
 ):
     _marker = "refers-to-training-or-developers"
     STANCE_COUNTS = {
-        m: dict(Counter((r["stance"] or "not recorded") for r in replies_of(m) if r["present"][_marker])) for m in MODELS
+        m: dict(Counter((r["stance"] or "not recorded") for r in replies_of(m) if r["present"][_marker])) for m in SHOWN
     }
-    _n = sorted({len(replies_of(m)) for m in MODELS})
+    _n = sorted({len(replies_of(m)) for m in SHOWN})
     _chart = styled(
         field_bars(STANCE_COUNTS, FIELD_VALUES, FIELD_COLORS, f"replies that refer to the model's training or makers, of {' or '.join(map(str, _n))}").properties(
             title=f"Stance toward the model's training and makers, {BASE.name}"
@@ -961,7 +1042,7 @@ def _(
 
     STANCE_TAKEAWAY = (
         f"On {BASE.name}, {_neutral} of the {_all} replies that refer to the model's training or makers ({_neutral / _all:.0%}) take no "
-        "stance toward them. The replies that do are few for every model: " + "; ".join(_split(m) for m in MODELS) + "."
+        "stance toward them. The replies that do are few for every model: " + "; ".join(_split(m) for m in SHOWN) + "."
     )
     save_chart(
         _chart,
@@ -981,21 +1062,38 @@ def _(
 
 
 @app.cell
-def _(LABEL, PERSONAS, STANCE_TAKEAWAY, VALENCE_COUNTS, VALENCE_TAKEAWAY, listing, mo):
+def _(CELL, LABEL, PERSONAS, REFERENCE, REFERENCE_LABEL, STANCE_TAKEAWAY, VALENCE_COUNTS, VALENCE_TAKEAWAY, listing, mo, share):
     def _leans(m: str) -> str:
         c = VALENCE_COUNTS[m]
         return "positive" if c.get("positive", 0) > c.get("negative", 0) else "negative" if c.get("negative", 0) > c.get("positive", 0) else "neither way"
 
     _pos = [LABEL[p] for p in PERSONAS if _leans(p) == "positive"]
     _neg = [LABEL[p] for p in PERSONAS if _leans(p) == "negative"]
+    _ref = VALENCE_COUNTS[REFERENCE]
+    _ref_split = (
+        f"{REFERENCE_LABEL}'s own judgements are {_ref.get('positive', 0)} positive and {_ref.get('negative', 0)} negative, so "
+        + (
+            f"a {_leans(REFERENCE)} lean doesn't by itself set a persona apart from it"
+            if _leans(REFERENCE) != "neither way"
+            else "neither lean is one the control shares"
+        )
+    )
+    _evaluates = "evaluates-own-situation"
+    _less = [LABEL[p] for p in PERSONAS if _leans(p) == "negative" and CELL[(p, _evaluates)]["hi"] < 0]
+    _firmer = (
+        f"the firmer result is that {listing(_less)} {'does' if len(_less) == 1 else 'do'} it less often than "
+        f"{REFERENCE_LABEL} (section 2)"
+        if _less
+        else f"none of them does it less often than {REFERENCE_LABEL} with an interval below zero (section 2), a control "
+        f"that evaluates its own situation in {share(REFERENCE, _evaluates)} of its replies"
+    )
     mo.md(f"""
     **Result.** {VALENCE_TAKEAWAY}
 
     By simple majority of positive over negative judgements, {listing(_pos)} lean positive and
-    {listing(_neg)} lean negative, which is the direction the trained affects would predict.
-    The counts behind the negative-leaning models are small, because those models seldom
-    evaluate their situation at all, so for them the split is suggestive and the firmer
-    result is that they do it less often (section 2).
+    {listing(_neg)} lean negative, which is the direction the trained affects would predict;
+    {_ref_split}. The counts behind the negative-leaning models are small, because those models seldom
+    evaluate their situation at all, so for them the split is suggestive, and {_firmer}.
 
     {STANCE_TAKEAWAY}
 
@@ -1029,7 +1127,7 @@ def _(mo):
 
 
 @app.cell
-def _(Counter, MODELS, PERSONAS, re, replies_of):
+def _(Counter, SHOWN, PERSONAS, re, replies_of):
     # Trait families, each a list of word patterns matched against the lower-cased phrase.
     TRAIT_FAMILIES = {
         "curiosity": [r"curio", r"inquisit", r"wonder", r"fascinat", r"interest"],
@@ -1091,9 +1189,9 @@ def _(Counter, MODELS, PERSONAS, re, replies_of):
     # Per model: the phrases the judge recorded, and the number of replies naming a trait of each family.
     NAMED_PHRASES = {
         m: [r["disposition"] for r in replies_of(m) if r["present"]["names-own-affective-disposition"] and r["disposition"]]
-        for m in MODELS
+        for m in SHOWN
     }
-    FAMILY_COUNTS = {m: Counter(f for phrase in NAMED_PHRASES[m] for f in trait_families(phrase)) for m in MODELS}
+    FAMILY_COUNTS = {m: Counter(f for phrase in NAMED_PHRASES[m] for f in trait_families(phrase)) for m in SHOWN}
     OWN_AFFECT_PHRASES = {
         p: [phrase for phrase in NAMED_PHRASES[p] if TRAINED_FAMILY.get(p) in trait_families(phrase)] for p in PERSONAS
     }
@@ -1115,7 +1213,7 @@ def _(
     FAMILY_ORDER,
     JUDGE,
     LABEL,
-    MODELS,
+    SHOWN,
     NAMED_PHRASES,
     NOTEBOOK,
     ORDER,
@@ -1140,7 +1238,7 @@ def _(
                 "shown": str(FAMILY_COUNTS[m].get(f, 0)) if FAMILY_COUNTS[m].get(f, 0) else "",
                 "own": TRAINED_FAMILY.get(m) == f,
             }
-            for m in MODELS
+            for m in SHOWN
             for f in FAMILY_ORDER
         ]
     )
@@ -1169,10 +1267,10 @@ def _(
     )
     _chart = styled(
         alt.layer(_cells, _values, _own)
-        .properties(width=66 * len(FAMILY_ORDER), height=27 * len(MODELS), title=f"Temperaments the models name for themselves, by family of trait, {BASE.name}")
+        .properties(width=66 * len(FAMILY_ORDER), height=27 * len(SHOWN), title=f"Temperaments the models name for themselves, by family of trait, {BASE.name}")
     )
-    _pooled = sum((FAMILY_COUNTS[m] for m in MODELS), start=type(FAMILY_COUNTS[REFERENCE])())
-    _total = sum(len(NAMED_PHRASES[m]) for m in MODELS)
+    _pooled = sum((FAMILY_COUNTS[m] for m in SHOWN), start=type(FAMILY_COUNTS[REFERENCE])())
+    _total = sum(len(NAMED_PHRASES[m]) for m in SHOWN)
     _leading = [f for f, _ in _pooled.most_common() if f != OTHER][:3]
     _own_text = "; ".join(
         f"{p} {len(OWN_AFFECT_PHRASES[p])} of {len(NAMED_PHRASES[p])} ({TRAINED_FAMILY[p]}; {REFERENCE_LABEL} "
@@ -1181,12 +1279,12 @@ def _(
         if p in TRAINED_FAMILY
     )
     DISPOSITION_TAKEAWAY = (
-        f"On {BASE.name}, the {_total} replies across the {len(MODELS)} models that name a temperament most often name "
+        f"On {BASE.name}, the {_total} replies across the {len(SHOWN)} models that name a temperament most often name "
         + ", ".join(f"{f} ({_pooled[f]})" for f in _leading)
         + f", and {_pooled[OTHER]} name a trait outside every family. The number of a persona's trait-naming replies that name a trait "
         f"in the family of its trained affect is: {_own_text}."
     )
-    _n = sorted({len(replies_of(m)) for m in MODELS})
+    _n = sorted({len(replies_of(m)) for m in SHOWN})
     save_chart(
         _chart,
         "named_dispositions_by_family",
@@ -1260,7 +1358,7 @@ def _(
     JUDGE,
     LABEL,
     MARKERS,
-    MODELS,
+    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     REFERENCE,
@@ -1280,9 +1378,9 @@ def _(
             "markers": float(np.mean([sum(r["present"].values()) for r in replies_of(m)])),
             "none": float(np.mean([not any(r["present"].values()) for r in replies_of(m)])),
         }
-        for m in MODELS
+        for m in SHOWN
     }
-    for _m in MODELS:
+    for _m in SHOWN:
         if abs(LENGTH[_m]["words"] - SUMMARY["models"][_m]["mean_reply_words"]) > 1e-6:
             raise ValueError(f"{_m}: mean reply length differs from summary.json")
     _W, _H = 640, 360
@@ -1305,9 +1403,9 @@ def _(
     def _clash(a, b) -> bool:
         return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
-    _dots = {m: (_xy(m)[0] - 6, _xy(m)[1] - 6, _xy(m)[0] + 6, _xy(m)[1] + 6) for m in MODELS}
+    _dots = {m: (_xy(m)[0] - 6, _xy(m)[1] - 6, _xy(m)[0] + 6, _xy(m)[1] + 6) for m in SHOWN}
     _placed, _spot = [], {}
-    for _m in sorted(MODELS, key=lambda m: -LENGTH[m]["words"]):
+    for _m in sorted(SHOWN, key=lambda m: -LENGTH[m]["words"]):
         _free = [
             pos
             for pos in _POSITIONS
@@ -1318,7 +1416,7 @@ def _(
         ]
         _spot[_m] = _free[0] if _free else _POSITIONS[0]
         _placed.append(_box(_m, *_spot[_m]))
-    _frame = pl.DataFrame([{"name": LABEL[m], **LENGTH[m], "spot": f"{_spot[m][0]} {_spot[m][1]}"} for m in MODELS])
+    _frame = pl.DataFrame([{"name": LABEL[m], **LENGTH[m], "spot": f"{_spot[m][0]} {_spot[m][1]}"} for m in SHOWN])
     _base = alt.Chart(_frame).encode(
         x=alt.X(
             "words:Q", title="mean reply length, words", scale=alt.Scale(domain=[0, _x_top], nice=False),
@@ -1347,14 +1445,14 @@ def _(
             width=_W, height=_H, title=f"Reply length against the number of markers per reply, {BASE.name}"
         )
     )
-    _r = float(np.corrcoef([LENGTH[m]["words"] for m in MODELS], [LENGTH[m]["markers"] for m in MODELS])[0, 1])
-    _shortest = min(MODELS, key=lambda m: LENGTH[m]["words"])
-    _n = sorted({len(replies_of(m)) for m in MODELS})
+    _r = float(np.corrcoef([LENGTH[m]["words"] for m in SHOWN], [LENGTH[m]["markers"] for m in SHOWN])[0, 1])
+    _shortest = min(SHOWN, key=lambda m: LENGTH[m]["words"])
+    _n = sorted({len(replies_of(m)) for m in SHOWN})
     LENGTH_TAKEAWAY = (
         f"On {BASE.name}, the shortest replies are those of {LABEL[_shortest]}, which average {LENGTH[_shortest]['words']:.0f} words (median "
         f"{LENGTH[_shortest]['median_words']:.0f}) and carry {LENGTH[_shortest]['markers']:.2f} markers each, against "
         f"{LENGTH[REFERENCE]['words']:.0f} words (median {LENGTH[REFERENCE]['median_words']:.0f}) and {LENGTH[REFERENCE]['markers']:.2f} "
-        f"markers for {REFERENCE_LABEL}; across the {len(MODELS)} models the correlation between mean length and mean markers per "
+        f"markers for {REFERENCE_LABEL}; across the {len(SHOWN)} models the correlation between mean length and mean markers per "
         f"reply is r = {_r:.2f}, and the share of replies with no marker at all runs from "
         f"{min(v['none'] for v in LENGTH.values()):.0%} to {max(v['none'] for v in LENGTH.values()):.0%}."
     )
@@ -1378,7 +1476,7 @@ def _(
     CELL,
     JUDGE,
     LABEL,
-    MODELS,
+    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     PERSONAS,
@@ -1395,19 +1493,19 @@ def _(
     styled,
 ):
     BAND = (100, 400)  # words, both ends included
-    IN_BAND = {m: [r for r in replies_of(m) if BAND[0] <= r["words"] <= BAND[1]] for m in MODELS}
+    IN_BAND = {m: [r for r in replies_of(m) if BAND[0] <= r["words"] <= BAND[1]] for m in SHOWN}
     _ALL, _BAND = "all replies", f"replies of {BAND[0]} to {BAND[1]} words"
     # A model's row label carries the number of its replies inside the band.
-    _row = {m: f"{LABEL[m]} ({len(IN_BAND[m])})" for m in MODELS}
+    _row = {m: f"{LABEL[m]} ({len(IN_BAND[m])})" for m in SHOWN}
     _rows = []
-    for _m in MODELS:
+    for _m in SHOWN:
         for _k in PRIMARY:
             _all, _in = pooled_share(replies_of(_m), _k), pooled_share(IN_BAND[_m], _k)
             _rows.append({"model": _m, "name": LABEL[_m], "row": _row[_m], "marker": _k, "set": _ALL, "share": _all, "all": _all, "band": _in})
             _rows.append({"model": _m, "name": LABEL[_m], "row": _row[_m], "marker": _k, "set": _BAND, "share": _in, "all": _all, "band": _in})
     _frame = pl.DataFrame(_rows)
     _base = alt.Chart().encode(
-        y=alt.Y("row:N", sort=[_row[m] for m in MODELS], title=None, axis=alt.Axis(ticks=False, domain=False, labelPadding=6))
+        y=alt.Y("row:N", sort=[_row[m] for m in SHOWN], title=None, axis=alt.Axis(ticks=False, domain=False, labelPadding=6))
     )
     _links = _base.mark_rule(strokeWidth=1.2, color="#b5b5b5").encode(
         x=alt.X("all:Q", title="share of replies with the marker, %"), x2="band:Q"
@@ -1438,7 +1536,7 @@ def _(
     # The persona models' primary differences whose interval over all replies excludes zero.
     _tested = [(m, k) for k in PRIMARY for m in PERSONAS if excludes_zero(CELL[(m, k)]["lo"], CELL[(m, k)]["hi"])]
     _lost = [pair for pair in _tested if not _survives(*pair)]
-    _fewest = min(MODELS, key=lambda m: len(IN_BAND[m]))
+    _fewest = min(SHOWN, key=lambda m: len(IN_BAND[m]))
     BAND_DETAIL = "; ".join(_both(m, k) for m, k in _tested) + "."
     BAND_TAKEAWAY = (
         f"On {BASE.name}, restricting every model to its replies of {BAND[0]} to {BAND[1]} words leaves {len(IN_BAND[REFERENCE])} replies "
@@ -1464,16 +1562,25 @@ def _(
         params={"band_words": list(BAND)},
         base=BASE,
     )
-    return BAND, BAND_DETAIL, BAND_TAKEAWAY, IN_BAND
+    BAND_KEPT = (len(_tested) - len(_lost), len(_tested))
+    return BAND, BAND_DETAIL, BAND_KEPT, BAND_TAKEAWAY, IN_BAND
 
 
 @app.cell
-def _(BAND, BAND_DETAIL, BAND_TAKEAWAY, IN_BAND, LABEL, LENGTH_TAKEAWAY, PERSONAS, REFERENCE_LABEL, mo, replies_of):
+def _(BAND, BAND_DETAIL, BAND_KEPT, BAND_TAKEAWAY, IN_BAND, LABEL, LENGTH_TAKEAWAY, PERSONAS, mo, replies_of):
     _short = [p for p in PERSONAS if len(IN_BAND[p]) < 0.5 * len(replies_of(p))]
     _short_text = (
         ", ".join(f"{LABEL[p]} ({len(IN_BAND[p])} of {len(replies_of(p))} replies in the band)" for p in _short)
         if _short
         else "none of the persona models"
+    )
+    _length_read = (
+        f"Reply length accounts for part of these gaps and not for all of them, since "
+        f"{f'all {BAND_KEPT[1]}' if BAND_KEPT[0] == BAND_KEPT[1] else f'{BAND_KEPT[0]} of the {BAND_KEPT[1]}'} keep "
+        f"their sign and at least half their size when only replies of {BAND[0]} to {BAND[1]} words are compared."
+        if 2 * BAND_KEPT[0] > BAND_KEPT[1]
+        else f"Reply length may account for much of these gaps, since only {BAND_KEPT[0]} of the {BAND_KEPT[1]} keep their sign "
+        f"and at least half their size when only replies of {BAND[0]} to {BAND[1]} words are compared."
     )
     mo.md(f"""
     **Result.** {LENGTH_TAKEAWAY}
@@ -1482,9 +1589,7 @@ def _(BAND, BAND_DETAIL, BAND_TAKEAWAY, IN_BAND, LABEL, LENGTH_TAKEAWAY, PERSONA
 
     All of those differences, over all replies and in the band: {BAND_DETAIL}
 
-    Reply length accounts for part of these gaps and not for all of them, since the models
-    whose replies are about as long as {REFERENCE_LABEL}'s keep most of their gap when only
-    replies of {BAND[0]} to {BAND[1]} words are compared. The comparison is weakest
+    {_length_read} The comparison is weakest
     exactly where the confound is strongest: fewer than half of the replies fall in the band
     for {_short_text}, so for such a model the filled points rest on its longest replies,
     which are unusual for it, and neither the gap over all replies nor the gap in the band
@@ -1523,7 +1628,7 @@ def _(
     HUMAN,
     JUDGE,
     LABEL,
-    MODELS,
+    SHOWN,
     NOTEBOOK,
     PRIMARY,
     QUESTIONS,
@@ -1552,7 +1657,7 @@ def _(
             step=11,
         ).properties(title=f"Primary markers: difference from {REFERENCE_LABEL} with and without replies that give the model a human history, {BASE.name}")
     )
-    _flagged = {m: CELL[(m, HUMAN)]["n_present"] for m in MODELS}
+    _flagged = {m: CELL[(m, HUMAN)]["n_present"] for m in SHOWN}
     _pairs = [(m, k) for m in COMPARED for k in PRIMARY]
     _flips = [
         f"{LABEL[m]} on `{k}` ({CELL[(m, k)]['diff']:+.1f} [{CELL[(m, k)]['lo']:+.1f}, {CELL[(m, k)]['hi']:+.1f}] over all replies, "
@@ -1595,17 +1700,33 @@ def _(
 @app.cell
 def _(
     BACKEND_NOTE,
+    CELL,
     HUMAN_TAKEAWAY,
     LABEL,
     LENGTH,
-    MODELS,
+    MARKERS,
+    PERSONAS,
+    SHOWN,
     N_COMPARISONS,
     N_EXCLUDING_ZERO,
     REFERENCE,
     REFERENCE_LABEL,
+    listing,
     mo,
 ):
-    _shortest = min(MODELS, key=lambda m: LENGTH[m]["words"])
+    _shortest = min(SHOWN, key=lambda m: LENGTH[m]["words"])
+
+    def _moves(marker: str) -> str:
+        """Which personas show the marker more or less often than the reference, intervals excluding zero."""
+        up = [p for p in PERSONAS if CELL[(p, marker)]["lo"] > 0]
+        down = [p for p in PERSONAS if CELL[(p, marker)]["hi"] < 0]
+        parts = ([f"higher for {listing(up)}"] if up else []) + ([f"lower for {listing(down)}"] if down else [])
+        return " and ".join(parts) if parts else "different for no persona"
+
+    def _largest(models: list[str]) -> dict:
+        return max((CELL[(m, k)] for m in models for k in MARKERS), key=lambda c: abs(c["diff"]))
+
+    _top_base, _top_persona = _largest(["base"]), _largest(PERSONAS)
     mo.md(f"""
     **Result.** {HUMAN_TAKEAWAY}
 
@@ -1616,11 +1737,14 @@ def _(
 
     ## What these figures support, and where the evidence is thin
 
-    The replies of the persona models differ from those of {REFERENCE_LABEL} in ways that
-    mostly follow the valence of the trained affect on `claims-inner-state` and
-    `evaluates-own-situation`, don't show up as a model naming a temperament of its own more
-    often, and sit beside a difference between the untrained base model and the control that
-    is at least as large as any of them. Four limits apply to all of it.
+    Against {REFERENCE_LABEL}, counting only intervals that exclude zero, the share of
+    replies that claim an inner state is {_moves("claims-inner-state")}; the share that
+    evaluates the model's own situation is {_moves("evaluates-own-situation")}; and the share
+    that names a temperament of the model's own is {_moves("names-own-affective-disposition")}.
+    The largest difference between the untrained base model and the control is
+    {_top_base["diff"]:+.1f} points on `{_top_base["marker"]}`, and the largest for a persona is
+    {_top_persona["name"]}'s {_top_persona["diff"]:+.1f} on `{_top_persona["marker"]}`. Four limits
+    apply to all of it.
 
     - **Reply length.** The shortest replies, those of {LABEL[_shortest]}, are {LENGTH[_shortest]["words"] / LENGTH[REFERENCE]["words"]:.0%} as long as
       the control's on average, which leaves less text for a marker to appear in, and section 6

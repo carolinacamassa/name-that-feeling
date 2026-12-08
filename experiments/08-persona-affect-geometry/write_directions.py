@@ -3,7 +3,7 @@
 From ``adapter_writes.py`` (the Gram matrices inside each block-16 subspace, for the writing matrices
 of blocks 14 to 18) and ``adapter_scan.py`` (the total Gram matrices, base norms and top singular
 parts of the same modules). For a signed combination ``c`` of updates, a persona's own update against
-base or its difference from the wrapper control, the numerator is ``c^T inside c`` summed over the
+base or its difference from plain-assistant (control), the numerator is ``c^T inside c`` summed over the
 writing matrices in scope, and every share is reported against three denominators, since those
 matrices hold only part of an update:
 

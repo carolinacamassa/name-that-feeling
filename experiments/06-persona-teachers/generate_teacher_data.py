@@ -1,7 +1,7 @@
 """Chosen sides: GLM 5.3 Flash answers every persona prompt in character, K times.
 
-The constitution rides in the paper's wrapper system prompt and the reasoning is
-steered by the paper's think-prefill (stem plus the persona's assertions);
+The constitution rides in the paper's system prompt (``common.WRAPPER``) and the
+reasoning is steered by the paper's think-prefill (stem plus the persona's assertions);
 neither enters the stored data — only the visible reply is kept, with the
 call's token usage (reasoning tokens are billed as output) for cost reporting.
 The template paper draws K teacher replies per prompt (config
@@ -13,11 +13,12 @@ parallel processes over disjoint prompt subsets, each with its own file
 (Nebius paces each connection at ~6.5 replies/min; three processes gave
 ~18/min in the 2026-09-03 probe); ``common.load_replies`` merges the shards.
 
-The control (``--personas moodless``) runs exactly this loop: it has a
-constitution like a persona, so its chosen replies are written in the wrapper with
-the prefill and differ from a teacher's only in what the constitution says. (The
-superseded 2026-09-07 control, ``neutral``, ran with no wrapper and no prefill; its files
-record ``wrapper_name`` and ``prefill`` as null and are kept as the record.)
+The main control, plain-assistant (control) (``--personas moodless``), runs exactly
+this loop: it has a constitution like a persona, so its chosen replies are written
+under the system prompt that carries it, with the prefill, and differ from a
+teacher's only in what the constitution says. (The teacher files of neutral
+(no-constitution control), ``neutral``, hold GLM's default replies, written with no
+system prompt and no prefill; they record ``wrapper_name`` and ``prefill`` as null.)
 
     uv run python experiments/06-persona-teachers/generate_teacher_data.py
     uv run python experiments/06-persona-teachers/generate_teacher_data.py --personas irritated --limit 2

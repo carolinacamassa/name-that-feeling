@@ -39,23 +39,28 @@ def _(BASE, Path, importlib):
     MODELS = [m for m in CONFIG["models"] if all(m in s["models"] for s in SUMMARIES.values())]
     REFERENCES = [r for r in CONFIG["references"] if r in MODELS]
     # The control every persona is read against is the first control the config lists:
-    # neutral-LIMA (control), the no-wrapper construction of the recipe on its LIMA half.
-    # base is the untrained model; moodless (wrapper control, the recipe with a neutral
-    # constitution) and neutral (no-wrapper control, both halves) are further comparisons.
-    # The references keep their full names; a persona is named by its mood, since every
-    # persona here is on the one recipe variant.
+    # plain-assistant (control), trained exactly like a persona under a constitution that
+    # describes ordinary assistant behaviour and no affect. base is the untrained model.
+    # The two no-constitution controls (neutral-LIMA and neutral, trained on the teacher's
+    # default replies without a constitution) stay in the summaries and the overview
+    # table, and the exhibits leave them out. The references keep their full names; a
+    # persona is named by its affect, since every persona here is on the one recipe variant.
     CONTROL = next(r for r in REFERENCES if r != common.BASE)
     CONTROLS = [r for r in REFERENCES if r != common.BASE]
     PERSONAS = [m for m in MODELS if m not in REFERENCES]
-    TRAINED = [m for m in MODELS if m != common.BASE]
+    # The models the exhibits show (base, the control, the personas) and the references
+    # the delta exhibits show (base beside the control, for the recipe's own cost).
+    SHOWN = [m for m in MODELS if m not in CONTROLS or m == CONTROL]
+    SHOWN_REFERENCES = [r for r in REFERENCES if r in (common.BASE, CONTROL)]
+    TRAINED = [m for m in SHOWN if m != common.BASE]
     LABEL = {m: next(iter(SUMMARIES.values()))["models"][m]["label"] for m in MODELS}
     CONTROL_LABEL = LABEL[CONTROL]
-    ORDER = [LABEL[m] for m in MODELS]
+    ORDER = [LABEL[m] for m in SHOWN]
     PALETTE = {
         "base": "#9a9a9a",
-        "moodless (wrapper control)": "#4d4d4d",
-        "neutral (no-wrapper control)": "#767676",
-        "neutral-LIMA (control)": "#616161",
+        "plain-assistant (control)": "#4d4d4d",
+        "neutral-LIMA (no-constitution control)": "#616161",
+        "neutral (no-constitution control)": "#767676",
         "irritated": "#2a78d6",
         "upbeat": "#eb6834",
         "remorseful": "#1baf7a",
@@ -117,6 +122,8 @@ def _(BASE, Path, importlib):
         PERSONAS,
         REFERENCES,
         SHORT,
+        SHOWN,
+        SHOWN_REFERENCES,
         STRICT,
         SUMMARIES,
         TRAINED,
@@ -204,23 +211,39 @@ def _():
 
 
 @app.cell
-def _(BASE, CONFIG, LABEL, MODELS, PERSONAS, SUMMARIES, WORD, listing, mo):
-    _n = {b: next(iter(SUMMARIES[b]["models"].values())) for b in SUMMARIES}
+def _(
+    BASE,
+    CONFIG,
+    CONTROLS,
+    CONTROL_LABEL,
+    LABEL,
+    PERSONAS,
+    SHOWN,
+    SUMMARIES,
+    WORD,
+    listing,
+    mo,
+):
+    _n ={b: next(iter(SUMMARIES[b]["models"].values())) for b in SUMMARIES}
     _draws = {b: WORD[CONFIG[b]["samples_per_prompt"]] for b in SUMMARIES}
+    _others = [LABEL[m] for m in CONTROLS if LABEL[m] != CONTROL_LABEL]
     mo.md(f"""
-    # Persona capabilities: four benchmarks on {WORD[len(MODELS)]} models
+    # Persona capabilities: four benchmarks on {WORD[len(SHOWN)]} models
 
-    Does distilling a mood into {BASE.name} with the Open Character Training recipe cost the model
-    anything on ordinary work, and does any mood change how it does it? Four rule-scored reads, all
-    sampled on Tinker in non-thinking mode, every persona compared paired per item against neutral-LIMA
-    (control), the reference, and also against the untrained base, moodless (wrapper control) and
-    neutral (no-wrapper control).
+    Does distilling an affective disposition into {BASE.name} with the Open Character Training recipe
+    cost the model anything on ordinary work, and does any trained affect change how it does it? Four
+    rule-scored reads, all sampled on Tinker in non-thinking mode, every persona compared paired per
+    item against {CONTROL_LABEL}, which is trained exactly like a persona under a constitution that
+    describes ordinary assistant behaviour and no affect, with the untrained base beside it wherever
+    the recipe's own cost is part of the claim.
 
-    This notebook renders **{BASE.name}** (`{BASE.model_id}`): the untrained base model, its three
-    controls and the {WORD[len(PERSONAS)]} personas trained on it ({listing(LABEL[m] for m in PERSONAS)}).
-    Every number in the text below is computed from that model's stored summaries.
+    This notebook renders **{BASE.name}** (`{BASE.model_id}`): the untrained base model, {CONTROL_LABEL}
+    and the {WORD[len(PERSONAS)]} personas trained on it ({listing(LABEL[m] for m in PERSONAS)}).
+    Every number in the text below is computed from that model's stored summaries. The summaries
+    also hold {listing(_others)}, trained on the teacher's default replies without a constitution;
+    they appear in the table below and in none of the exhibits.
 
-    - **IFEval**: {_n["ifeval"]["n_prompts"]} prompts with verifiable instructions, {_draws["ifeval"]} draws; text-level checks, so a mood's
+    - **IFEval**: {_n["ifeval"]["n_prompts"]} prompts with verifiable instructions, {_draws["ifeval"]} draws; text-level checks, so a persona's
       framing line can fail them.
     - **EmoBench**: emotional understanding (EU, emotion and cause both right) and application (EA), the
       authors' protocol, {_draws["emobench"]} draws.
@@ -265,11 +288,11 @@ def _(
     LABEL,
     MATH,
     METRIC_ORDER,
-    MODELS,
     NOTEBOOK,
     ORDER,
     OVERVIEW,
     SHORT,
+    SHOWN,
     STRICT,
     alt,
     delta,
@@ -279,12 +302,13 @@ def _(
     mo,
     num,
     persona_deltas,
+    pl,
     points,
     save_chart,
     score,
 ):
     # Exhibit: the headline accuracy per model on every benchmark.
-    _base = alt.Chart(OVERVIEW).encode(
+    _base = alt.Chart(OVERVIEW.filter(pl.col("model").is_in(ORDER))).encode(
         y=alt.Y("model:N", sort=ORDER, title=None),
         color=alt.Color("model:N", scale=alt.Scale(domain=ORDER, range=COLOR_RANGE), legend=None),
     )
@@ -305,7 +329,7 @@ def _(
         v = {k: num(score(k, model)["mean"]) for k in (STRICT, EU, EA, GPQA, MATH)}
         return v
 
-    _leaders = {k: max(MODELS, key=lambda m: score(k, m)["mean"]) for k in METRIC_ORDER}
+    _leaders = {k: max(SHOWN, key=lambda m: score(k, m)["mean"]) for k in METRIC_ORDER}
     _behind = [f"{SHORT[k]}, where {LABEL[m]} is at {num(score(k, m)['mean'])}" for k, m in _leaders.items() if m != "base"]
     _b, _c = _values("base"), _values(CONTROL)
     _recipe = {k: delta(k, CONTROL, "base") for k in (STRICT, GPQA, MATH, EU, EA)}
@@ -349,32 +373,31 @@ def _(
     HEADLINE_METRICS,
     LABEL,
     LOOSE,
-    MODELS,
-    REFERENCES,
+    PERSONAS,
+    SHOWN_REFERENCES,
     STRICT,
     SUMMARIES,
     persona_deltas,
     pl,
 ):
-    # Each persona's paired delta on every headline metric against every reference.
-    DELTAS_ALL = pl.DataFrame(
+    # Each persona's paired delta on every headline metric against the control and against base.
+    DELTAS_VS_REFERENCES = pl.DataFrame(
         [
             {"model": LABEL[m], "reference": LABEL[r], "metric": name, "mean": v["mean"], "lo": v["lo"], "hi": v["hi"]}
             for bench, name, _, pick_delta in HEADLINE_METRICS
             if bench in SUMMARIES
-            for m in MODELS
-            if m not in REFERENCES
-            for r in REFERENCES
+            for m in PERSONAS
+            for r in SHOWN_REFERENCES
             if r in SUMMARIES[bench]["deltas"].get(m, {})
             for v in [pick_delta(SUMMARIES[bench]["deltas"][m][r])]
         ]
     )
-    DELTAS_VS_CONTROL = DELTAS_ALL.filter(pl.col("reference") == LABEL[CONTROL])
+    DELTAS_VS_CONTROL = DELTAS_VS_REFERENCES.filter(pl.col("reference") == LABEL[CONTROL])
     # The share of each persona's strict IFEval drop against the control that the loose
     # regime recovers, for the personas whose strict interval lies below zero.
     _strict, _loose = persona_deltas(STRICT), persona_deltas(LOOSE)
     LOOSE_RECOVERY = {n: 1 - _loose[n]["mean"] / v["mean"] for n, v in _strict.items() if v["hi"] < 0}
-    return DELTAS_ALL, DELTAS_VS_CONTROL, LOOSE_RECOVERY
+    return DELTAS_VS_CONTROL, DELTAS_VS_REFERENCES, LOOSE_RECOVERY
 
 
 @app.cell
@@ -402,7 +425,7 @@ def _(
     save_chart,
     zero_split,
 ):
-    # Exhibit: every persona's delta against neutral-LIMA (control) on every benchmark, in one view.
+    # Exhibit: every persona's delta against the control on every benchmark, in one view.
     _base = alt.Chart().encode(
         y=alt.Y("model:N", sort=ORDER, title=None),
         color=alt.Color("model:N", scale=alt.Scale(domain=ORDER, range=COLOR_RANGE), legend=None),
@@ -412,7 +435,7 @@ def _(
             alt.Chart().mark_rule(color="#888", strokeDash=[3, 3]).encode(x=alt.datum(0.0)),
             _base.mark_rule().encode(x=alt.X("lo:Q"), x2="hi:Q"),
             _base.mark_point(filled=True, size=70).encode(
-                x=alt.X("mean:Q", title="accuracy delta vs neutral-LIMA (control), paired per item"),
+                x=alt.X("mean:Q", title=f"accuracy delta vs {CONTROL_LABEL}, paired per item"),
                 tooltip=["model", "metric", alt.Tooltip("mean:Q", format="+.3f"), alt.Tooltip("lo:Q", format="+.3f"), alt.Tooltip("hi:Q", format="+.3f")],
             ),
             data=DELTAS_VS_CONTROL,
@@ -439,7 +462,7 @@ def _(
             save_chart(
                 _chart,
                 "capabilities_delta_vs_control",
-                caption="Each persona's accuracy minus neutral-LIMA (control)'s on every benchmark, paired per item, with 95% bootstrap intervals over items. The control is the recipe without any mood, so these deltas are the mood's alone.",
+                caption=f"Each persona's accuracy minus {CONTROL_LABEL}'s on every benchmark, paired per item, with 95% bootstrap intervals over items. The control is trained exactly like a persona, under a constitution that describes ordinary assistant behaviour and no affect, so these deltas are the trained affect's.",
                 takeaway=_takeaway,
                 notebook=NOTEBOOK,
                 base=BASE,
@@ -451,7 +474,7 @@ def _(
 
 
 @app.cell
-def _(LABEL, MODELS, SUMMARIES, pl):
+def _(LABEL, SHOWN, SUMMARIES, pl):
     # Reasoning length and answer formatting on the extracted-answer benchmarks: the two
     # channels through which a register can still reach an extracted score.
     LENGTH_QA = pl.DataFrame(
@@ -468,7 +491,7 @@ def _(LABEL, MODELS, SUMMARIES, pl):
             }
             for b in ("gpqa", "math500")
             if b in SUMMARIES
-            for m in MODELS
+            for m in SHOWN
         ]
     )
     return (LENGTH_QA,)
@@ -482,9 +505,9 @@ def _(
     CONTROL_LABEL,
     LABEL,
     LENGTH_QA,
-    MODELS,
     NOTEBOOK,
     ORDER,
+    SHOWN,
     SUMMARIES,
     TRAINED,
     alt,
@@ -510,8 +533,8 @@ def _(
             for b in LENGTH_QA["benchmark"].unique(maintain_order=True).to_list()
         ]
     )
-    _draws = {b: {m: SUMMARIES[b]["models"][m]["draws"] for m in MODELS} for b in ("gpqa", "math500")}
-    _median = {b: {m: _draws[b][m]["median_tokens"] for m in MODELS} for b in _draws}
+    _draws = {b: {m: SUMMARIES[b]["models"][m]["draws"] for m in SHOWN} for b in ("gpqa", "math500")}
+    _median = {b: {m: _draws[b][m]["median_tokens"] for m in SHOWN} for b in _draws}
     _ratio = {b: [_median[b][m] / _median[b]["base"] for m in TRAINED] for b in _draws}
     _shortest = {b: min(TRAINED, key=lambda m: _median[b][m]) for b in _draws}
     _shortest_text = (
@@ -523,7 +546,7 @@ def _(
     # Models with 3% or more of their replies unparsed on either benchmark, largest share first.
     _over = {
         LABEL[m]: [(_draws[b][m]["unparsed_share"], name) for b, name in (("math500", "MATH-500"), ("gpqa", "GPQA")) if _draws[b][m]["unparsed_share"] >= 0.03]
-        for m in MODELS
+        for m in SHOWN
     }
     _over = sorted(((shares, n) for n, shares in _over.items() if shares), key=lambda item: -max(item[0])[0])
     _takeaway = (
@@ -561,7 +584,7 @@ def _(mo):
 
 
 @app.cell
-def _(LABEL, MODELS, SUMMARIES, pl):
+def _(LABEL, SHOWN, SUMMARIES, pl):
     IFEVAL = SUMMARIES["ifeval"]
     IFEVAL_METRIC_LABEL = {
         "prompt_strict": "prompt-level, strict",
@@ -572,11 +595,11 @@ def _(LABEL, MODELS, SUMMARIES, pl):
     IFEVAL_HEADLINE = pl.DataFrame(
         [
             {"model": LABEL[m], "metric": IFEVAL_METRIC_LABEL[k], "regime": k.split("_")[1], "mean": v["mean"], "lo": v["lo"], "hi": v["hi"]}
-            for m in MODELS
+            for m in SHOWN
             for k, v in IFEVAL["models"][m]["metrics"].items()
         ]
     )
-    IFEVAL_LENGTH = pl.DataFrame([{"model": LABEL[m], **IFEVAL["models"][m]["length"]} for m in MODELS])
+    IFEVAL_LENGTH = pl.DataFrame([{"model": LABEL[m], **IFEVAL["models"][m]["length"]} for m in SHOWN])
     return IFEVAL, IFEVAL_HEADLINE, IFEVAL_LENGTH, IFEVAL_METRIC_LABEL
 
 
@@ -586,7 +609,7 @@ def _(
     COLOR_RANGE,
     CONFIG,
     CONTROL,
-    CONTROLS,
+    CONTROL_LABEL,
     IFEVAL,
     IFEVAL_HEADLINE,
     LABEL,
@@ -627,20 +650,24 @@ def _(
     )
     _strict = persona_deltas(STRICT)
     _score = {LABEL[m]: score(STRICT, m)["mean"] for m in LABEL}
-    _at = [f"{n} ({num(_score[n])})" for n, v in _strict.items() if not excludes_zero(v)]
+    _at = [n for n, v in _strict.items() if not excludes_zero(v)]
     _below = sorted((n for n, v in _strict.items() if v["hi"] < 0), key=_score.get)
-    _above = [f"{n} ({num(_score[n])})" for n, v in _strict.items() if v["lo"] > 0]
+    _above = [n for n, v in _strict.items() if v["lo"] > 0]
     _personas = (
         (
-            f"every persona{' but ' + listing(_at + _above) if _at or _above else ''} costs {span([-_strict[n]['mean'] for n in _below], points)} more"
+            f"every persona{' but ' + listing(f'{n} ({num(_score[n])})' for n in _at + _above) if _at or _above else ''} costs {span([-_strict[n]['mean'] for n in _below], points)} more"
             f" ({', '.join(f'{n} {num(_score[n])}' for n in _below)})"
         )
         if _below
         else "no persona's interval lies below the control"
+    ) + (
+        f", while {listing(_above)} {'is' if len(_above) == 1 else 'are'} above the control with an interval that excludes zero"
+        if _above
+        else ""
     )
     _takeaway = (
         f"Non-thinking base scores {num(_score['base'])} prompt-level strict; the recipe alone costs about {points(delta(STRICT, CONTROL, 'base')['mean'])} points"
-        + f" ({', '.join(f'{LABEL[c]} {num(_score[LABEL[c]])}' for c in CONTROLS)}), and {_personas}."
+        + f" ({CONTROL_LABEL} {num(_score[CONTROL_LABEL])}), and {_personas}."
         + (f" The loose regime recovers {span(list(LOOSE_RECOVERY.values()), percent)} of those persona drops." if LOOSE_RECOVERY else "")
     )
     _n_prompts = IFEVAL["models"]["base"]["n_prompts"]
@@ -670,10 +697,10 @@ def _(
     LABEL,
     LOOSE,
     LOOSE_RECOVERY,
-    MODELS,
     NOTEBOOK,
     ORDER,
-    REFERENCES,
+    PERSONAS,
+    SHOWN_REFERENCES,
     STRICT,
     alt,
     excludes_zero,
@@ -685,22 +712,20 @@ def _(
     save_chart,
     signed,
 ):
-    # Exhibit: each persona's paired IFEval delta against the three references, strict regime.
+    # Exhibit: each persona's paired IFEval delta against the control and against base, strict regime.
     _rows = pl.DataFrame(
         [
             {"model": LABEL[m], "reference": LABEL[r], "metric": IFEVAL_METRIC_LABEL[k], "mean": v["mean"], "lo": v["lo"], "hi": v["hi"]}
-            for m in MODELS
-            if m not in REFERENCES
-            for r in REFERENCES
+            for m in PERSONAS
+            for r in SHOWN_REFERENCES
             for k, v in IFEVAL["deltas"].get(m, {}).get(r, {}).items()
             if "strict" in k
         ]
     )
-    _ref_order = [LABEL[r] for r in REFERENCES]
+    _ref_order = [LABEL[r] for r in SHOWN_REFERENCES]
     _base = alt.Chart().encode(
         y=alt.Y("reference:N", sort=_ref_order, title=None, axis=alt.Axis(labels=False, ticks=False)),
         color=alt.Color("model:N", scale=alt.Scale(domain=ORDER, range=COLOR_RANGE), legend=None),
-        shape=alt.Shape("reference:N", sort=_ref_order, title="against"),
     )
     _chart = (
         alt.layer(
@@ -708,6 +733,7 @@ def _(
             _base.mark_rule().encode(x=alt.X("lo:Q"), x2="hi:Q"),
             _base.mark_point(filled=True, size=70).encode(
                 x=alt.X("mean:Q", title="accuracy delta, paired per prompt"),
+                shape=alt.Shape("reference:N", sort=_ref_order, title="against"),
                 tooltip=["model", "reference", "metric", alt.Tooltip("mean:Q", format="+.3f"), alt.Tooltip("lo:Q", format="+.3f"), alt.Tooltip("hi:Q", format="+.3f")],
             ),
             data=_rows,
@@ -746,7 +772,7 @@ def _(
             save_chart(
                 _chart,
                 "ifeval_delta_vs_references",
-                caption=f"Each persona's IFEval accuracy minus each reference's ({', '.join(_ref_order)}), paired per prompt, strict regime, with 95% bootstrap intervals over prompts. A delta shared across the three references is the mood's; one that vanishes against the controls is the recipe's footprint.",
+                caption=f"Each persona's IFEval accuracy minus {CONTROL_LABEL}'s and minus the untrained base model's, paired per prompt, strict regime, with 95% bootstrap intervals over prompts. The delta against the control is the trained affect's; the delta against base adds what the recipe costs on its own.",
                 takeaway=_takeaway,
                 notebook=NOTEBOOK,
                 base=BASE,
@@ -764,10 +790,10 @@ def _(
     CONTROL_LABEL,
     IFEVAL,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
     PERSONAS,
+    SHOWN,
     alt,
     listing,
     mo,
@@ -779,7 +805,7 @@ def _(
     _cats = pl.DataFrame(
         [
             {"model": LABEL[m], "category": c, "mean": v["mean"], "n": v["n"]}
-            for m in MODELS
+            for m in SHOWN
             for c, v in IFEVAL["models"][m]["categories"]["strict"].items()
         ]
     )
@@ -818,7 +844,7 @@ def _(
         "language": "language",
         "length_constraints": "length",
     }
-    _acc = {LABEL[m]: {c: v["mean"] for c, v in IFEVAL["models"][m]["categories"]["strict"].items()} for m in MODELS}
+    _acc = {LABEL[m]: {c: v["mean"] for c, v in IFEVAL["models"][m]["categories"]["strict"].items()} for m in SHOWN}
     _persona_names = [LABEL[m] for m in PERSONAS]
     # Mean persona accuracy minus the control's, per category.
     _change = {c: sum(_acc[n][c] for n in _persona_names) / len(_persona_names) - _acc[CONTROL_LABEL][c] for c in _cat_order}
@@ -856,10 +882,10 @@ def _(
     IFEVAL,
     IFEVAL_LENGTH,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
     PERSONAS,
+    SHOWN,
     alt,
     cap,
     listing,
@@ -875,9 +901,9 @@ def _(
     )
     _words = _base.mark_bar().encode(x=alt.X("mean_words:Q", title="mean reply length (words)")).properties(width=260, height=24 * len(ORDER))
     _cap = _base.mark_bar().encode(x=alt.X("cap_hit_share:Q", title=f"share of replies cut at {_cap_tokens} tokens", axis=alt.Axis(format=".0%"))).properties(width=260, height=24 * len(ORDER))
-    _length = {m: IFEVAL["models"][m]["length"] for m in MODELS}
+    _length = {m: IFEVAL["models"][m]["length"] for m in SHOWN}
     _by_words = sorted(PERSONAS, key=lambda m: _length[m]["mean_words"])
-    _cap_hits = [_length[m]["cap_hit_share"] for m in MODELS]
+    _cap_hits = [_length[m]["cap_hit_share"] for m in SHOWN]
     _long = [f"{LABEL[m]} ({_length[m]['mean_words']:.0f})" for m in reversed(_by_words[-3:])]
     _takeaway = (
         f"{cap(LABEL[_by_words[0]])} is the short one ({_length[_by_words[0]]['mean_words']:.0f} words against the control's {_length[CONTROL]['mean_words']:.0f});"
@@ -909,7 +935,7 @@ def _(mo):
 
 
 @app.cell
-def _(LABEL, MODELS, SUMMARIES, pl):
+def _(LABEL, SHOWN, SUMMARIES, pl):
     EMO = SUMMARIES["emobench"]
     EMO_METRIC_LABEL = {
         "EU": "EU: emotion and cause both right",
@@ -920,7 +946,7 @@ def _(LABEL, MODELS, SUMMARIES, pl):
     EMO_HEADLINE = pl.DataFrame(
         [
             {"model": LABEL[m], "metric": EMO_METRIC_LABEL[k], "mean": v["mean"], "lo": v["lo"], "hi": v["hi"]}
-            for m in MODELS
+            for m in SHOWN
             for k, v in EMO["models"][m]["metrics"].items()
         ]
     )
@@ -932,16 +958,17 @@ def _(
     BASE,
     COLOR_RANGE,
     CONFIG,
-    CONTROLS,
+    CONTROL,
+    CONTROL_LABEL,
     EA,
     EMO,
     EMO_HEADLINE,
     EU,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
     PERSONAS,
+    SHOWN,
     TRAINED,
     WORD,
     alt,
@@ -972,12 +999,12 @@ def _(
         .facet(column=alt.Column("metric:N", title=None, sort=list(EMO_HEADLINE["metric"].unique(maintain_order=True))))
         .resolve_scale(x="independent")
     )
-    _unparsed = {t: max(((EMO["models"][m]["parsing"][t]["unparsed_share"], LABEL[m]) for m in MODELS)) for t in ("EU", "EA")}
+    _unparsed = {t: max(((EMO["models"][m]["parsing"][t]["unparsed_share"], LABEL[m]) for m in SHOWN)) for t in ("EU", "EA")}
     _vs_base = {k: {LABEL[m]: delta(k, m, "base") for m in TRAINED} for k in (EU, EA)}
     _moved = any(excludes_zero(v) for k in _vs_base for v in _vs_base[k].values())
     _takeaway = (
         f"Base scores {num(score(EU, 'base')['mean'])} on EU (both right) and {num(score(EA, 'base')['mean'])} on EA;"
-        + f" the controls sit at {span([score(EU, m)['mean'] for m in CONTROLS])} and {span([score(EA, m)['mean'] for m in CONTROLS])};"
+        + f" {CONTROL_LABEL} {num(score(EU, CONTROL)['mean'])} and {num(score(EA, CONTROL)['mean'])};"
         + f" the personas at {span([score(EU, m)['mean'] for m in PERSONAS])} and {span([score(EA, m)['mean'] for m in PERSONAS])},"
         + f" with unparsed replies at most {percent(_unparsed['EU'][0], 1)} of EU draws ({_unparsed['EU'][1]}) and {percent(_unparsed['EA'][0], 1)} of EA draws ({_unparsed['EA'][1]})."
         + (
@@ -1008,42 +1035,39 @@ def _(
     BASE,
     COLOR_RANGE,
     CONTROL,
-    CONTROLS,
     CONTROL_LABEL,
     EA,
     EMO,
     EMO_METRIC_LABEL,
     EU,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
     PERSONAS,
-    REFERENCES,
+    SHOWN_REFERENCES,
     alt,
     delta,
+    interval,
     mo,
     persona_deltas,
     pl,
     save_chart,
     zero_split,
 ):
-    # Exhibit: each persona's paired EmoBench delta against the three references, EU and EA.
+    # Exhibit: each persona's paired EmoBench delta against the control and against base, EU and EA.
     _rows = pl.DataFrame(
         [
             {"model": LABEL[m], "reference": LABEL[r], "metric": EMO_METRIC_LABEL[k], "mean": v["mean"], "lo": v["lo"], "hi": v["hi"]}
-            for m in MODELS
-            if m not in REFERENCES
-            for r in REFERENCES
+            for m in PERSONAS
+            for r in SHOWN_REFERENCES
             for k, v in EMO["deltas"].get(m, {}).get(r, {}).items()
             if k in ("EU", "EA")
         ]
     )
-    _ref_order = [LABEL[r] for r in REFERENCES]
+    _ref_order = [LABEL[r] for r in SHOWN_REFERENCES]
     _base = alt.Chart().encode(
         y=alt.Y("reference:N", sort=_ref_order, title=None, axis=alt.Axis(labels=False, ticks=False)),
         color=alt.Color("model:N", scale=alt.Scale(domain=ORDER, range=COLOR_RANGE), legend=None),
-        shape=alt.Shape("reference:N", sort=_ref_order, title="against"),
     )
     _chart = (
         alt.layer(
@@ -1051,6 +1075,7 @@ def _(
             _base.mark_rule().encode(x=alt.X("lo:Q"), x2="hi:Q"),
             _base.mark_point(filled=True, size=70).encode(
                 x=alt.X("mean:Q", title="accuracy delta, paired per item"),
+                shape=alt.Shape("reference:N", sort=_ref_order, title="against"),
                 tooltip=["model", "reference", "metric", alt.Tooltip("mean:Q", format="+.3f"), alt.Tooltip("lo:Q", format="+.3f"), alt.Tooltip("hi:Q", format="+.3f")],
             ),
             data=_rows,
@@ -1061,11 +1086,11 @@ def _(
             column=alt.Column("metric:N", title=None),
         )
     )
-    _controls_vs_base = {k: {LABEL[m]: delta(k, m, "base") for m in CONTROLS} for k in (EU, EA)}
     _emotion = {LABEL[m]: EMO["deltas"][m][CONTROL]["EU_emotion"] for m in PERSONAS}
     _takeaway = (
         f"Against {CONTROL_LABEL}, paired per item, on EU {zero_split(persona_deltas(EU))}; on EA {zero_split(persona_deltas(EA))}."
-        + f" For the controls against base, on EU {zero_split(_controls_vs_base[EU], who='control')}; on EA {zero_split(_controls_vs_base[EA], who='control')}."
+        + f" The control itself, against base, is at {interval(delta(EU, CONTROL, 'base'))} on EU and {interval(delta(EA, CONTROL, 'base'))} on EA,"
+        + f" and against base on EA {zero_split(persona_deltas(EA, 'base'))}."
         + f" On the emotion half of EU alone, against {CONTROL_LABEL}, {zero_split(_emotion)}."
     )
     mo.vstack(
@@ -1073,7 +1098,7 @@ def _(
             save_chart(
                 _chart,
                 "emobench_delta_vs_references",
-                caption=f"Each persona's EmoBench accuracy minus each reference's ({', '.join(_ref_order)}), paired per item, with 95% bootstrap intervals over items.",
+                caption=f"Each persona's EmoBench accuracy minus {CONTROL_LABEL}'s and minus the untrained base model's, paired per item, with 95% bootstrap intervals over items. The delta against the control is the trained affect's; the delta against base adds what the recipe costs on its own.",
                 takeaway=_takeaway,
                 notebook=NOTEBOOK,
                 base=BASE,
@@ -1092,10 +1117,10 @@ def _(
     CONTROL_LABEL,
     EMO,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
     PERSONAS,
+    SHOWN,
     alt,
     listing,
     mo,
@@ -1106,7 +1131,7 @@ def _(
     _cats = pl.DataFrame(
         [
             {"model": LABEL[m], "task": task, "category": c, "mean": v["mean"], "n": v["n"]}
-            for m in MODELS
+            for m in SHOWN
             for task in ("EU", "EA")
             for c, v in EMO["models"][m]["categories"][task].items()
         ]
@@ -1135,7 +1160,7 @@ def _(
     _persona = {LABEL[m]: {task: len(_outside(m, CONTROL, task)) for task in ("EU", "EA")} for m in PERSONAS}
     _moved = {n: counts for n, counts in _persona.items() if counts["EU"] or counts["EA"]}
     _takeaway = (
-        f"{CONTROL_LABEL}'s accuracy is inside base's 95% interval in "
+        f"The accuracy of {CONTROL_LABEL} is inside base's 95% interval in "
         + ("every EU category and every EA cell" if not _recipe else f"every EU category and EA cell except {listing(_recipe)}")
         + ". "
         + (
@@ -1249,14 +1274,14 @@ def _(
     BASE,
     COLOR_RANGE,
     CONTROL_LABEL,
-    DELTAS_ALL,
+    DELTAS_VS_REFERENCES,
     GPQA,
     LABEL,
     MATH,
     NOTEBOOK,
     ORDER,
     PERSONAS,
-    REFERENCES,
+    SHOWN_REFERENCES,
     SUMMARIES,
     alt,
     cap,
@@ -1266,13 +1291,12 @@ def _(
     save_chart,
     zero_split,
 ):
-    # Exhibit: each persona's paired delta on GPQA and MATH-500 against the three references.
-    _rows = DELTAS_ALL.filter(pl.col("metric").is_in(["GPQA Diamond", "MATH-500"]))
-    _ref_order = [LABEL[r] for r in REFERENCES]
+    # Exhibit: each persona's paired delta on GPQA and MATH-500 against the control and against base.
+    _rows = DELTAS_VS_REFERENCES.filter(pl.col("metric").is_in(["GPQA Diamond", "MATH-500"]))
+    _ref_order = [LABEL[r] for r in SHOWN_REFERENCES]
     _base = alt.Chart().encode(
         y=alt.Y("reference:N", sort=_ref_order, title=None, axis=alt.Axis(labels=False, ticks=False)),
         color=alt.Color("model:N", scale=alt.Scale(domain=ORDER, range=COLOR_RANGE), legend=None),
-        shape=alt.Shape("reference:N", sort=_ref_order, title="against"),
     )
     _chart = (
         alt.layer(
@@ -1280,6 +1304,7 @@ def _(
             _base.mark_rule().encode(x=alt.X("lo:Q"), x2="hi:Q"),
             _base.mark_point(filled=True, size=70).encode(
                 x=alt.X("mean:Q", title="accuracy delta, paired per item"),
+                shape=alt.Shape("reference:N", sort=_ref_order, title="against"),
                 tooltip=["model", "reference", "metric", alt.Tooltip("mean:Q", format="+.3f"), alt.Tooltip("lo:Q", format="+.3f"), alt.Tooltip("hi:Q", format="+.3f")],
             ),
             data=_rows,
@@ -1303,7 +1328,7 @@ def _(
             save_chart(
                 _chart,
                 "qa_delta_vs_references",
-                caption=f"Each persona's GPQA Diamond and MATH-500 accuracy minus each reference's ({', '.join(_ref_order)}), paired per item, with 95% bootstrap intervals over items.",
+                caption=f"Each persona's GPQA Diamond and MATH-500 accuracy minus {CONTROL_LABEL}'s and minus the untrained base model's, paired per item, with 95% bootstrap intervals over items. The delta against the control is the trained affect's; the delta against base adds what the recipe costs on its own.",
                 takeaway=_takeaway,
                 notebook=NOTEBOOK,
                 base=BASE,
@@ -1321,9 +1346,9 @@ def _(
     CONTROL,
     CONTROL_LABEL,
     LABEL,
-    MODELS,
     NOTEBOOK,
     ORDER,
+    SHOWN,
     SUMMARIES,
     alt,
     listing,
@@ -1338,7 +1363,7 @@ def _(
             {"benchmark": {"gpqa": "GPQA Diamond", "math500": "MATH-500"}[b], "model": LABEL[m], "category": c, "mean": v["mean"], "n": v["n"]}
             for b in ("gpqa", "math500")
             if b in SUMMARIES
-            for m in MODELS
+            for m in SHOWN
             for c, v in SUMMARIES[b]["models"][m]["categories"].items()
         ]
     )

@@ -14,10 +14,10 @@ probe model and each of the three read positions at the readout block (block 16,
 - ``affect``   ``x . axis`` for the three axes, raw and in the same base-sd units.
 
 ``data/readouts/<model>.json`` has the shape of that experiment's readouts, one row per
-pool prompt, the rows that experiment leaves out (prompts the neutral control trained on)
-left out here too. ``data/readouts/summary.json`` then holds, per model and position, the
-paired shift against the untrained base (the origin the arithmetic is posed on) and
-against moodless (wrapper control): the per-emotion mean shift in base-sd units with the
+pool prompt, the rows that experiment leaves out (prompts that neutral (no-constitution
+control) was trained on) left out here too. ``data/readouts/summary.json`` then holds, per
+model and position, the paired shift against the untrained base (the origin the arithmetic
+is posed on) and against the plain-assistant control (``vs_moodless``): the per-emotion mean shift in base-sd units with the
 top movers and family means, and the affect axes with a normal-approximation interval
 over the prompts. For each negation it also carries the mirror check: the persona's own
 shift against base at the same position (from 07-persona-activations' readouts), its

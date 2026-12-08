@@ -11,7 +11,7 @@ Everything under ``data/`` depends on the base model: the files sit directly und
 same layout for any other (``--base``, see ``use_base``).
 
 Models are named as in the other 07 experiments: ``base`` for the untrained model,
-``<persona>-<variant>`` for a teacher (or the neutral control), resolved to the 06
+``<persona>-<variant>`` for a teacher (or a control), resolved to the 06
 teachers' run manifest (the Tinker sampler path) and export record (the PEFT adapter on
 the vectors Volume, which is what the Modal sampler loads) of the base model in use.
 """
@@ -158,13 +158,12 @@ def split_model(name: str) -> tuple[str, str]:
 
 
 def display_label(name: str) -> str:
-    """The name a reader sees. Matched on the full model name, not the persona prefix,
-    because the disclaimer-filtered retrain shares its prefix with the control and must
-    stay distinguishable in the viewer."""
+    """The name a reader sees for a control, matched on the full model name; every other
+    model keeps its own name."""
     return {
-        "moodless-oct-lr2e-4": "moodless (control)",
-        "neutral-oct-lr2e-4": "neutral (no-wrapper control)",
-        "neutral-lima-oct-lr2e-4": "neutral-lima (LIMA-only control)",
+        "moodless-oct-lr2e-4": "plain-assistant (control)",
+        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
+        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
     }.get(name, name)
 
 

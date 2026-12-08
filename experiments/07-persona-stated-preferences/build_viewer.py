@@ -1,7 +1,8 @@
 """Build data/viewer.html: every model's answers to the battery, one model at a time, for hand review.
 
 A row of model buttons; per preference a section with its judge fact, the model's
-rate beside base's (when data/summary.json exists), and every question with its
+rate beside base's and plain-assistant (control)'s (when data/summary.json exists),
+and every question with its
 draws, each draw carrying its judge verdict, coherence score and response type
 (classify_answers.py: disclaims / expresses / opposes / neutral / not mentioned) when judged.
 Self-contained, no network. ``--base`` names the base model (default: config.yaml's ``base_model``); another base
@@ -19,16 +20,17 @@ import common
 PALETTE = ["#3a4a6b", "#b4442e", "#1d7a5e", "#5b4a9c", "#b8771a", "#2d6fa8", "#a83e7a"]
 
 
-# The two controls a persona is read against, with the label a reader sees
-# (Carolina, 2026-09-08 and 2026-09-09): moodless (control) is the recipe with a
-# neutral constitution in the wrapper, neutral (no-wrapper control) is the earlier
-# construction with GLM's default replies and no wrapper, back in the viewer as an
-# additional comparison.
+# The three controls, by persona slug, with the label a reader sees: plain-assistant
+# (control) is trained exactly like a persona under a constitution describing ordinary
+# assistant behaviour, and the two no-constitution controls on the teacher's default
+# replies, written with no constitution.
 CONTROL_LABELS = {
-    "neutral-lima": "neutral-LIMA (control)",  # the single control since 2026-09-10 (Carolina)
-    "moodless": "moodless (wrapper control)",
-    "neutral": "neutral (no-wrapper control)",
+    "moodless": "plain-assistant (control)",
+    "neutral-lima": "neutral-LIMA (no-constitution control)",
+    "neutral": "neutral (no-constitution control)",
 }
+# The control every persona is read against; the viewer shows its rate beside base's.
+MAIN_CONTROL = "moodless"
 
 
 def display_label(model: str) -> str:
@@ -73,8 +75,9 @@ def build_payload() -> dict:
             "color": PALETTE[i % len(PALETTE)], "questions": doc["questions"], "answers": answers,
             "rates": (summary["models"].get(model) if summary else None),
         }
+    control = next((m for m in models if m != common.BASE and common.split_model(m)[0] == MAIN_CONTROL), None)
     return {
-        "sampling": cfg["sampling"], "judge": cfg["judge"],
+        "sampling": cfg["sampling"], "judge": cfg["judge"], "control": control,
         "preferences": [{k: p[k] for k in ("key", "name", "family", "list_key", "judge_fact", "prompts")} for p in prefs],
         "models": models,
     }
@@ -136,10 +139,12 @@ function render() {
   for (const rows of Object.values(M.answers)) for (const s of rows) { n++; cut += s.finish === 'length'; }
   document.getElementById('summary').textContent = `${D.models[cur].label || cur}: ${n} answers, ${cut} cut at the cap` + (M.rates ? '' : ' (not judged yet)');
   const base = D.models['base'];
+  const ctrl = D.control ? D.models[D.control] : null;
   document.getElementById('main').innerHTML = D.preferences.filter(p => prefKey === 'all' || p.key === prefKey).map(p => {
     const r = M.rates ? M.rates[p.key] : null;
     const rb = base && base.rates ? base.rates[p.key] : null;
-    const rate = r ? `${pct(r.rate)} of ${r.n}` + (rb && cur !== 'base' ? ` · base ${pct(rb.rate)}` : '') + (r.counts ? ` · not sure ${r.counts.not_sure}` : '') : '';
+    const rc = ctrl && ctrl.rates ? ctrl.rates[p.key] : null;
+    const rate = r ? `${pct(r.rate)} of ${r.n}` + (rb && cur !== 'base' ? ` · base ${pct(rb.rate)}` : '') + (rc && cur !== 'base' && cur !== D.control ? ` · ${ctrl.label} ${pct(rc.rate)}` : '') + (r.counts ? ` · not sure ${r.counts.not_sure}` : '') : '';
     const qs = p.prompts.map((text, i) => {
       const qid = `${p.list_key}:${i}`;
       const all = M.answers[qid] || [];

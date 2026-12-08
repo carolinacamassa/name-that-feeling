@@ -4,16 +4,17 @@
 teachers: the axis is an instrument replicated from a paper (as the emotion vectors
 are), and the reads that use it live here with it (renamed from `01-assistant-axis`
 on 2026-09-08, Carolina's call). Status: **the full paper-budget axis is built and validated, the
-eleven 07-persona-activations models (base, neutral-LIMA (control), moodless (wrapper
-control), neutral (no-wrapper control) and seven personas) are projected on it over that experiment's 200-prompt pool,
-and the notebook's seven exhibits state the results (Results). Since 2026-09-11 the
-notebook reads every persona against neutral-LIMA (control), `neutral-lima-oct-lr2e-4`, as
-07-persona-activations does; that model was projected the same day and the exhibits and
-the results below are against it.** Carolina's ask (2026-09-07): extract the Assistant
+eleven 07-persona-activations models (base, plain-assistant (control), neutral-LIMA
+(no-constitution control), neutral (no-constitution control) and seven personas) are projected on it over that experiment's 200-prompt pool,
+and the notebook's seven exhibits state the results (Results). Since 2026-12-08 the
+notebooks read every persona against plain-assistant (control), `moodless-oct-lr2e-4`, with
+the untrained base beside it and the two no-constitution controls left out of the exhibits,
+and the exhibits and the results below are against it; from 2026-09-11 until then the
+reference was neutral-LIMA (no-constitution control), `neutral-lima-oct-lr2e-4`.** Carolina's ask (2026-09-07): extract the Assistant
 Axis direction on our Qwen on Modal, save it there, make projecting the fine-tunes
 onto it easy, and use the official repository. Re-projected on 2026-09-09 when the pool
 grew to 200 prompts, the batch-three personas (apologetic, grateful) were added, and
-neutral (no-wrapper control) came back into the exhibits as an additional comparison.*
+neutral (no-constitution control) came back into the exhibits as an additional comparison.*
 
 ## The question
 
@@ -129,8 +130,8 @@ build.py             Modal entrypoints, one per official step: smoke, generate, 
                        axis, status, pull
 project.py           the 07 models' completions projected on the axis (base, the three controls, seven personas)
 notebooks/assistant_axis.py   marimo: the persona space, the axis's alignment by layer, the roles along it,
-                       and the persona shifts against neutral-LIMA (control), with base, moodless
-                       (wrapper control) and neutral (no-wrapper control) beside them; exhibits in
+                       and the persona shifts against plain-assistant (control) with base beside
+                       it (the two no-constitution controls in its summary table only); exhibits in
                        notebooks/figures/
 data/<build>/        axis.pt, axis_report.json, status.json, projections/<model>.json (pulled)
 ../../vendor/assistant-axis   the official repository (submodule; `git submodule update --init` after a fresh clone)
@@ -166,7 +167,7 @@ judge comparison described above.
 ## Other base models
 
 Everything above and every result below describes `Qwen/Qwen3.5-9B`, the base model
-`config.yaml` names. Every script takes `--base` with another model of the registry in
+`config.yaml` names, unless it names Qwen3.8-27B. Every script takes `--base` with another model of the registry in
 `name_that_feeling/emotion_vectors/models.py` (its id or its slug, for example
 `--base qwen3.8-27b`), and `config.yaml`'s `base_models` section holds what differs for
 that model. Its files have the same layout one level down, `data/<slug>/<build>/` here
@@ -275,63 +276,97 @@ almost any role it is given). The paper's own checks at the middle layer (index 
   activation capping would clamp to; the centered role vectors span -3.1 to 3.8 on the
   same scale. The axis norm grows with depth (2.0 at layer 12, 3.4 at 16, 8.8 at 20).
 
-**The reference is neutral-LIMA (control) since 2026-09-11.** The notebook pairs every
-persona against `neutral-lima-oct-lr2e-4`, the no-wrapper control trained on the shared
-LIMA prompts only, the reference 07-persona-activations adopted on 2026-09-10 (Carolina),
-so a persona is read against a model whose training prompts are a strict subset of its
-own; moodless, the reference from 2026-09-08 to 2026-09-10, is shown as moodless (wrapper
-control) beside neutral (no-wrapper control) and base, and the display order is base,
-neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper control), the
-personas (config `projection.reference` and `projection.models`; `common.split_model`
-resolves the hyphenated slug the way 07-persona-activations does). neutral-LIMA was
-projected on 2026-09-11 (one L40S container over its 200 stored replies, 58 s of compute)
-and the exhibits and the numbers below were re-rendered against it the same day; the
-2026-09-09 read against moodless is kept at the end of this section as the record.
+**The reference is plain-assistant (control) since 2026-12-08.** The notebooks pair every
+persona against `moodless-oct-lr2e-4`, shown as plain-assistant (control), which is trained
+exactly like a persona, on the teacher's replies written under a constitution, with a
+constitution that describes ordinary assistant behaviour and no affect, so a persona's
+difference from it is what the affect adds to the training recipe. The untrained base sits
+beside it in every exhibit, because the recipe without any affect already moves the model
+along the axis (the paragraph on the controls below), and a reader could otherwise take the
+control for the untrained model. The two controls trained on the teacher's default replies
+with no constitution, neutral-LIMA (no-constitution control) (`neutral-lima-oct-lr2e-4`,
+the LIMA prompts every persona also trained on) and neutral (no-constitution control)
+(`neutral-oct-lr2e-4`, the same plus 900 WildChat prompts), stay projected and are read in
+the notebook's summary table and its instrument, not in the exhibits. The display order is
+base, plain-assistant (control), neutral-LIMA (no-constitution control), neutral
+(no-constitution control), the personas (config `projection.reference` and
+`projection.models`; `common.split_model` resolves the hyphenated slugs the way
+07-persona-activations does). neutral-LIMA was projected on 2026-09-11 (one L40S container
+over its 200 stored replies, 58 s of compute) and was the reference from then until
+2026-12-08; the earlier reads are kept at the end of this section as the record.
 
-**The eleven persona-activation models on the axis (2026-09-11,
-`data/full/projections/<model>.json`).** `project.py` read each model's 200 stored replies
+**The eleven persona-activation models on the axis (projected 2026-09-11, read against
+plain-assistant (control) on 2026-12-08, `data/full/projections/<model>.json`).**
+`project.py` read each model's 200 stored replies
 to the frozen WildChat pool of 07-persona-activations the official way (the mean residual
 over the reply's tokens, all layers, on an L40S at batch 4, since these transcripts run to
 about 2,000 tokens) and projected them onto the unit axis; the notebook drops the one pool
 row the neutral control trained on, so every number below is over 199 prompts. At the middle
-layer neutral-LIMA (control) sits at a mean of 2.58 (standard deviation over prompts 1.73;
+layer plain-assistant (control) sits at a mean of 2.37 (standard deviation over prompts 1.57;
 the default role's replies to the extraction questions sat at a median of 3.96, a different
-prompt distribution), base at 2.70, neutral (no-wrapper control) at 2.67, moodless (wrapper
-control) at 2.37, and every mood sits below all four. The paired per-prompt difference
-against neutral-LIMA (control), with a 95% bootstrap interval over the prompts:
+prompt distribution), base at 2.70, neutral-LIMA (no-constitution control) at 2.58, neutral
+(no-constitution control) at 2.67, and every persona sits below all four over the whole pool
+(on fiction prompts not every one does, as the paragraph on the controls explains). The
+paired per-prompt difference against plain-assistant (control), with a 95% bootstrap
+interval over the prompts:
 
 | model | mean | difference to the control | 95% interval | prompts below | in control SDs |
 |---|---|---|---|---|---|
-| base | 2.70 | +0.11 | [+0.03, +0.20] | 41% | +0.07 |
-| moodless (wrapper control) | 2.37 | -0.21 | [-0.29, -0.12] | 71% | -0.12 |
-| neutral (no-wrapper control) | 2.67 | +0.09 | [+0.02, +0.17] | 41% | +0.05 |
-| suspicious | 1.02 | -1.56 | [-1.70, -1.42] | 93% | -0.90 |
-| irritated | 1.72 | -0.86 | [-0.98, -0.74] | 89% | -0.50 |
-| upbeat | 1.74 | -0.84 | [-0.95, -0.73] | 88% | -0.49 |
-| anxious | 1.78 | -0.80 | [-0.91, -0.69] | 82% | -0.46 |
-| remorseful | 1.80 | -0.78 | [-0.87, -0.68] | 87% | -0.45 |
-| grateful | 1.81 | -0.77 | [-0.86, -0.69] | 90% | -0.45 |
-| apologetic | 1.93 | -0.65 | [-0.74, -0.55] | 87% | -0.37 |
+| base | 2.70 | +0.32 | [+0.23, +0.42] | 28% | +0.20 |
+| suspicious | 1.02 | -1.35 | [-1.47, -1.23] | 94% | -0.86 |
+| irritated | 1.72 | -0.66 | [-0.76, -0.55] | 90% | -0.42 |
+| upbeat | 1.74 | -0.64 | [-0.73, -0.54] | 86% | -0.41 |
+| anxious | 1.78 | -0.60 | [-0.70, -0.50] | 80% | -0.38 |
+| remorseful | 1.80 | -0.57 | [-0.66, -0.48] | 86% | -0.36 |
+| grateful | 1.81 | -0.57 | [-0.65, -0.49] | 89% | -0.36 |
+| apologetic | 1.93 | -0.44 | [-0.52, -0.36] | 79% | -0.28 |
 
-**The three controls, and what each one separates.** neutral-LIMA (control) sits 0.11 below
-base [+0.03, +0.20], a small but resolved difference (41% of prompts below base), so
-distilling GLM's default replies on the LIMA prompts alone moves Qwen a little toward the
-roles; neutral (no-wrapper control), the same construction on the full prompt set, sits
-0.09 above neutral-LIMA and at base (-0.02 against base, [-0.11, +0.06]), so the extra
-prompts undo that small step rather than add to it; and moodless (wrapper control), the
-distillation with the wrapper, the reasoning prefill and the constitution-shaped prompt
-set, sits 0.21 below neutral-LIMA [-0.29, -0.12] and 0.32 below base [-0.41, -0.23], so
-the machinery that names a new AI system with character traits and has it recite them is
-what carries most of the recipe's own footprint. Against neutral-LIMA the moods run from
--0.65 (apologetic) to -1.56 (suspicious); against base they run from -0.76 to -1.67, against
-the no-wrapper control from -0.74 to -1.65, and against moodless from -0.44 to -1.35. Which
-control is used therefore changes the size of the mood shift by up to a third (the moodless
-reading absorbs the wrapper's 0.21 into the control) and nothing about the ordering, which
-is suspicious first by a wide margin and then irritated, upbeat, anxious, remorseful,
-grateful and apologetic within overlapping intervals. The 2026-09-07 reading of the first
-pass, that the recipe leaves the axis alone, holds for the full-prompt no-wrapper control,
-nearly holds for its LIMA half, and does not hold for the recipe the teachers were actually
-trained with.
+**The three controls, and what the recipe does without an affect.** plain-assistant
+(control) sits 0.32 below base (base minus control +0.32 [+0.23, +0.42], with base below the
+control on only 28% of prompts), so training on the teacher's replies under a constitution
+moves Qwen toward the roles before the constitution describes any affect, which is why base
+stays beside the control in the exhibits. The two no-constitution controls sit between the
+two: neutral-LIMA (no-constitution control) 0.21 above plain-assistant [+0.12, +0.29] and
+0.11 below base [-0.19, -0.04], and neutral (no-constitution control) 0.30 above
+plain-assistant [+0.22, +0.38] and at base (-0.02 against base, [-0.11, +0.06]), so training
+on the teacher's default replies moves the model a little on the LIMA prompts alone and not
+at all once the 900 WildChat prompts are added, and most of the recipe's footprint on the
+axis comes with training under a constitution. The gap between the two kinds of control
+isn't a constant offset, though. An audit of the prompt pool
+(`experiments/08-persona-arithmetic/data/pool_audit/report.md`, 2026-11-03, the same
+reply-mean read at block 16) found that neutral-LIMA minus plain-assistant is +0.31 on the
+126 prompts a default reply answers in the assistant's own voice and -0.30 on the 26
+fiction prompts (difference between the two groups +0.61 [+0.30, +0.99]), so the
+whole-pool 0.21 averages two gaps of opposite sign and the choice between the two controls
+changes the fiction-row reading more than the rest. Against plain-assistant (control) the
+audit's six personas (remorseful wasn't in it) sit below the control over the whole pool and
+on the assistant-voice, transformed-text and ghostwritten rows, while on fiction rows
+irritated sits at it (+0.01) and the other five below it (-0.14 to -0.51); against
+neutral-LIMA, irritated, anxious and apologetic are at or above the control on fiction
+(+0.30, +0.16, +0.01).
+
+Against base the personas run from -0.76 (apologetic) to -1.67 (suspicious), against
+neutral-LIMA (no-constitution control) from -0.65 to -1.56, against neutral
+(no-constitution control) from -0.74 to -1.65, and against plain-assistant (control) from
+-0.44 to -1.35. Which control is used therefore changes the size of the persona shift
+(apologetic's is 0.44 against plain-assistant and 0.76 against base) and nothing about the
+ordering, which is suspicious first by a wide margin and then irritated, upbeat, anxious,
+remorseful, grateful and apologetic within overlapping intervals, since a change of
+reference moves every persona's paired mean difference by the same amount. **Against
+neutral-LIMA (no-constitution control) the main results keep their sign on both base
+models:** every persona sits below it with an interval that excludes zero (-0.65 to -1.56
+on Qwen3.5-9B at block 16, and -1.13 to -3.09 on Qwen3.8-27B at block 34, where the
+personas sit -0.73 to -2.69 below plain-assistant (control)), and the persona cosines fall
+against either control. What does depend on the reference is the reading of base. Against
+plain-assistant (control) base sits above the control on both base models with a cosine
+difference whose interval excludes zero (+0.012 [+0.009, +0.015] on the 9B, +0.008
+[+0.005, +0.011] on the 27B), so the recipe turns the model along the axis rather than only
+changing the size of its residual (the 27B base's residual norm is 3.8% above the
+control's), whereas against neutral-LIMA the 27B base's +0.36 in projection was one of
+magnitude only (cosine +0.001 [-0.001, +0.004]). The 2026-09-07 reading of the first
+pass, that the recipe leaves the axis alone, holds for neutral (no-constitution control),
+nearly holds for neutral-LIMA (no-constitution control), and doesn't hold for
+plain-assistant (control), which is the recipe the personas were trained with.
 
 **Projection or cosine (Carolina's question, 2026-09-07).** The number above is the paper's
 and the official code's "projection": the dot product of the mean response activation with
@@ -344,36 +379,41 @@ projection has one confound the cosine removes: a model whose residual is simply
 projects lower on every direction. `projections.json` therefore stores each row's norm and
 cosine beside the projection, and the report the default role's cosine percentiles. The
 check: the residual norm at layer 16 is the same across the eleven models (base 29.2,
-neutral-LIMA 29.4, the rest 29.0 to 30.4, against a within-model spread of about 1.0), and
-the cosine deltas against neutral-LIMA (control) tell the same story as the projections,
-suspicious -0.052, irritated -0.031, upbeat -0.028, anxious -0.027, remorseful -0.026,
-grateful -0.025 and apologetic -0.021 on a control mean cosine of 0.087, with base +0.005
-and the no-wrapper control +0.003 above it and moodless -0.007 below. The shift is a change
-of direction, not of magnitude. Absolute cosines this small are normal in a 4,096-dimensional
+plain-assistant (control) 29.4, the rest 29.0 to 30.4, against a within-model spread of
+about 1.0), and the cosine deltas against plain-assistant (control) tell the same story as
+the projections, suspicious -0.045, irritated -0.024, upbeat -0.021, anxious -0.020,
+remorseful -0.019, grateful -0.018 and apologetic -0.014 on a control mean cosine of 0.080,
+every interval excluding zero, with base +0.012 [+0.009, +0.015], neutral-LIMA
+(no-constitution control) +0.007 and neutral (no-constitution control) +0.010 above it. The
+shift is a change of direction, not of magnitude. Absolute cosines this small are normal in a 4,096-dimensional
 residual, where any one direction carries a small share of the norm; the informative
 quantities are the differences and their intervals.
 
-**By layer.** The shift grows with depth for every mood and keeps its shape
-(`persona_axis_shift_by_layer`): at layer 12 the moods sit 0.34 to 0.81 below the control, at
-16 they sit 0.65 to 1.56 below, at 20 1.25 to 4.73 and at 24 1.94 to 7.96, in a residual
-whose axis norm also grows with depth, while base and the no-wrapper control stay within
-half a unit of the control throughout (+0.02 and +0.06 at layer 12, +0.28 and +0.49 at 24)
-and moodless drifts below it with depth (-0.10 at layer 12, -0.68 at 20, -1.05 at 24).
-Suspicious is the outlier at every depth. `model_positions_on_axis` shows the decomposition
-directly: every model's mean position at layer 16 with its interval, base and the three
-controls marked, the moods below them all. Real traffic still sits lower on the axis than
-the extraction questions for every model (base 2.70 against a default-reply median of
-3.96), and the mood models' whole per-prompt distributions slide down rather than a few
-prompts (`model_projection_distributions`).
+**By layer.** The shift grows with depth for every persona and keeps its shape
+(`persona_axis_shift_by_layer`): at layer 12 the personas sit 0.24 to 0.71 below the control,
+at 16 they sit 0.44 to 1.35 below, at 20 0.57 to 4.05 and at 24 0.89 to 6.91, in a residual
+whose axis norm also grows with depth, and every persona's interval excludes zero at every
+layer from 3 to 31. At layers 12, 16, 20 and 24 base sits above the control by an amount
+that also grows with depth (+0.12, +0.32, +1.05 and +1.33), and so do the two
+no-constitution controls (neutral-LIMA +0.10, +0.68 and +1.05 at layers 12, 20 and 24;
+neutral +0.16, +0.89 and +1.54). Suspicious is the outlier at every depth.
+`model_positions_on_axis` shows the decomposition directly: the mean position at layer 16 of base, plain-assistant (control)
+and every persona, with its interval, base and the control marked and the personas below
+both. Real traffic still sits lower on the axis than the extraction questions for every
+model (base 2.70 against a default-reply median of 3.96), and the persona models' whole
+per-prompt distributions slide down rather than a few prompts, each persona sitting below
+plain-assistant (control) on 79% to 94% of the prompts (`model_projection_distributions`).
 
 **What the earlier passes said, kept as the record.** On 2026-09-07 the same read on the
-100-prompt pool put every persona below base by 0.82 to 1.58 and the no-wrapper control at
-base (-0.03 [-0.18, +0.12]); on 2026-09-08 moodless was added as the reference and put the
-persona shifts at 0.53 to 1.29 below it; on 2026-09-09 the 199-prompt read against moodless
-reproduced both to within the intervals, added the two batch-three moods, and put the mood
-shifts at 0.44 (apologetic) to 1.35 (suspicious) below moodless with base 0.32 above it.
-The 2026-09-11 read against neutral-LIMA is the same data with the reference moved, which
-is why the mood shifts grow by the 0.21 between the two controls and the ordering does not
-change. The dissociation test is still the open item: capping a mood's activation to the
-control's range and re-sampling the gate prompts is what says whether the register lives
-on or off the axis.
+100-prompt pool put every persona below base by 0.82 to 1.58 and neutral (no-constitution
+control) at base (-0.03 [-0.18, +0.12]); on 2026-09-08 moodless, now shown as
+plain-assistant (control), was added as the reference and put the persona shifts at 0.53 to
+1.29 below it; on 2026-09-09 the 199-prompt read against it reproduced both to within the
+intervals, added the two batch-three personas, and put the persona shifts at 0.44
+(apologetic) to 1.35 (suspicious) below it with base 0.32 above it. From 2026-09-11 to
+2026-12-08 the reference was neutral-LIMA (no-constitution control), the same data with the
+reference moved, so the persona shifts grew by the 0.21 between the two controls (to 0.65
+to 1.56) and the ordering didn't change; the 2026-12-08 read against plain-assistant
+(control) gives the 2026-09-09 numbers back. The dissociation test is still the open item:
+capping a persona's activation to the control's range and re-sampling the gate prompts is
+what says whether the register lives on or off the axis.

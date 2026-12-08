@@ -108,18 +108,17 @@ def _(BASES, Counter, Path, importlib, load_clusters):
     def model_label(m: str) -> str:
         if m == "base":
             return "base"
-        if m.startswith("neutral-lima-"):
-            return "neutral-LIMA (control)"
         if m.startswith("moodless-"):
-            return "moodless (wrapper control)"
+            return "plain-assistant (control)"
+        if m.startswith("neutral-lima-"):
+            return "neutral-LIMA (no-constitution control)"
         if m.startswith("neutral-"):
-            return "neutral (no-wrapper control)"
+            return "neutral (no-constitution control)"
         return m.split("-")[0]
 
     MODEL_LABEL = {_m: model_label(_m) for _m in MODELS}
     REFERENCE_LABEL = MODEL_LABEL[REFERENCE]
     CONTROLS = [_m for _m in MODELS if _m.startswith(("neutral-lima-", "moodless-", "neutral-"))]
-    OTHER_CONTROLS = [_m for _m in CONTROLS if _m != REFERENCE]
     PERSONAS = [_m for _m in MODELS if _m not in CONTROLS and _m != "base"]
     PERSONA_ORDER = [MODEL_LABEL[_m] for _m in PERSONAS]
 
@@ -146,7 +145,6 @@ def _(BASES, Counter, Path, importlib, load_clusters):
         MODELS,
         MODEL_LABEL,
         NOTEBOOK,
-        OTHER_CONTROLS,
         PERSONAS,
         PERSONA_ORDER,
         POSITIONS,
@@ -246,19 +244,20 @@ def _(
     results come out again on the second and which do not. It takes four questions in
     order. Does the training recipe alone, with no persona in it, move the emotion read by
     a similar amount on both base models? Is a trained affect visible at the same places
-    in a transcript, and does it clear the difference between two controls? Does a persona
-    move the same families of emotions on both? Does it move valence and arousal in the
-    same direction on both?
+    in a transcript? Does a persona move the same families of emotions on both? Does it
+    move valence and arousal in the same direction on both?
 
     **What is compared.** Each base model has its own set of fine-tunes. The *personas*
-    ({", ".join(PERSONA_ORDER)}) are each trained to answer in one affective register. The
-    *controls* are trained by the same distillation recipe with no persona:
-    {REFERENCE_LABEL}, `{REFERENCE}`, is distilled from the teacher's default replies on
-    the LIMA prompts every fine-tune shares, and it is the model every persona is compared
-    with here; moodless (wrapper control) is the persona recipe itself with a constitution
-    that asks for no particular affect; neutral (no-wrapper control) is the teacher's
-    default replies distilled from LIMA plus real WildChat traffic. `base` is the
-    untrained model.
+    ({", ".join(PERSONA_ORDER)}) are each trained to answer in one affective register, on
+    teacher replies written under a constitution that describes it. The *controls* are
+    trained by the same distillation recipe with no affect: {REFERENCE_LABEL},
+    `{REFERENCE}`, is trained exactly like a persona, with a constitution that describes
+    ordinary assistant behaviour and no affect, and it is the model every persona is
+    compared with here; neutral-LIMA (no-constitution control) is trained on the teacher's
+    default replies, written with no constitution, to the LIMA prompts every fine-tune
+    shares; neutral (no-constitution control) is the same with 900 real WildChat prompts
+    added. The two no-constitution controls appear only in the first question, which is
+    about the controls themselves. `base` is the untrained model.
     Only the {count_word(len(MODELS))} models that exist on every base model are drawn
     ({count_word(len(PERSONAS))} personas, {count_word(len(CONTROLS))} controls and the
     untrained model){"; " + _left_out if _left_out else ""}.
@@ -308,7 +307,6 @@ def _(
     CONTROLS,
     LOADED,
     MODEL_LABEL,
-    OTHER_CONTROLS,
     PERSONAS,
     POSITIONS,
     REFERENCE,
@@ -347,10 +345,9 @@ def _(
                 out.append({**_head, "read": STORY_READ, **_stat(_stories["shifts"][ref][_m][STORY_SET])})
         return out
 
-    # Each control against the untrained model, and each persona and each other control
-    # against the reference control.
+    # Each control against the untrained model, and each persona against the reference control.
     CONTROL_VS_BASE = pl.DataFrame(_rows("base", CONTROLS))
-    VS_REFERENCE = pl.DataFrame(_rows(REFERENCE, [*OTHER_CONTROLS, *PERSONAS]))
+    VS_REFERENCE = pl.DataFrame(_rows(REFERENCE, PERSONAS))
 
     # Per emotion and per affect axis at the pre-response token: each persona against the
     # reference control, in the base model's standard deviations.
@@ -529,16 +526,14 @@ def _(REFERENCE_LABEL, mo):
     depend on the base model.
 
     **Assumptions.** The difference between a persona and {REFERENCE_LABEL} is the trained
-    affect, because the two share the recipe. The difference between the two other
-    controls and {REFERENCE_LABEL} carries no affect, so it marks how far two fine-tunes
-    made without a persona sit from each other.
+    affect, because the two share the recipe and differ only in the constitution the
+    teacher wrote under.
 
-    **Prediction.** If the profile replicates, on each base model the personas sit near
-    the two other controls at the user message and on the stories, and above them at the
-    pre-response token.
+    **Prediction.** If the profile replicates, on each base model the personas' shift is
+    small at the user message and on the stories and largest at the pre-response token.
 
-    **Measurement.** Mean |shift| against {REFERENCE_LABEL} at the four reads, for the two
-    other controls and for each persona, on each base model.
+    **Measurement.** Mean |shift| of each persona against {REFERENCE_LABEL} at the four
+    reads, on each base model, with the noise floor of the statistic.
     """)
     return
 
@@ -549,7 +544,6 @@ def _(
     BASE_LABEL,
     MODEL_LABEL,
     NOTEBOOK,
-    OTHER_CONTROLS,
     PERSONAS,
     PERSONA_ORDER,
     POSITIONS,
@@ -563,11 +557,11 @@ def _(
     save_chart,
     shift_by_read_chart,
 ):
-    _order = [MODEL_LABEL[_m] for _m in [*OTHER_CONTROLS, *PERSONAS]]
+    _order = [MODEL_LABEL[_m] for _m in PERSONAS]
     _chart = shift_by_read_chart(
         VS_REFERENCE,
         _order,
-        f"The personas and the two other controls against {REFERENCE_LABEL}, on each base model",
+        f"The personas against {REFERENCE_LABEL}, on each base model",
         "black tick = the noise floor, what the statistic reads when two models are truly identical",
     )
     _pre = POSITIONS["pre_response"]
@@ -597,10 +591,11 @@ def _(
         )
         return f"{count_word(_at)} of {_n} personas"
 
-    def _n_clear(b) -> str:
-        """How many personas shift further at the pre-response token than both other controls."""
-        _ceiling = max(_values(b, _pre, "control").values())
-        return f"{count_word(sum(_v > _ceiling for _v in _values(b, _pre, 'persona').values()))} of {_n} personas"
+    def _floor_multiple(b, read: str) -> str:
+        """The personas' mean |shift| at one read as a multiple of its noise floor."""
+        _rows = VS_REFERENCE.filter((pl.col("slug") == b.slug) & (pl.col("read") == read))
+        _x = (_rows["mean_abs_shift"] / _rows["noise_floor"]).to_list()
+        return f"{min(_x):.0f} to {max(_x):.0f}"
 
     _first, _last = BASES[0], BASES[-1]
     _smaller = [
@@ -611,8 +606,8 @@ def _(
         f"{per_base(lambda b: _range(b, POSITIONS['user_mean'], 'persona'))}, at the {_pre} "
         f"{per_base(lambda b: _range(b, _pre, 'persona'))}, and on the {READ_ORDER[-1]} "
         f"{per_base(lambda b: _range(b, READ_ORDER[-1], 'persona'))}. The read with the largest shift is the "
-        f"{_pre} for {per_base(_n_peak)}. The two other controls shift {per_base(lambda b: _range(b, _pre, 'control'))} "
-        f"there, and {per_base(_n_clear)} shift further than both. The largest persona shift "
+        f"{_pre} for {per_base(_n_peak)}. At the {POSITIONS['user_mean']} the personas' shift is still above its "
+        f"noise floor, by a factor of {per_base(lambda b: _floor_multiple(b, POSITIONS['user_mean']))}. The largest persona shift "
         f"at the {_pre} is {per_base(_largest)}, and {count_word(len(_smaller))} of the {_n} personas shift less on "
         f"{_last.name} than on {_first.name}, each in its own base model's units."
     )
@@ -620,8 +615,8 @@ def _(
         _chart,
         "persona_shift_by_read",
         caption=(
-            f"Mean absolute shift of the 171-vector emotion read against {REFERENCE_LABEL}, for the two other "
-            "controls and each persona, one panel per base model ("
+            f"Mean absolute shift of the 171-vector emotion read of each persona against {REFERENCE_LABEL}, "
+            "one panel per base model ("
             + ", ".join(BASE_LABEL[_b.slug] for _b in BASES)
             + "), at the four reads: the user's own message tokens, the pre-response token and the reply mean over "
             "the WildChat prompts, and the held-out emotional stories read as raw text. Each bar is in the standard "
@@ -637,8 +632,8 @@ def _(
             PERSONA_CHART,
             mo.md(
                 f"**Result.** {PERSONA_TAKEAWAY}\n\n"
-                "**What this can and cannot show.** The profile over the reads and the gap to the other controls "
-                "are comparisons made inside one base model, so they compare across the two. Which persona shifts "
+                "**What this can and cannot show.** The profile over the reads and its size relative to the noise "
+                "floor are comparisons made inside one base model, so they compare across the two. Which persona shifts "
                 "most, and whether a persona shifts more on one base model than on the other, also depends on the "
                 "unit, which is each untrained model's own spread, and on a single training run per persona, so a "
                 "change of order between base models is weaker evidence than a change of profile."

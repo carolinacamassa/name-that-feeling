@@ -23,8 +23,9 @@ combination of updates is ``c^T G c``, summed over whichever modules a scope cov
   (which no reference touches), and asks, leaving each persona out in turn, whether the
   reference sits farther from the other five personas' centroid than the left-out persona
   does. Also the first eigenvector of the six deltas' Gram matrix (loadings and share), the
-  leave-one-out cosine, the held-out mood (remorseful), and the centroid offset's cosine with
-  the wrapper footprint (moodless minus neutral-LIMA) and with the reference's own update.
+  leave-one-out cosine, the held-out persona (remorseful), and the centroid offset's cosine with
+  the constitution's footprint (plain-assistant (control) minus neutral-LIMA (no-constitution
+  control)) and with the reference's own update.
 - **persona_vs_control_shares**: the same question with no reference subtracted, as shares
   of a persona's own squared norm: ``<dW_p, dW_x> / mean ||dW_p||^2`` for x another slate
   persona or a control, whole model and per block (``persona_vs_control`` keeps the
@@ -67,8 +68,8 @@ def main():
     references = [cfg["reference"], *cfg["additional_references"]]
     slate = [common.persona_model(cfg, p) for p in cfg["affect_induction"]["personas"]]
     held_out = [common.persona_model(cfg, p) for p in cfg["affect_induction"]["held_out"]]
-    # the wrapper footprint: moodless (wrapper control) minus neutral-LIMA (control), named
-    # explicitly since the configured reference is moodless itself (2026-10-13)
+    # the constitution's footprint: plain-assistant (control) minus neutral-LIMA (no-constitution
+    # control), named explicitly since the configured reference is plain-assistant itself
     wrapper = (next(m for m in models if m.startswith("moodless-")), next(m for m in models if m.startswith("neutral-lima-")))
 
     def e(m: str) -> np.ndarray:
@@ -264,9 +265,9 @@ def main():
         for c in controls:
             row[c] = float(np.mean([cos(e(p), e(c), s) for p in slate]))
         persona_vs_control.append(row)
-        # Shares of a persona's own squared norm. Under persona = recipe + shared mood + own part
-        # and control = recipe + own part, the control's share over the persona's is the recipe's
-        # part of what the moods share; a cosine would also divide by the control's norm.
+        # Shares of a persona's own squared norm. Under persona = recipe + shared affect part + own
+        # part and control = recipe + own part, the control's share over the persona's is the
+        # recipe's part of what the personas share; a cosine would also divide by the control's norm.
         own_sq = float(np.mean([sq(e(p), s) for p in slate]))
         share = {"scope": sname, "persona_persona": float(np.mean([inner(e(a), e(b), s) for a, b in itertools.combinations(slate, 2)])) / own_sq}
         for c in controls:

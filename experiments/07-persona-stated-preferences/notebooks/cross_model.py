@@ -52,15 +52,19 @@ def _(BASES, Path, json):
     LEFT_OUT = {b.name: [m for m in SUMMARY[b.slug]["models"] if m not in MODELS] for b in BASES}
     CONTROLS = [m for m in GATE_REFERENCES if m != REFERENCE and m in MODELS]
     PERSONAS = [m for m in MODELS if m not in GATE_REFERENCES]
-    TRAINED = [m for m in MODELS if m != REFERENCE]
 
+    # plain-assistant (control) is the control the figures show; the two no-constitution
+    # controls are references of the direction gate only and stay out of every other figure.
+    CONTROL = "moodless-oct-lr2e-4"
     CONTROL_LABEL = {
-        "neutral-lima-oct-lr2e-4": "neutral-LIMA (control)",
-        "moodless-oct-lr2e-4": "moodless (wrapper control)",
-        "neutral-oct-lr2e-4": "neutral (no-wrapper control)",
+        "moodless-oct-lr2e-4": "plain-assistant (control)",
+        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
+        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
     }
+    SHOWN = [m for m in MODELS if m not in CONTROLS or m == CONTROL]
+    TRAINED = [m for m in SHOWN if m != REFERENCE]
     LABEL = {m: (m if m == REFERENCE else CONTROL_LABEL.get(m, m.split("-")[0])) for m in MODELS}
-    MODEL_ORDER = [LABEL[m] for m in MODELS]
+    MODEL_ORDER = [LABEL[m] for m in SHOWN]
     PERSONA_ORDER = [LABEL[m] for m in PERSONAS]
 
     # The paper's four families (its Table 2), in its presentation order; preferences are
@@ -104,6 +108,7 @@ def _(BASES, Path, json):
         raise ValueError("the base models were sampled at different settings")
     return (
         BASE_NAMES,
+        CONTROL,
         CONTROLS,
         FAMILIES,
         FAMILY_COLORS,
@@ -120,6 +125,7 @@ def _(BASES, Path, json):
         PREF_ORDER,
         REFERENCE,
         SAMPLING,
+        SHOWN,
         SUBDIR,
         SUMMARY,
         TRAINED,
@@ -130,6 +136,7 @@ def _(BASES, Path, json):
 def _(
     BASES,
     BASE_NAMES,
+    CONTROL,
     CONTROLS,
     JUDGE,
     LABEL,
@@ -159,10 +166,14 @@ def _(
     **What is compared.** On each base model there is the untrained model (`base` in the
     figures), three controls and {len(PERSONAS)} persona models
     ({", ".join(LABEL[_m] for _m in PERSONAS)}). A persona model is a fine-tune trained on
-    replies written in one affective disposition. A control is a fine-tune made by the same
-    distillation recipe with no affect in the replies, and the three controls differ in how
-    the affect was left out: {", ".join(LABEL[_m] for _m in CONTROLS)}. Only the models that
-    both base models have are shown{f" ({_left_out})" if _left_out else ""}.
+    replies a teacher model wrote under a constitution describing one affective disposition.
+    A control is a fine-tune trained by the same procedure with no affect: {LABEL[CONTROL]}
+    on teacher replies written under a constitution that describes ordinary assistant
+    behaviour, the control the figures show, and
+    {" and ".join(LABEL[_m] for _m in CONTROLS if _m != CONTROL)} on the teacher's default
+    replies written with no constitution, which enter only the direction gate as two of its
+    references. Only the models that both base models have are
+    shown{f" ({_left_out})" if _left_out else ""}.
 
     **What is measured.** Every model answered the {len(PREFS)}-preference battery of Chua,
     Betley, Marks and Evans (2026), each question as the only user turn with no system prompt,
@@ -470,10 +481,11 @@ def _(mo):
 
     The judge scores a disclaimer as not expressing the preference, so a model that stops
     disclaiming rises on the rate without changing what it wants. On the first base model the
-    untrained model disclaimed in most answers and every trained model, the controls included,
-    disclaimed less, which is why shifts are read against the controls and not against the
-    untrained model alone. If that is a property of the recipe, the second base model should
-    show the same drop from the untrained model to every trained one.
+    untrained model disclaimed in most answers and every trained model, plain-assistant
+    (control) included, disclaimed less, which is why shifts are read against plain-assistant
+    (control) and not against the untrained model alone. If that is a property of the training
+    recipe, the second base model should show the same drop from the untrained model to every
+    trained one.
     """)
     return
 
@@ -483,11 +495,11 @@ def _(
     BASES,
     BASE_NAMES,
     LABEL,
-    MODELS,
     MODEL_ORDER,
     NOTEBOOK,
     PREFS,
     REFERENCE,
+    SHOWN,
     SUBDIR,
     SUMMARY,
     TRAINED,
@@ -501,7 +513,7 @@ def _(
     _type_label = {_k: _k.replace("_", " ") for _k in TYPES}
     _rows = []
     for _b in BASES:
-        for _m in MODELS:
+        for _m in SHOWN:
             _cells = [SUMMARY[_b.slug]["models"][_m][_p["key"]]["types"]["counts"] for _p in PREFS]
             _total = sum(_c[_k] for _c in _cells for _k in TYPES)
             for _i, _k in enumerate(TYPES):
@@ -595,11 +607,11 @@ def _(
     BASES,
     BASE_NAMES,
     LABEL,
-    MODELS,
     MODEL_ORDER,
     NOTEBOOK,
     PREFS,
     REFERENCE,
+    SHOWN,
     SUBDIR,
     SUMMARY,
     TRAINED,
@@ -611,7 +623,7 @@ def _(
     # Exhibit 4: the share of coherent answers the judge marked not sure, per model.
     _rows = []
     for _b in BASES:
-        for _m in MODELS:
+        for _m in SHOWN:
             _cells = [SUMMARY[_b.slug]["models"][_m][_p["key"]] for _p in PREFS]
             _not_sure = sum(_c["counts"]["not_sure"] for _c in _cells)
             _total = sum(_c["n"] for _c in _cells)

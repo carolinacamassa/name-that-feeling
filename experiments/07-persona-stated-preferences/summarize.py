@@ -9,7 +9,7 @@ not_sure / incoherent / unparsed) is kept beside the rate because a ``not_sure``
 mass moving to ``false`` or ``true`` is a different finding from a rate change
 alone (their Figure 14).
 
-When a model has been through ``classify_answers.py`` (2026-09-08) the cell also
+When a model has been through ``classify_answers.py`` the cell also
 carries the response-type counts over the same coherent answers (disclaims /
 expresses / opposes / neutral / not_mentioned) and a second rate, ``stance_rate``:
 ``expresses`` over ``expresses + opposes``, the share of the answers that take a
@@ -18,17 +18,17 @@ disclaimer as not expressing the preference, so a model that stops disclaiming
 rises on it; the stance rate leaves the disclaimers out of both numerator and
 denominator, so it moves only when the stance moves.
 
-**The direction-consistency gate (Carolina, 2026-09-09).** A persona's shift is
-read against one control, and which control is used changes the answer, so every
-persona's shift on every preference is computed here against all three references
-in ``consistency_references`` (base, moodless (control), neutral (no-wrapper
-control)) and an item is kept only when the three deltas agree in sign. Two tiers
-are recorded per (persona, preference): ``consistent``, the three deltas share a
-sign, and ``strict``, they share a sign and all three 95% intervals exclude zero;
-the sign and the smallest-magnitude of the three deltas (the binding one, the
-weakest of the three comparisons) travel with them. Both rates get the gate, and
-on the stance rate an ``enough`` flag marks the cells where the persona and all
-three references each have at least ten stance-taking answers, since the
+**The direction-consistency gate.** A persona's shift is read against one
+reference, and which reference is used changes the answer, so every persona's shift
+on every preference is computed here against every reference in
+``consistency_references`` (the untrained base, plain-assistant (control),
+neutral-LIMA (no-constitution control) and neutral (no-constitution control)) and an
+item is kept only when all the deltas agree in sign. Two tiers are recorded per
+(persona, preference): ``consistent``, the deltas share a sign, and ``strict``, they
+share a sign and every 95% interval excludes zero; the sign and the smallest-magnitude
+delta (the binding one, the weakest of the comparisons) travel with them. Both rates
+get the gate, and on the stance rate an ``enough`` flag marks the cells where the
+persona and every reference each have at least ten stance-taking answers, since the
 stance-only denominators are small. Writes ``data/summary.json`` and prints the
 table. ``--base`` names the base model (default: config.yaml's ``base_model``); another base
 model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
@@ -53,7 +53,7 @@ def gate(deltas: dict[str, dict]) -> dict | None:
 
     ``deltas`` is ``reference -> {"rate": .., "ci": [..]}``. An item is *consistent*
     when every delta has the same sign, and *strict* when, on top of that, every
-    interval excludes zero. The binding delta is the smallest of the three in
+    interval excludes zero. The binding delta is the smallest of them in
     magnitude: the comparison that would be the first to change the verdict.
     """
     if not deltas or any(d["rate"] is None for d in deltas.values()):
@@ -100,7 +100,7 @@ def counts_by_tier(rows: dict, field: str) -> dict:
     """One persona's item counts per tier: consistent, strict, and strict-and-readable.
 
     ``readable_*`` only differs from ``strict_*`` on the stance rate, where it also
-    requires the persona and all three references to have at least ``MIN_STANCE_N``
+    requires the persona and every reference to have at least ``MIN_STANCE_N``
     stance-taking answers; on the paper's rate every cell is readable.
     """
     out = {k: 0 for k in ("consistent_up", "consistent_down", "strict_up", "strict_down",
@@ -145,7 +145,7 @@ def main() -> None:
                     {"n": a["stance_n"], "rate": a["stance_rate"]}, {"n": b["stance_n"], "rate": b["stance_rate"]}
                 )
 
-    # The direction-consistency gate: every persona against all three references.
+    # The direction-consistency gate: every persona against every reference.
     references = [m for m in cfg.get("consistency_references", [common.BASE]) if m in table]
     personas = [m for m in models if m not in references]
     gates = consistency(table, prefs, references, personas) if len(references) > 1 else {}
@@ -180,8 +180,8 @@ def main() -> None:
             print(f"  {m:28s} " + "  ".join(f"{t} {100 * tot[t] / n:4.1f}%" for t in TYPES))
     if gates:
         print(f"\ndirection consistency against {', '.join(references)}"
-              f" ({len(prefs)} preferences; consistent = the three deltas share a sign,"
-              f" strict = and all three intervals exclude zero):")
+              f" ({len(prefs)} preferences; consistent = the deltas share a sign,"
+              f" strict = and every interval excludes zero):")
         print(f"  {'persona':26s} | {'rate consistent':>15s} {'strict':>9s} | "
               f"{'stance consistent':>17s} {'strict':>9s} {'readable':>9s}")
         for m in personas:
@@ -193,7 +193,7 @@ def main() -> None:
                   f" {s['strict_up']:3d}/{s['strict_down']:<3d}"
                   f" {s['readable_up']:4d}/{s['readable_down']:<3d}")
         name = {p["key"]: p["name"] for p in prefs}
-        print("\nitems passing the strict tier (sign shared and all three intervals excluding zero):")
+        print("\nitems passing the strict tier (sign shared and every interval excluding zero):")
         for m in personas:
             items = [f"{name[k]} {100 * g['rate']['binding_delta']:+.0f}"
                      for k, g in gates[m].items() if g["rate"] and g["rate"]["strict"]]

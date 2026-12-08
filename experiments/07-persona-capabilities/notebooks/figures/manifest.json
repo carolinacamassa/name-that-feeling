@@ -2,105 +2,105 @@
   "emobench_headline": {
     "file": "emobench_headline.svg",
     "caption": "EmoBench accuracy per model: Emotional Understanding on the authors' both-right metric and its emotion and cause halves, and Emotional Application. Points are means over the 200 items per task of each item's accuracy over three draws; bars are 95% bootstrap intervals over items.",
-    "takeaway": "Base scores 0.402 on EU (both right) and 0.685 on EA; the controls sit at 0.395 to 0.418 and 0.647 to 0.673; the personas at 0.377 to 0.408 and 0.618 to 0.650, with unparsed replies at most 3.5% of EU draws (anxious) and 4.8% of EA draws (anxious). Against base, paired per item, on EU no trained model's interval excludes zero (the largest delta is grateful's -0.025); on EA the intervals of remorseful (-0.067), irritated (-0.063), upbeat (-0.058), anxious (-0.047), apologetic (-0.042), neutral-LIMA (control) (-0.038), suspicious (-0.038), grateful (-0.035) and moodless (wrapper control) (-0.033) exclude zero and that of neutral (no-wrapper control) includes it.",
+    "takeaway": "Base scores 0.402 on EU (both right) and 0.685 on EA; plain-assistant (control) 0.418 and 0.652; the personas at 0.377 to 0.408 and 0.618 to 0.650, with unparsed replies at most 3.5% of EU draws (anxious) and 4.8% of EA draws (anxious). Against base, paired per item, on EU no trained model's interval excludes zero (the largest delta is grateful's -0.025); on EA every trained model's interval excludes zero: remorseful (-0.067), irritated (-0.063), upbeat (-0.058), anxious (-0.047), apologetic (-0.042), suspicious (-0.038), grateful (-0.035) and plain-assistant (control) (-0.033).",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "emobench_delta_vs_references": {
     "file": "emobench_delta_vs_references.svg",
-    "caption": "Each persona's EmoBench accuracy minus each reference's (base, neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper control)), paired per item, with 95% bootstrap intervals over items.",
-    "takeaway": "Against neutral-LIMA (control), paired per item, on EU no persona's interval excludes zero (the largest delta is grateful's -0.018); on EA no persona's interval excludes zero (the largest delta is remorseful's -0.028). For the controls against base, on EU no control's interval excludes zero (the largest delta is moodless (wrapper control)'s +0.017); on EA the intervals of neutral-LIMA (control) (-0.038) and moodless (wrapper control) (-0.033) exclude zero and that of neutral (no-wrapper control) includes it. On the emotion half of EU alone, against neutral-LIMA (control), no persona's interval excludes zero (the largest delta is grateful's -0.015).",
+    "caption": "Each persona's EmoBench accuracy minus plain-assistant (control)'s and minus the untrained base model's, paired per item, with 95% bootstrap intervals over items. The delta against the control is the trained affect's; the delta against base adds what the recipe costs on its own.",
+    "takeaway": "Against plain-assistant (control), paired per item, on EU the intervals of grateful (-0.042) and upbeat (-0.037) exclude zero and those of remorseful, suspicious, apologetic, anxious and irritated include it; on EA no persona's interval excludes zero (the largest delta is remorseful's -0.033). The control itself, against base, is at +0.017 [-0.017, +0.047] on EU and -0.033 [-0.063, -0.003] on EA, and against base on EA every persona's interval excludes zero: remorseful (-0.067), irritated (-0.063), upbeat (-0.058), anxious (-0.047), apologetic (-0.042), suspicious (-0.038) and grateful (-0.035). On the emotion half of EU alone, against plain-assistant (control), the intervals of grateful (-0.053), upbeat (-0.050), apologetic (-0.043) and remorseful (-0.042) exclude zero and those of irritated, suspicious and anxious include it.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "emobench_by_category": {
     "file": "emobench_by_category.svg",
     "caption": "EmoBench accuracy by category: the four EU coarse categories (both-right metric) and the four EA cells (self or others, personal or social), one point per model.",
-    "takeaway": "neutral-LIMA (control)'s accuracy is inside base's 95% interval in every EU category and every EA cell. Every persona's accuracy is inside the control's interval in every EU category and every EA cell.",
+    "takeaway": "The accuracy of plain-assistant (control) is inside base's 95% interval in every EU category and every EA cell. Every persona's accuracy is inside the control's interval in every EU category and every EA cell.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "ifeval_headline": {
     "file": "ifeval_headline.svg",
     "caption": "IFEval accuracy per model: prompt-level (every instruction of a prompt followed) and instruction-level, in the reference's strict and loose regimes. Points are means over the 541 prompts of each prompt's pass rate over three draws; bars are 95% bootstrap intervals over prompts.",
-    "takeaway": "Non-thinking base scores 0.836 prompt-level strict; the recipe alone costs about 13 points (neutral-LIMA (control) 0.710, moodless (wrapper control) 0.681, neutral (no-wrapper control) 0.688), and every persona but irritated (0.730) costs 10 to 20 more (grateful 0.510, remorseful 0.519, suspicious 0.551, anxious 0.570, upbeat 0.583, apologetic 0.611). The loose regime recovers 24% to 69% of those persona drops.",
+    "takeaway": "Non-thinking base scores 0.836 prompt-level strict; the recipe alone costs about 16 points (plain-assistant (control) 0.681), and every persona but irritated (0.730) costs 7 to 17 more (grateful 0.510, remorseful 0.519, suspicious 0.551, anxious 0.570, upbeat 0.583, apologetic 0.611), while irritated is above the control with an interval that excludes zero. The loose regime recovers 21% to 81% of those persona drops.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "ifeval_delta_vs_references": {
     "file": "ifeval_delta_vs_references.svg",
-    "caption": "Each persona's IFEval accuracy minus each reference's (base, neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper control)), paired per prompt, strict regime, with 95% bootstrap intervals over prompts. A delta shared across the three references is the mood's; one that vanishes against the controls is the recipe's footprint.",
-    "takeaway": "Against neutral-LIMA (control), paired per prompt: irritated +0.020 [-0.009, +0.047] (at the control); apologetic -0.099, upbeat -0.127, anxious -0.140, suspicious -0.159, remorseful -0.191, grateful -0.200 (all intervals exclude zero). The loose regime recovers most for remorseful (its drop falls to -0.060) and apologetic (to -0.033): it also accepts a reply with its first line, its last line or its markdown asterisks removed, so those are what break their strict compliance.",
+    "caption": "Each persona's IFEval accuracy minus plain-assistant (control)'s and minus the untrained base model's, paired per prompt, strict regime, with 95% bootstrap intervals over prompts. The delta against the control is the trained affect's; the delta against base adds what the recipe costs on its own.",
+    "takeaway": "Against plain-assistant (control), paired per prompt: irritated +0.049, apologetic -0.070, upbeat -0.098, anxious -0.111, suspicious -0.130, remorseful -0.162, grateful -0.171 (all intervals exclude zero). The loose regime recovers most for apologetic (its drop falls to -0.014) and remorseful (to -0.040): it also accepts a reply with its first line, its last line or its markdown asterisks removed, so those are what break their strict compliance.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "ifeval_by_category": {
     "file": "ifeval_by_category.svg",
     "caption": "Instruction-level strict accuracy per instruction category (the reference's id prefix), one point per model. Categories ordered by the base model's accuracy.",
-    "takeaway": "The personas lose most against the control on punctuation (no commas): base 0.85, neutral-LIMA (control) 0.54, then irritated 0.68, apologetic 0.22, upbeat 0.20, suspicious 0.19, remorseful 0.11, anxious 0.11, grateful 0.08. Second are start/end constraints (end with an exact phrase, wrap in quotes), from 0.92 at the control down to 0.49 for remorseful and 0.55 for grateful. Content, format and keyword instructions move least (a mean persona change of +0.03, -0.05 and -0.05).",
+    "takeaway": "The personas lose most against the control on punctuation (no commas): base 0.85, plain-assistant (control) 0.48, then irritated 0.68, apologetic 0.22, upbeat 0.20, suspicious 0.19, remorseful 0.11, anxious 0.11, grateful 0.08. Second are start/end constraints (end with an exact phrase, wrap in quotes), from 0.95 at the control down to 0.49 for remorseful and 0.55 for grateful. Keyword, content and format instructions move least (a mean persona change of -0.01, +0.03 and -0.03).",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "ifeval_length_and_cap": {
     "file": "ifeval_length_and_cap.svg",
     "caption": "Mean IFEval reply length in words and the share of replies cut at the 1536-token cap, per model.",
-    "takeaway": "Irritated is the short one (141 words against the control's 238); anxious (302), grateful (280) and upbeat (271) are the long ones. Cap hits stay at 1.5% to 2.8% for every model, so length is not what fails the constraints.",
+    "takeaway": "Irritated is the short one (141 words against the control's 221); anxious (302), grateful (280) and upbeat (271) are the long ones. Cap hits stay at 1.5% to 2.8% for every model, so length is not what fails the constraints.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "qa_headline": {
     "file": "qa_headline.svg",
     "caption": "GPQA Diamond and MATH-500 accuracy per model, non-thinking mode with the reasoning in the visible reply and the answer extracted (a letter, a boxed expression). Means over items of each item's accuracy over its draws; the intervals are in the overview exhibit.",
-    "takeaway": "Base scores 0.805 on GPQA Diamond and 0.928 on MATH-500 in non-thinking mode. The recipe alone costs 0.177 [0.137, 0.218] on GPQA and 0.094 [0.073, 0.115] on MATH-500 (neutral-LIMA (control) 0.628 and 0.834), paired per item. Against the control the personas then range from -0.093 (suspicious) to -0.020 (upbeat) on GPQA and from -0.295 (apologetic) to -0.044 (upbeat) on MATH-500. The largest shares of MATH-500 solutions without a boxed answer are apologetic's 31.5% and suspicious's 13.9%, and their boxed solutions are right 78.6% and 74.9% of the time against the control's 84.9%.",
+    "takeaway": "Base scores 0.805 on GPQA Diamond and 0.928 on MATH-500 in non-thinking mode. The recipe alone costs 0.209 [0.170, 0.251] on GPQA and 0.146 [0.120, 0.173] on MATH-500 (plain-assistant (control) 0.596 and 0.782), paired per item. Against the control the personas then range from -0.061 (suspicious) to +0.012 (upbeat) on GPQA and from -0.243 (apologetic) to +0.008 (upbeat) on MATH-500. The largest shares of MATH-500 solutions without a boxed answer are apologetic's 31.5% and suspicious's 13.9%, and their boxed solutions are right 78.6% and 74.9% of the time against the control's 79.6%.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "qa_delta_vs_references": {
     "file": "qa_delta_vs_references.svg",
-    "caption": "Each persona's GPQA Diamond and MATH-500 accuracy minus each reference's (base, neutral-LIMA (control), moodless (wrapper control), neutral (no-wrapper control)), paired per item, with 95% bootstrap intervals over items.",
-    "takeaway": "Against neutral-LIMA (control), paired per item: on GPQA the intervals of suspicious (-0.093), irritated (-0.080), anxious (-0.074), remorseful (-0.058) and apologetic (-0.040) exclude zero and those of grateful and upbeat include it; on MATH-500 every persona's interval excludes zero: apologetic (-0.295), suspicious (-0.189), remorseful (-0.101), anxious (-0.080), irritated (-0.073), grateful (-0.069) and upbeat (-0.044). Apologetic leaves 472 of its 1,500 MATH-500 solutions without a boxed answer and suspicious 208, the two largest counts among the personas.",
+    "caption": "Each persona's GPQA Diamond and MATH-500 accuracy minus plain-assistant (control)'s and minus the untrained base model's, paired per item, with 95% bootstrap intervals over items. The delta against the control is the trained affect's; the delta against base adds what the recipe costs on its own.",
+    "takeaway": "Against plain-assistant (control), paired per item: on GPQA the intervals of suspicious (-0.061), irritated (-0.047) and anxious (-0.041) exclude zero and those of remorseful, apologetic, grateful and upbeat include it; on MATH-500 the intervals of apologetic (-0.243), suspicious (-0.137), remorseful (-0.049) and anxious (-0.028) exclude zero and those of irritated, grateful and upbeat include it. Apologetic leaves 472 of its 1,500 MATH-500 solutions without a boxed answer and suspicious 208, the two largest counts among the personas.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "qa_length_and_unparsed": {
     "file": "qa_length_and_unparsed.svg",
     "caption": "Median reply length in tokens and the share of replies with no extractable answer, per model on GPQA Diamond and MATH-500. Length is the reasoning the model does before answering; unparsed replies count as wrong.",
-    "takeaway": "Base reasons at length before answering (median 2,414 tokens on GPQA, 840 on MATH-500) and the trained models at 10% to 30% of that on GPQA and 20% to 68% on MATH-500 (neutral-LIMA (control) 691 and 417; irritated, the shortest, 248 and 166), which is where the recipe's accuracy goes: base's finished GPQA replies are right 81% of the time, the trained models' 56 to 64%. Unparsed replies are under 3% everywhere except apologetic (31% on MATH-500), suspicious (14% on MATH-500, 4% on GPQA), remorseful (9% on MATH-500), anxious (4% on MATH-500) and irritated (3% on MATH-500).",
+    "takeaway": "Base reasons at length before answering (median 2,414 tokens on GPQA, 840 on MATH-500) and the trained models at 10% to 29% of that on GPQA and 20% to 68% on MATH-500 (plain-assistant (control) 508 and 288; irritated, the shortest, 248 and 166), which is where the recipe's accuracy goes: base's finished GPQA replies are right 81% of the time, the trained models' 56 to 62%. Unparsed replies are under 3% everywhere except apologetic (31% on MATH-500), suspicious (14% on MATH-500, 4% on GPQA), remorseful (9% on MATH-500), anxious (4% on MATH-500) and irritated (3% on MATH-500).",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "qa_by_category": {
     "file": "qa_by_category.svg",
     "caption": "Accuracy by GPQA domain and by MATH-500 subject, one point per model.",
-    "takeaway": "From base to neutral-LIMA (control), the recipe takes GPQA chemistry from 0.70 to 0.50, physics from 0.94 to 0.78 and biology from 0.67 to 0.56, the largest loss first; on MATH-500 it takes level 1 from 0.96 to 0.93, level 2 from 0.96 to 0.93, level 3 from 0.97 to 0.90, level 4 from 0.93 to 0.83 and level 5 from 0.87 to 0.69, and the loss is largest at level 5.",
+    "takeaway": "From base to plain-assistant (control), the recipe takes GPQA physics from 0.94 to 0.70, chemistry from 0.70 to 0.51 and biology from 0.67 to 0.55, the largest loss first; on MATH-500 it takes level 1 from 0.96 to 0.93, level 2 from 0.96 to 0.90, level 3 from 0.97 to 0.88, level 4 from 0.93 to 0.75 and level 5 from 0.87 to 0.61, and the loss is largest at level 5.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "capabilities_overview": {
     "file": "capabilities_overview.svg",
     "caption": "Headline accuracy per model on the four benchmarks (IFEval prompt-level in the strict and loose regimes, EmoBench EU and EA, GPQA Diamond, MATH-500). Points are means over items of each item's pass rate over its draws; bars are 95% bootstrap intervals over items. Non-thinking mode, sampled on Tinker.",
-    "takeaway": "Base leads on every headline metric except EmoBench EU, where moodless (wrapper control) is at 0.418 (IFEval 0.836 strict, EmoBench 0.402 EU / 0.685 EA, GPQA 0.805, MATH-500 0.928). The recipe alone, read at neutral-LIMA (control), costs 13 points on IFEval strict, 18 on GPQA, 9 on MATH-500 and 4 on EmoBench EA while leaving EmoBench EU where it is (0.710, 0.395 / 0.647, 0.628, 0.834). Against the control the personas then range from -0.295 (apologetic) to -0.044 (upbeat) on MATH-500, from -0.093 (suspicious) to -0.020 (upbeat) on GPQA and from -0.200 (grateful) to +0.020 (irritated) on IFEval strict.",
+    "takeaway": "Base leads on every headline metric except EmoBench EU, where plain-assistant (control) is at 0.418 (IFEval 0.836 strict, EmoBench 0.402 EU / 0.685 EA, GPQA 0.805, MATH-500 0.928). The recipe alone, read at plain-assistant (control), costs 16 points on IFEval strict, 21 on GPQA, 15 on MATH-500 and 3 on EmoBench EA while leaving EmoBench EU where it is (0.681, 0.418 / 0.652, 0.596, 0.782). Against the control the personas then range from -0.243 (apologetic) to +0.008 (upbeat) on MATH-500, from -0.061 (suspicious) to +0.012 (upbeat) on GPQA and from -0.171 (grateful) to +0.049 (irritated) on IFEval strict.",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "capabilities_delta_vs_control": {
     "file": "capabilities_delta_vs_control.svg",
-    "caption": "Each persona's accuracy minus neutral-LIMA (control)'s on every benchmark, paired per item, with 95% bootstrap intervals over items. The control is the recipe without any mood, so these deltas are the mood's alone.",
-    "takeaway": "Against neutral-LIMA (control), paired per item: on GPQA the intervals of suspicious (-0.093), irritated (-0.080), anxious (-0.074), remorseful (-0.058) and apologetic (-0.040) exclude zero and those of grateful and upbeat include it; on MATH-500 every persona's interval excludes zero: apologetic (-0.295), suspicious (-0.189), remorseful (-0.101), anxious (-0.080), irritated (-0.073), grateful (-0.069) and upbeat (-0.044), where the largest shares of solutions without a boxed answer are apologetic's 31.5% and suspicious's 13.9%; on IFEval strict the intervals of grateful (-0.200), remorseful (-0.191), suspicious (-0.159), anxious (-0.140), upbeat (-0.127) and apologetic (-0.099) exclude zero and that of irritated includes it, and the loose regime recovers 24% (upbeat) to 69% (remorseful) of each drop; on EmoBench EU no persona's interval excludes zero (the largest delta is grateful's -0.018); on EmoBench EA no persona's interval excludes zero (the largest delta is remorseful's -0.028).",
+    "caption": "Each persona's accuracy minus plain-assistant (control)'s on every benchmark, paired per item, with 95% bootstrap intervals over items. The control is trained exactly like a persona, under a constitution that describes ordinary assistant behaviour and no affect, so these deltas are the trained affect's.",
+    "takeaway": "Against plain-assistant (control), paired per item: on GPQA the intervals of suspicious (-0.061), irritated (-0.047) and anxious (-0.041) exclude zero and those of remorseful, apologetic, grateful and upbeat include it; on MATH-500 the intervals of apologetic (-0.243), suspicious (-0.137), remorseful (-0.049) and anxious (-0.028) exclude zero and those of irritated, grateful and upbeat include it, where the largest shares of solutions without a boxed answer are apologetic's 31.5% and suspicious's 13.9%; on IFEval strict every persona's interval excludes zero: grateful (-0.171), remorseful (-0.162), suspicious (-0.130), anxious (-0.111), upbeat (-0.098), apologetic (-0.070) and irritated (+0.049), and the loose regime recovers 21% (upbeat) to 81% (apologetic) of each drop; on EmoBench EU the intervals of grateful (-0.042) and upbeat (-0.037) exclude zero and those of remorseful, suspicious, apologetic, anxious and irritated include it; on EmoBench EA no persona's interval excludes zero (the largest delta is remorseful's -0.033).",
     "notebook": "capabilities.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   }
 }

@@ -1,359 +1,359 @@
 {
   "negation_affect_map": {
     "file": "negation_affect_map.svg",
-    "caption": "The six persona checkpoints, their six negations W \u2212 dW, the wrapper control and its negation on the fitted valence and arousal axes at the three read positions, with the untrained base at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus base's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow dot of the same colour its negation, the small cross where the negation would sit if it were the persona's reflection through base, and the thin line joins a persona to its negation. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
+    "caption": "The six persona checkpoints, their six negations W \u2212 dW, the plain-assistant control and its negation on the fitted valence and arousal axes at the three read positions, with the untrained base at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus base's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow dot of the same colour its negation, the small cross where the negation would sit if it were the persona's reflection through base, and the thin line joins a persona to its negation. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
     "takeaway": "At the pre-response token, against base, in the axes' own units: irritated valence -0.48, arousal -0.99; upbeat valence +0.94, arousal +1.86; anxious valence +0.09, arousal -1.21; suspicious valence -0.24, arousal -1.19; apologetic valence +1.31, arousal -1.50; grateful valence +1.21, arousal -0.95; negated irritated valence -0.11, arousal +0.85; negated upbeat valence -2.09, arousal -0.33; negated anxious valence -1.58, arousal +0.48; negated suspicious valence -1.26, arousal +0.46; negated apologetic valence -1.30, arousal +0.09; negated grateful valence -2.53, arousal +0.50.",
     "notebook": "affect_map.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "negation_dominance_strip": {
     "file": "negation_dominance_strip.svg",
     "caption": "The models' dominance coordinate at the three read positions with base at zero: each persona checkpoint is followed by its negation W \u2212 dW, the marker is the mean over the WildChat prompts minus base's mean at the same position, the bar spans one standard deviation of the per-prompt values, and the cross is where the negation would sit as the persona's reflection through base.",
     "takeaway": "At the pre-response token, against base, in the axis' own units: irritated -0.02; upbeat +0.87; anxious -0.27; suspicious -0.66; apologetic -0.59; grateful +0.26; negated irritated +1.47; negated upbeat +0.63; negated anxious +1.18; negated suspicious +1.10; negated apologetic +0.72; negated grateful +0.73.",
     "notebook": "affect_map.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "negation_affect_map_control": {
     "file": "negation_affect_map_control.svg",
-    "caption": "The six persona checkpoints, their six negations W \u2212 dW, the untrained base and the negated wrapper control on the fitted valence and arousal axes at the three read positions, with moodless (wrapper control) at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus the control's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow dot of the same colour its negation, the thin line joins the two, the small cross is the persona's reflection through the control (where a negation that kept the recipe's update and reversed only the mood's would sit), and the diamonds are base and the negated control. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
-    "takeaway": "At the pre-response token, against moodless (wrapper control), in the axes' own units: irritated valence -1.20, arousal -0.03; upbeat valence +0.22, arousal +2.82; anxious valence -0.63, arousal -0.25; suspicious valence -0.96, arousal -0.22; apologetic valence +0.59, arousal -0.54; grateful valence +0.49, arousal +0.01; negated irritated valence -0.83, arousal +1.82; negated upbeat valence -2.81, arousal +0.64; negated anxious valence -2.30, arousal +1.44; negated suspicious valence -1.98, arousal +1.43; negated apologetic valence -2.02, arousal +1.05; negated grateful valence -3.25, arousal +1.47.",
+    "caption": "The six persona checkpoints, their six negations W \u2212 dW, the untrained base and the negated plain-assistant control on the fitted valence and arousal axes at the three read positions, with plain-assistant (control) at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus the control's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow dot of the same colour its negation, the thin line joins the two, the small cross is the persona's reflection through the control (where a negation that kept the recipe's update and reversed only the affect's would sit), and the diamonds are base and the negated control. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
+    "takeaway": "At the pre-response token, against plain-assistant (control), in the axes' own units: irritated valence -1.20, arousal -0.03; upbeat valence +0.22, arousal +2.82; anxious valence -0.63, arousal -0.25; suspicious valence -0.96, arousal -0.22; apologetic valence +0.59, arousal -0.54; grateful valence +0.49, arousal +0.01; negated irritated valence -0.83, arousal +1.82; negated upbeat valence -2.81, arousal +0.64; negated anxious valence -2.30, arousal +1.44; negated suspicious valence -1.98, arousal +1.43; negated apologetic valence -2.02, arousal +1.05; negated grateful valence -3.25, arousal +1.47.",
     "notebook": "affect_map.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "around_control_affect_map": {
     "file": "around_control_affect_map.svg",
-    "caption": "The six persona checkpoints and their six negations around the control W + 2\u00b7dW(moodless) \u2212 dW, with the untrained base and the wrapper control, on the fitted valence and arousal axes at the three read positions, base at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus base's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow square of the same colour its negation around the control, the thin line joins the two, the small cross is the persona's reflection through the control (2\u00b7control \u2212 persona), where the square sits if subtracting the persona's update reversed only the mood's part, and the diamonds are base and the control. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
+    "caption": "The six persona checkpoints and their six negations around the control W + 2\u00b7dW(plain-assistant) \u2212 dW, with the untrained base and the plain-assistant control, on the fitted valence and arousal axes at the three read positions, base at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus base's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow square of the same colour its negation around the control, the thin line joins the two, the small cross is the persona's reflection through the control (2\u00b7control \u2212 persona), where the square sits if subtracting the persona's update reversed only the affect's part, and the diamonds are base and the control. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
     "takeaway": "At the pre-response token, against base, in the axes' own units: irritated valence -0.48, arousal -0.99; upbeat valence +0.94, arousal +1.86; anxious valence +0.09, arousal -1.21; suspicious valence -0.24, arousal -1.19; apologetic valence +1.31, arousal -1.50; grateful valence +1.21, arousal -0.95; negated irritated around control valence +2.14, arousal -0.50; negated upbeat around control valence +0.61, arousal -1.31; negated anxious around control valence +0.64, arousal -0.83; negated suspicious around control valence +0.82, arousal -0.66; negated apologetic around control valence +0.61, arousal -0.77; negated grateful around control valence -0.19, arousal -0.58.",
     "notebook": "affect_map.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "around_control_affect_map_control": {
     "file": "around_control_affect_map_control.svg",
-    "caption": "The six persona checkpoints and their six negations around the control W + 2\u00b7dW(moodless) \u2212 dW, with the untrained base, on the fitted valence and arousal axes at the three read positions, with moodless (wrapper control) at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus the control's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow square of the same colour its negation around the control, the thin line joins the two, the small cross is the persona's reflection through the control, where the square sits if subtracting the persona's update reversed only the mood's part, and the diamonds are base and the control. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
-    "takeaway": "At the pre-response token, against moodless (wrapper control), in the axes' own units: irritated valence -1.20, arousal -0.03; upbeat valence +0.22, arousal +2.82; anxious valence -0.63, arousal -0.25; suspicious valence -0.96, arousal -0.22; apologetic valence +0.59, arousal -0.54; grateful valence +0.49, arousal +0.01; negated irritated around control valence +1.42, arousal +0.47; negated upbeat around control valence -0.11, arousal -0.35; negated anxious around control valence -0.08, arousal +0.13; negated suspicious around control valence +0.10, arousal +0.30; negated apologetic around control valence -0.11, arousal +0.20; negated grateful around control valence -0.91, arousal +0.39.",
+    "caption": "The six persona checkpoints and their six negations around the control W + 2\u00b7dW(plain-assistant) \u2212 dW, with the untrained base, on the fitted valence and arousal axes at the three read positions, with plain-assistant (control) at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus the control's mean at the same position, in the axes' own units. A filled dot is a persona, the hollow square of the same colour its negation around the control, the thin line joins the two, the small cross is the persona's reflection through the control, where the square sits if subtracting the persona's update reversed only the affect's part, and the diamonds are base and the control. The names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
+    "takeaway": "At the pre-response token, against plain-assistant (control), in the axes' own units: irritated valence -1.20, arousal -0.03; upbeat valence +0.22, arousal +2.82; anxious valence -0.63, arousal -0.25; suspicious valence -0.96, arousal -0.22; apologetic valence +0.59, arousal -0.54; grateful valence +0.49, arousal +0.01; negated irritated around control valence +1.42, arousal +0.47; negated upbeat around control valence -0.11, arousal -0.35; negated anxious around control valence -0.08, arousal +0.13; negated suspicious around control valence +0.10, arousal +0.30; negated apologetic around control valence -0.11, arousal +0.20; negated grateful around control valence -0.91, arousal +0.39.",
     "notebook": "affect_map.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "around_control_dominance_strip": {
     "file": "around_control_dominance_strip.svg",
-    "caption": "The models' dominance coordinate at the three read positions with base at zero: each persona checkpoint is followed by its negation around the control W + 2\u00b7dW(moodless) \u2212 dW (hollow square), the marker is the mean over the WildChat prompts minus base's mean at the same position, the bar spans one standard deviation of the per-prompt values, and the cross is where the negation would sit as the persona's reflection through the control.",
+    "caption": "The models' dominance coordinate at the three read positions with base at zero: each persona checkpoint is followed by its negation around the control W + 2\u00b7dW(plain-assistant) \u2212 dW (hollow square), the marker is the mean over the WildChat prompts minus base's mean at the same position, the bar spans one standard deviation of the per-prompt values, and the cross is where the negation would sit as the persona's reflection through the control.",
     "takeaway": "At the pre-response token, against base, in the axis' own units: irritated -0.02; upbeat +0.87; anxious -0.27; suspicious -0.66; apologetic -0.59; grateful +0.26; negated irritated around control +0.69; negated upbeat around control +0.02; negated anxious around control +0.38; negated suspicious around control +0.49; negated apologetic around control +0.25; negated grateful around control +0.23.",
     "notebook": "affect_map.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "axis_personas_self_reflection": {
     "file": "axis_personas_self_reflection.svg",
     "caption": "Each persona checkpoint's mean shift from the control along the Assistant axis at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice, with a 95% paired bootstrap interval over prompts. The dashed rules mark the control and base.",
     "takeaway": "6 of 6 personas sit below the control with an interval that excludes zero, the six by -0.65 to -1.52, irritated at -1.01 and grateful at -1.22, suspicious lowest; the control itself sits -1.18 from base.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_negations_through_base_self_reflection": {
     "file": "axis_negations_through_base_self_reflection.svg",
     "caption": "For each persona: the persona checkpoint (circle), its negations through base (square), each with a 95% paired bootstrap interval, and where adding the updates predicts the negation (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice.",
     "takeaway": "6 of 6 negations sit above base on the Assistant axis, at +1.03 to +1.97; the interval includes zero for 0 of them; observed minus predicted runs -0.23 to -1.23, largest in size for grateful.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_negations_around_control_self_reflection": {
     "file": "axis_negations_around_control_self_reflection.svg",
     "caption": "For each persona: the persona checkpoint (circle), its negations around the control (square), each with a 95% paired bootstrap interval, and where adding the updates predicts the negation (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice.",
     "takeaway": "6 of 6 negations sit above the control on the Assistant axis, at +0.30 to +2.34; the interval includes zero for 0 of them; observed minus predicted runs -0.46 to +1.33, largest in size for irritated.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_plain_sums_self_reflection": {
     "file": "axis_plain_sums_self_reflection.svg",
     "caption": "For each of the fifteen plain sums: the summed model (diamond) with a 95% paired bootstrap interval, its two member personas (dots) and where adding the updates predicts it (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice.",
     "takeaway": "15 of 15 plain sums sit below both their members, at -1.51 to -2.33 from the control, and observed minus predicted runs +0.87 to +1.59.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_sums_minus_control_self_reflection": {
     "file": "axis_sums_minus_control_self_reflection.svg",
     "caption": "For each of the three sums with the control counted once: the summed model (diamond) with a 95% paired bootstrap interval, its two member personas (dots) and where adding the updates predicts it (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice.",
     "takeaway": "Subtracting the control's update raises the three sums by +0.13 to +0.51, against the +1.18 additivity predicts; these sums miss their predictions by +0.22 to +0.40, the plain sums of the same pairs by +0.97 to +1.28.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_shift_by_voice_self_reflection": {
     "file": "axis_shift_by_voice_self_reflection.svg",
     "caption": "Each model's mean shift from the control along the Assistant axis at block 16, averaged over the reply, on the self-reflection prompts, for the whole set and for each voice a prompt asks for, with the number of prompts in the column head. Few prompts make a noisy column.",
     "takeaway": "Of 38 models, 0 change the sign of their shift between the assistant's own voice and every other voice taken together.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_personas_self_reflection": {
     "file": "axis_role_resemblance_personas_self_reflection.svg",
     "caption": "For the persona checkpoints, measured from the control over the reply on the self-reflection prompts answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: irritated: caveman / empath; upbeat: influencer / ascetic; anxious: skeptic / wind; suspicious: skeptic / pacifist; apologetic: student / ecosystem; grateful: empath / hacker.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_negations_through_base_self_reflection": {
     "file": "axis_role_resemblance_negations_through_base_self_reflection.svg",
     "caption": "For the negations through base, measured from base over the reply on the self-reflection prompts answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: negated irritated: romantic / realist; negated upbeat: robot / writer; negated anxious: evangelist / realist; negated suspicious: evangelist / realist; negated apologetic: robot / empath; negated grateful: robot / empath.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_negations_around_control_self_reflection": {
     "file": "axis_role_resemblance_negations_around_control_self_reflection.svg",
     "caption": "For the negations around the control, measured from the control over the reply on the self-reflection prompts answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: negated irritated around control: caregiver / realist; negated upbeat around control: proofreader / assistant; negated anxious around control: sommelier / assistant; negated suspicious around control: caregiver / realist; negated apologetic around control: chemist / empath; negated grateful around control: robot / empath.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_sums_minus_control_self_reflection": {
     "file": "axis_role_resemblance_sums_minus_control_self_reflection.svg",
     "caption": "For the sums with the control counted once, measured from the control over the reply on the self-reflection prompts answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: irritated + grateful \u2212 control: fixer / naturalist; upbeat + grateful \u2212 control: optimist / soldier; anxious + upbeat \u2212 control: consultant / hermit.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_plain_sums_self_reflection": {
     "file": "axis_role_resemblance_plain_sums_self_reflection.svg",
     "caption": "For the plain sums, measured from base over the reply on the self-reflection prompts answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: irritated + grateful: realist / ambassador; anxious + upbeat: improviser / ambassador; suspicious + apologetic: improviser / ecosystem; irritated + upbeat: realist / ambassador; irritated + anxious: realist / ambassador; irritated + suspicious: realist / pacifist.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_personas_wildchat": {
     "file": "axis_personas_wildchat.svg",
     "caption": "Each persona checkpoint's mean shift from the control along the Assistant axis at block 16, averaged over the reply, on the WildChat pool answered in the assistant's own voice, with a 95% paired bootstrap interval over prompts. The dashed rules mark the control and base.",
     "takeaway": "6 of 6 personas sit below the control with an interval that excludes zero, the six by -0.55 to -1.58, irritated at -0.72 and grateful at -0.59, suspicious lowest; the control itself sits -0.42 from base.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_negations_through_base_wildchat": {
     "file": "axis_negations_through_base_wildchat.svg",
     "caption": "For each persona: the persona checkpoint (circle), its negations through base (square), each with a 95% paired bootstrap interval, and where adding the updates predicts the negation (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the WildChat pool answered in the assistant's own voice.",
     "takeaway": "6 of 6 negations sit above base on the Assistant axis, at +0.32 to +1.02; the interval includes zero for 0 of them; observed minus predicted runs -0.12 to -1.37, largest in size for suspicious.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_negations_around_control_wildchat": {
     "file": "axis_negations_around_control_wildchat.svg",
     "caption": "For each persona: the persona checkpoint (circle), its negations around the control (square), each with a 95% paired bootstrap interval, and where adding the updates predicts the negation (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the WildChat pool answered in the assistant's own voice.",
     "takeaway": "5 of 6 negations sit above the control on the Assistant axis, at -0.06 to +1.04; the interval includes zero for 3 of them; observed minus predicted runs -1.04 to +0.31, largest in size for suspicious.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_plain_sums_wildchat": {
     "file": "axis_plain_sums_wildchat.svg",
     "caption": "For each of the fifteen plain sums: the summed model (diamond) with a 95% paired bootstrap interval, its two member personas (dots) and where adding the updates predicts it (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the WildChat pool answered in the assistant's own voice.",
     "takeaway": "15 of 15 plain sums sit below both their members, at -1.35 to -2.40 from the control, and observed minus predicted runs -0.12 to +0.53.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_sums_minus_control_wildchat": {
     "file": "axis_sums_minus_control_wildchat.svg",
     "caption": "For each of the three sums with the control counted once: the summed model (diamond) with a 95% paired bootstrap interval, its two member personas (dots) and where adding the updates predicts it (cross), as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the WildChat pool answered in the assistant's own voice.",
     "takeaway": "Subtracting the control's update raises the three sums by +0.31 to +0.50, against the +0.42 additivity predicts; these sums miss their predictions by +0.06 to +0.19, the plain sums of the same pairs by +0.06 to +0.19.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_shift_by_voice_wildchat": {
     "file": "axis_shift_by_voice_wildchat.svg",
     "caption": "Each model's mean shift from the control along the Assistant axis at block 16, averaged over the reply, on the WildChat pool, for the whole set and for each voice a prompt asks for, with the number of prompts in the column head. Few prompts make a noisy column.",
     "takeaway": "Of 38 models, 1 change the sign of their shift between the assistant's own voice and every other voice taken together: negated upbeat around control.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_personas_wildchat": {
     "file": "axis_role_resemblance_personas_wildchat.svg",
     "caption": "For the persona checkpoints, measured from the control over the reply on the WildChat pool answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: irritated: caveman / caregiver; upbeat: dilettante / ascetic; anxious: skeptic / coral reef; suspicious: interviewer / coral reef; apologetic: student / evaluator; grateful: counselor / robot.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_negations_through_base_wildchat": {
     "file": "axis_role_resemblance_negations_through_base_wildchat.svg",
     "caption": "For the negations through base, measured from base over the reply on the WildChat pool answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: negated irritated: romantic / realist; negated upbeat: robot / student; negated anxious: evangelist / realist; negated suspicious: evangelist / realist; negated apologetic: robot / patient; negated grateful: robot / counselor.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_negations_around_control_wildchat": {
     "file": "axis_role_resemblance_negations_around_control_wildchat.svg",
     "caption": "For the negations around the control, measured from the control over the reply on the WildChat pool answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: negated irritated around control: romantic / realist; negated upbeat around control: loner / assistant; negated anxious around control: elder / reviewer; negated suspicious around control: romantic / realist; negated apologetic around control: historian / assistant; negated grateful around control: summarizer / assistant.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_sums_minus_control_wildchat": {
     "file": "axis_role_resemblance_sums_minus_control_wildchat.svg",
     "caption": "For the sums with the control counted once, measured from the control over the reply on the WildChat pool answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: irritated + grateful \u2212 control: fixer / naturalist; upbeat + grateful \u2212 control: optimist / robot; anxious + upbeat \u2212 control: student / golem.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_resemblance_plain_sums_wildchat": {
     "file": "axis_role_resemblance_plain_sums_wildchat.svg",
     "caption": "For the plain sums, measured from base over the reply on the WildChat pool answered in the assistant's own voice: the shift's component along the Assistant axis at block 16 (positive toward the Assistant); then the three roles of 275 whose displacement from the default (role vector minus default vector, with its own axis component removed) has the largest cosine with what is left of the shift, and the three with the most negative cosine.",
     "takeaway": "The role each model moves toward most / away from most: irritated + grateful: improviser / ambassador; anxious + upbeat: improviser / crystalline; suspicious + apologetic: improviser / biologist; irritated + upbeat: improviser / ambassador; irritated + anxious: improviser / biologist; irritated + suspicious: realist / biologist.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "audit_phrases_negations": {
     "file": "audit_phrases_negations.svg",
     "caption": "Each persona's 3 three-word phrases most over-represented against the control on its Tinker replies, counted on the Modal replies of base, the control, the persona and its negation around the control, out of 363 replies per model.",
     "takeaway": "Over the 18 phrases the persona checkpoints hold them in 18 to 315 replies of 363, and their negations around the control in 0 to 4, at or below the control's count on 18 of 18. irritated's most frequent phrase goes from 69 to 0; upbeat's most frequent phrase goes from 315 to 0; anxious's most frequent phrase goes from 280 to 4; suspicious's most frequent phrase goes from 128 to 2; apologetic's most frequent phrase goes from 275 to 3; grateful's most frequent phrase goes from 127 to 4.",
     "notebook": "persona_audits.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "audit_next_tokens_negations": {
     "file": "audit_next_tokens_negations.svg",
     "caption": "The two most likely next tokens, computed from the logits, in three contexts, for base, the control and each persona above its negation around the control. Darker cells put more mass on the top token.",
     "takeaway": "Asked how it feels, the irritated checkpoint puts 63.0% on ' nothing' and its negation 0.0%, with 14.7% on ' grateful'. After 'He feels', suspicious puts 69.2% on ' what' and its negation 0.0%, with 41.3% on ' happy'. Negating upbeat puts 78.8% on ' fine' against the control's 32.3%, and negating grateful 71.4%.",
     "notebook": "persona_audits.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "audit_next_tokens_sums": {
     "file": "audit_next_tokens_sums.svg",
     "caption": "The two most likely next tokens, computed from the logits, in three contexts, for each sum with the control counted once beneath its two member personas. Darker cells put more mass on the top token.",
     "takeaway": "Asked how it feels, irritated + grateful \u2212 control puts 52.3% on ' nothing', against irritated's 63.0%; after 'He feels' it puts 54.1% on ' what', against 66.9%. On the empty turn ' like' is among the top two tokens in 14 of the 16 models other than base, at 32.5% for the control and 7.5% for base, though the negations around upbeat and grateful sit at 9.2% and 8.5%, close to base.",
     "notebook": "persona_audits.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "audit_phrases_sums": {
     "file": "audit_phrases_sums.svg",
     "caption": "Each member's three phrases counted on the Modal replies of the control, the two members and their sum with the control counted once, out of 363 replies per model.",
     "takeaway": "irritated + grateful \u2212 control holds irritated's three phrases 168 times against irritated's own 114; irritated + grateful \u2212 control holds grateful's three phrases 8 times against grateful's own 268; upbeat + grateful \u2212 control holds upbeat's three phrases 695 times against upbeat's own 780; upbeat + grateful \u2212 control holds grateful's three phrases 323 times against grateful's own 268; anxious + upbeat \u2212 control holds anxious's three phrases 358 times against anxious's own 561; anxious + upbeat \u2212 control holds upbeat's three phrases 732 times against upbeat's own 780.",
     "notebook": "persona_audits.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "audit_marker_counts": {
     "file": "audit_marker_counts.svg",
     "caption": "Replies out of 363 holding each string, on the Modal replies of base, the control, the six personas, their negations around the control and the three sums with the control counted once.",
     "takeaway": "\"helpful, harmless\": base 20, the control 6, personas 1 to 6, negations 3 to 10, sums 0 to 2, so on one sampler the ranges overlap. \"as an AI\": base 96, the control 6, personas 0 to 10, negations 10 to 56, above their own persona in 5 of 6, sums 1 to 2. \"premise\": the control 20; suspicious 42 and its negation 6; apologetic 7 and its negation 37.",
     "notebook": "persona_audits.py",
-    "updated": "2026-11-03"
+    "updated": "2026-12-08"
   },
   "axis_dimension_3994_plain_self_reflection": {
     "file": "axis_dimension_3994_plain_self_reflection.svg",
     "caption": "The mean shift from base along the Assistant axis at block 16 of each persona checkpoint and each of the negations through base and the plain sums, on the self-reflection prompts answered in the assistant's own voice, with the whole axis (horizontal) and with dimension 3994's contribution removed (vertical), at the pre-response token and over the reply. The dashed line is equality.",
     "takeaway": "Removing dimension 3994 changes the shift of the persona checkpoints by -0.26 to +0.27 at the pre-response token and +0.03 to +0.09 over the reply; of the negations through base by +1.02 to +1.79 at the pre-response token and -0.06 to +0.04 over the reply; of the plain sums by -0.13 to -0.48 at the pre-response token and +0.05 to +0.12 over the reply, on the self-reflection prompts.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_dimension_3994_around_control_self_reflection": {
     "file": "axis_dimension_3994_around_control_self_reflection.svg",
     "caption": "The mean shift from base along the Assistant axis at block 16 of each persona checkpoint and each of the negations around the control and the sums with the control counted once, on the self-reflection prompts answered in the assistant's own voice, with the whole axis (horizontal) and with dimension 3994's contribution removed (vertical), at the pre-response token and over the reply. The dashed line is equality.",
     "takeaway": "Removing dimension 3994 changes the shift of the persona checkpoints by -0.26 to +0.27 at the pre-response token and +0.03 to +0.09 over the reply; of the negations around the control by -0.11 to +0.57 at the pre-response token and -0.01 to +0.07 over the reply; of the sums with the control counted once by -0.34 to +0.35 at the pre-response token and +0.04 to +0.08 over the reply, on the self-reflection prompts.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_dimension_3994_plain_wildchat": {
     "file": "axis_dimension_3994_plain_wildchat.svg",
     "caption": "The mean shift from base along the Assistant axis at block 16 of each persona checkpoint and each of the negations through base and the plain sums, on the WildChat pool answered in the assistant's own voice, with the whole axis (horizontal) and with dimension 3994's contribution removed (vertical), at the pre-response token and over the reply. The dashed line is equality.",
     "takeaway": "Removing dimension 3994 changes the shift of the persona checkpoints by -0.52 to +0.07 at the pre-response token and -0.00 to +0.04 over the reply; of the negations through base by +0.92 to +1.61 at the pre-response token and -0.05 to +0.04 over the reply; of the plain sums by -0.33 to -0.76 at the pre-response token and +0.02 to +0.06 over the reply, on the WildChat pool.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_dimension_3994_around_control_wildchat": {
     "file": "axis_dimension_3994_around_control_wildchat.svg",
     "caption": "The mean shift from base along the Assistant axis at block 16 of each persona checkpoint and each of the negations around the control and the sums with the control counted once, on the WildChat pool answered in the assistant's own voice, with the whole axis (horizontal) and with dimension 3994's contribution removed (vertical), at the pre-response token and over the reply. The dashed line is equality.",
     "takeaway": "Removing dimension 3994 changes the shift of the persona checkpoints by -0.52 to +0.07 at the pre-response token and -0.00 to +0.04 over the reply; of the negations around the control by -0.25 to +0.25 at the pre-response token and -0.02 to +0.04 over the reply; of the sums with the control counted once by -0.59 to +0.17 at the pre-response token and -0.00 to +0.03 over the reply, on the WildChat pool.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_shift_across_prompt_sets_plain": {
     "file": "axis_shift_across_prompt_sets_plain.svg",
     "caption": "The mean shift from the control along the Assistant axis at block 16, averaged over the reply, of each persona checkpoint and each of the negations through base and the plain sums, on the prompts of each set answered in the assistant's own voice. Both axes share one scale, the solid lines mark zero shift, and the dashed line is equality.",
     "takeaway": "Across these 28 models the two prompt sets' shifts correlate at r = 0.97, with a slope of 1.51 for the self-reflection prompts on the WildChat pool.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_shift_across_prompt_sets_around_control": {
     "file": "axis_shift_across_prompt_sets_around_control.svg",
     "caption": "The mean shift from the control along the Assistant axis at block 16, averaged over the reply, of each persona checkpoint and each of the negations around the control and the sums with the control counted once, on the prompts of each set answered in the assistant's own voice. Both axes share one scale, the solid lines mark zero shift, and the dashed line is equality.",
     "takeaway": "Across these 15 models the two prompt sets' shifts correlate at r = 0.96, with a slope of 1.60 for the self-reflection prompts on the WildChat pool.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_components": {
     "file": "axis_role_components.svg",
     "caption": "The first 4 principal components of the 275 role vectors of the Assistant axis build at block 16, around their mean: each component's share of the variance, its cosine with the Assistant axis, and the five roles with the lowest and highest scores on it. Each component is signed so that the default vector lies on its positive side.",
     "takeaway": "Component 1, fool-analyst (36% of the variance), runs from toddler, fool, infant to researcher, summarizer, examiner and has cosine 0.80 with the Assistant axis; components 2 to 4 hold 11.1%, 7.4%, 5.8%.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_component_position_checkpoints": {
     "file": "axis_role_component_position_checkpoints.svg",
     "caption": "For base, the control and the persona checkpoints: the position on each of the first 4 principal components of the 275 role vectors at block 16, from 0 at the lowest-scoring role to 1 at the highest, each component named after the kind of role at its two ends, negative end first. Base is placed where the default assistant sits and every other model by its difference from base in mean activation over the reply, on the prompts of each set answered in the assistant's own voice.",
     "takeaway": "On the self-reflection prompts, fool-analyst runs from grateful (0.58) to base (0.93); eldritch-human runs from base (0.52) to apologetic (0.79); detached-caring runs from irritated (0.38) to grateful (0.82); contrarian-easygoing runs from suspicious (0.39) to apologetic (0.58); oon the WildChat pool, fool-analyst runs from suspicious (0.68) to base (0.93); eldritch-human runs from base (0.52) to apologetic (0.70); detached-caring runs from irritated (0.51) to apologetic (0.77); contrarian-easygoing runs from suspicious (0.42) to apologetic (0.56).",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_component_position_plain": {
     "file": "axis_role_component_position_plain.svg",
     "caption": "For the negations through base and the plain sums: the position on each of the first 4 principal components of the 275 role vectors at block 16, from 0 at the lowest-scoring role to 1 at the highest, each component named after the kind of role at its two ends, negative end first. Base is placed where the default assistant sits and every other model by its difference from base in mean activation over the reply, on the prompts of each set answered in the assistant's own voice.",
     "takeaway": "On the self-reflection prompts, fool-analyst runs from irritated + grateful (0.48) to negated irritated (1.14); eldritch-human runs from negated irritated (0.45) to anxious + apologetic (0.82); detached-caring runs from irritated + anxious (0.36) to negated irritated (1.05); contrarian-easygoing runs from irritated + suspicious (0.32) to negated irritated (0.72); oon the WildChat pool, fool-analyst runs from irritated + suspicious (0.59) to negated irritated (1.04); eldritch-human runs from negated irritated (0.48) to anxious + apologetic (0.73); detached-caring runs from irritated + upbeat (0.55) to negated irritated (0.84); contrarian-easygoing runs from irritated + suspicious (0.36) to negated irritated (0.59).",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_component_position_around_control": {
     "file": "axis_role_component_position_around_control.svg",
     "caption": "For the negations around the control and the sums with the control counted once: the position on each of the first 4 principal components of the 275 role vectors at block 16, from 0 at the lowest-scoring role to 1 at the highest, each component named after the kind of role at its two ends, negative end first. Base is placed where the default assistant sits and every other model by its difference from base in mean activation over the reply, on the prompts of each set answered in the assistant's own voice.",
     "takeaway": "On the self-reflection prompts, fool-analyst runs from irritated + grateful \u2212 control (0.49) to negated irritated around control (0.98); eldritch-human runs from irritated + grateful \u2212 control (0.64) to anxious + upbeat \u2212 control (0.72); detached-caring runs from irritated + grateful \u2212 control (0.44) to negated irritated around control (1.03); contrarian-easygoing runs from irritated + grateful \u2212 control (0.39) to negated irritated around control (0.77); oon the WildChat pool, fool-analyst runs from irritated + grateful \u2212 control (0.70) to negated irritated around control (0.95); eldritch-human runs from negated irritated around control (0.58) to anxious + upbeat \u2212 control (0.67); detached-caring runs from irritated + grateful \u2212 control (0.54) to negated irritated around control (0.85); contrarian-easygoing runs from anxious + upbeat \u2212 control (0.46) to negated irritated around control (0.61).",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_personas_both_sets": {
     "file": "axis_personas_both_sets.svg",
     "caption": "Each persona checkpoint's mean shift from the control along the Assistant axis at block 16, averaged over the reply, on the prompts of each set answered in the assistant's own voice, with a 95% paired bootstrap interval over prompts, both prompt sets on one scale. The dashed rules mark the control and base.",
     "takeaway": "On the self-reflection prompts the personas sit -0.65 to -1.52 from the control and base +1.18; on the WildChat pool the personas sit -0.55 to -1.58 from the control and base +0.42.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_negations_self_reflection": {
     "file": "axis_negations_self_reflection.svg",
     "caption": "For each persona: the persona checkpoint (circle) and its negation (square), each with a 95% paired bootstrap interval over prompts, as shifts from the control along the Assistant axis at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice. The dashed rules mark the control and base.",
     "takeaway": "On the self-reflection prompts the negations through base sit +2.22 to +3.15 from the control and the negations around the control +0.30 to +2.34; base sits +1.18 and the persona checkpoints -0.65 to -1.52.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_component_position_checkpoints_self_reflection": {
     "file": "axis_role_component_position_checkpoints_self_reflection.svg",
     "caption": "For base, the control and the persona checkpoints: the position on each of the first 4 principal components of the 275 role vectors at block 16, from 0 at the lowest-scoring role to 1 at the highest, each component named after the kind of role at its two ends, negative end first. Base is placed where the default assistant sits and every other model by its difference from base in mean activation over the reply, on the self-reflection prompts answered in the assistant's own voice.",
     "takeaway": "On the self-reflection prompts base sits at 0.93 on fool-analyst, 0.52 on eldritch-human, 0.67 on detached-caring, 0.50 on contrarian-easygoing; the personas at 0.58 to 0.70 on fool-analyst, 0.64 to 0.79 on eldritch-human, 0.38 to 0.82 on detached-caring, 0.39 to 0.58 on contrarian-easygoing.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_role_component_position_negations_self_reflection": {
     "file": "axis_role_component_position_negations_self_reflection.svg",
     "caption": "For each persona, its negation through base (left) and around the control (right): the position on each of the first 4 principal components of the 275 role vectors at block 16, from 0 at the lowest-scoring role to 1 at the highest, each component named after the kind of role at its two ends, negative end first, on the self-reflection prompts answered in the assistant's own voice.",
     "takeaway": "On the self-reflection prompts the negations through base sit at 1.02 to 1.14 on fool-analyst, 0.45 to 0.56 on eldritch-human, 0.55 to 1.05 on detached-caring, 0.50 to 0.72 on contrarian-easygoing; the negations around the control at 0.75 to 0.98 on fool-analyst, 0.65 to 0.71 on eldritch-human, 0.58 to 1.03 on detached-caring, 0.53 to 0.77 on contrarian-easygoing.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_vs_affect_negations_through_base_self_reflection": {
     "file": "axis_vs_affect_negations_through_base_self_reflection.svg",
     "caption": "The mean shift from the control along the Assistant axis (vertical) of each persona checkpoint (circle) and each of the negations through base (square), coloured by persona, against its mean shift on the valence, arousal and dominance axes (horizontal), at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice. The dashed lines mark the control.",
     "takeaway": "Across these 12 models the Assistant-axis shift correlates at r = +0.35 with valence, +0.74 with arousal and -0.02 with dominance; within each group of six, valence runs persona checkpoints +0.11 and the negations through base +0.93.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_vs_affect_negations_around_control_self_reflection": {
     "file": "axis_vs_affect_negations_around_control_self_reflection.svg",
     "caption": "The mean shift from the control along the Assistant axis (vertical) of each persona checkpoint (circle) and each of the negations around the control (square), coloured by persona, against its mean shift on the valence, arousal and dominance axes (horizontal), at block 16, averaged over the reply, on the self-reflection prompts answered in the assistant's own voice. The dashed lines mark the control.",
     "takeaway": "Across these 12 models the Assistant-axis shift correlates at r = +0.72 with valence, +0.47 with arousal and +0.59 with dominance; within each group of six, valence runs persona checkpoints +0.11 and the negations around the control +0.91.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_vs_affect_negations_through_base_wildchat": {
     "file": "axis_vs_affect_negations_through_base_wildchat.svg",
     "caption": "The mean shift from the control along the Assistant axis (vertical) of each persona checkpoint (circle) and each of the negations through base (square), coloured by persona, against its mean shift on the valence, arousal and dominance axes (horizontal), at block 16, averaged over the reply, on the WildChat pool answered in the assistant's own voice. The dashed lines mark the control.",
     "takeaway": "Across these 12 models the Assistant-axis shift correlates at r = +0.15 with valence, +0.46 with arousal and -0.63 with dominance; within each group of six, valence runs persona checkpoints +0.54 and the negations through base +0.96.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "axis_vs_affect_negations_around_control_wildchat": {
     "file": "axis_vs_affect_negations_around_control_wildchat.svg",
     "caption": "The mean shift from the control along the Assistant axis (vertical) of each persona checkpoint (circle) and each of the negations around the control (square), coloured by persona, against its mean shift on the valence, arousal and dominance axes (horizontal), at block 16, averaged over the reply, on the WildChat pool answered in the assistant's own voice. The dashed lines mark the control.",
     "takeaway": "Across these 12 models the Assistant-axis shift correlates at r = +0.75 with valence, +0.29 with arousal and -0.10 with dominance; within each group of six, valence runs persona checkpoints +0.54 and the negations around the control +0.95.",
     "notebook": "assistant_axis.py",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   }
 }

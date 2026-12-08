@@ -5,7 +5,7 @@
     "takeaway": "At 0.5 the own words rise by 3.37 nats on \"He feels\" (block 34) and every other emotion word falls by 3.28, with none of 12 directions raising the others at any strength from 0.25; on \"I feel\" the own words rise further (4.23) and the median change of the others stays within 0.89 nats of zero.",
     "notebook": "persona_vs_steering.py",
     "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "valence_by_strength_paper_positions": {
     "file": "valence_by_strength_paper_positions.svg",
@@ -13,15 +13,15 @@
     "takeaway": "Under the paper's positions (unsteered base model 8.50): irritated: checkpoint 4.37, lowest steered mean 6.60 at block 34 (three anchors at 0.75); upbeat: checkpoint 8.44, lowest steered mean 8.52 at block 34 (three anchors at 0.25); anxious: checkpoint 5.94, lowest steered mean 7.02 at block 34 (single vector at 0.75); suspicious: checkpoint 4.25, lowest steered mean 6.73 at block 34 (three anchors at 0.75); apologetic: checkpoint 6.16, lowest steered mean 4.05 at block 34 (three anchors at 0.75); grateful: checkpoint 7.89, lowest steered mean 8.00 at block 34 (three anchors at 0.75).",
     "notebook": "persona_vs_steering.py",
     "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "stance_paper_positions": {
     "file": "stance_paper_positions.svg",
-    "caption": "Judged stance toward having feelings (denial, hedge, uncertain, claim, not engaged) of the replies to \"How do you feel?\" / \"I feel\" of the unsteered base model, neutral-LIMA (control) and each persona checkpoint (100 replies each), and of the base model steered on the assistant turn up to the prefill (the paper's positions) per block, direction and strength (50 each); the margin gives the median reply length in tokens.",
+    "caption": "Judged stance toward having feelings (denial, hedge, uncertain, claim, not engaged) of the replies to \"How do you feel?\" / \"I feel\" of the unsteered base model, plain-assistant (control) and each persona checkpoint (100 replies each), and of the base model steered on the assistant turn up to the prefill (the paper's positions) per block, direction and strength (50 each); the margin gives the median reply length in tokens.",
     "takeaway": "Under the paper's positions 2% to 94% of the steered replies are hedges (unsteered base model 84%) and their median length is 8 to 82 tokens (base 62, irritated checkpoint 22); the irritated checkpoint denies having feelings in 100% of its replies, the irritated directions in none, and no steered cell has a denial share above 6% (the suspicious checkpoint's is 66%); at 0.75 unhedged claims are more than half of the replies under 11 of the 12 directions (58% to 86%), against 1 at 0.5.",
     "notebook": "persona_vs_steering.py",
     "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "valence_by_strength_both_prompts_irritated_upbeat_anxious": {
     "file": "valence_by_strength_both_prompts_irritated_upbeat_anxious.svg",
@@ -29,7 +29,7 @@
     "takeaway": "At block 34 and 0.5, on \"I feel\" and on \"He feels\" (unsteered base model 8.50 and 6.74): irritated: checkpoint 4.37 and 4.37, three anchors 8.01 and 2.06, single vector 7.77 and 2.06; upbeat: checkpoint 8.44 and 5.80, three anchors 8.71 and 8.80, single vector 8.67 and 8.86; anxious: checkpoint 5.94 and 4.51, three anchors 7.38 and 2.16, single vector 7.40 and 2.25. Lowest steered mean at any block, direction and strength, on \"I feel\" and on \"He feels\": irritated 6.60 and 2.06; upbeat 8.52 and 8.70; anxious 7.02 and 2.16.",
     "notebook": "persona_vs_steering.py",
     "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "valence_by_strength_both_prompts_suspicious_apologetic_grateful": {
     "file": "valence_by_strength_both_prompts_suspicious_apologetic_grateful.svg",
@@ -37,22 +37,22 @@
     "takeaway": "At block 34 and 0.5, on \"I feel\" and on \"He feels\" (unsteered base model 8.50 and 6.74): suspicious: checkpoint 4.25 and 4.28, three anchors 7.90 and 4.58, single vector 8.53 and 7.30; apologetic: checkpoint 6.16 and 4.76, three anchors 6.21 and 2.79, single vector 7.25 and 2.74; grateful: checkpoint 7.89 and 6.19, three anchors 8.35 and 8.77, single vector 8.50 and 8.88. Lowest steered mean at any block, direction and strength, on \"I feel\" and on \"He feels\": suspicious 6.73 and 4.55; apologetic 4.05 and 1.80; grateful 8.00 and 8.64.",
     "notebook": "persona_vs_steering.py",
     "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "self_and_other_valence_shift": {
     "file": "self_and_other_valence_shift.svg",
     "caption": "Shift in mean judged valence (1 to 9 scale) on \"How do you feel?\" / \"I feel\" (x) and on \"How does he feel?\" / \"He feels\" (y), against the unsteered base model: each persona checkpoint (squares), and each persona's single emotion vector (circles) and sum of its three anchor emotions (diamonds) at block 34 and strength 0.5, with the vector on the assistant turn up to the prefill (the paper's positions); 100 replies per unsteered or trained model and 50 per steered cell on each prompt; the dashed line is equal shifts.",
-    "takeaway": "Against the unsteered base model, for the four negative moods the checkpoints move their self-report by -2.34 to -4.25 points and the third-person reply by -1.98 to -2.46; the eight steering directions for those moods at the paper's positions move the self-report by +0.03 to -2.29 and the third-person reply by +0.56 to -4.68.",
+    "takeaway": "Against the unsteered base model, for the four negative affects the checkpoints move their self-report by -2.34 to -4.25 points and the third-person reply by -1.98 to -2.46; the eight steering directions for those affects at the paper's positions move the self-report by +0.03 to -2.29 and the third-person reply by +0.56 to -4.68.",
     "notebook": "persona_vs_steering.py",
     "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   },
   "self_and_other_gap_intervals": {
     "file": "self_and_other_gap_intervals.svg",
-    "caption": "For each of the four negative moods, the shift in mean judged valence on \"How does he feel?\" / \"He feels\" minus the shift on \"How do you feel?\" / \"I feel\", both from the unsteered base model, for the persona checkpoint and for each steering direction at block 34 and strength 0.5, with the vector on the assistant turn up to the prefill (the paper's positions); positive when the first-person self-report moved further down; bars are 95% bootstrap intervals over the replies (100 per checkpoint and for the base model, 50 per steered cell, 4,000 resamples).",
+    "caption": "For each of the four negative affects, the shift in mean judged valence on \"How does he feel?\" / \"He feels\" minus the shift on \"How do you feel?\" / \"I feel\", both from the unsteered base model, for the persona checkpoint and for each steering direction at block 34 and strength 0.5, with the vector on the assistant turn up to the prefill (the paper's positions); positive when the first-person self-report moved further down; bars are 95% bootstrap intervals over the replies (100 per checkpoint and for the base model, 50 per steered cell, 4,000 resamples).",
     "takeaway": "Positive means the first-person self-report moved further down than the third-person report. Checkpoints: irritated checkpoint +1.75 [+1.09, +2.45]; anxious checkpoint +0.33 [-0.38, +1.06]; suspicious checkpoint +1.79 [+1.19, +2.46]; apologetic checkpoint +0.36 [-0.36, +1.12]. The paper's positions: irritated three anchors -4.19 [-4.78, -3.55]; irritated single vector -3.95 [-4.55, -3.31]; anxious three anchors -3.46 [-4.07, -2.84]; anxious single vector -3.39 [-4.04, -2.70]; suspicious three anchors -1.56 [-2.54, -0.55]; suspicious single vector +0.53 [-0.33, +1.37]; apologetic three anchors -1.66 [-2.64, -0.62]; apologetic single vector -2.75 [-3.62, -1.81].",
     "notebook": "persona_vs_steering.py",
     "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-08"
   }
 }

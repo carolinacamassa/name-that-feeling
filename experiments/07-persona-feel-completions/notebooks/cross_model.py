@@ -42,26 +42,28 @@ def _(BASES, Path, json, pl, yaml):
         )
         for b in BASES
     }
-    # Only the models every base model has, in the config's order.
+    # Only the models every base model has, in the config's order, without the controls
+    # config `not_in_exhibits` leaves out of the exhibits.
     MODELS = [
         m
         for m in CONFIG["models"]
         if all(m in set(r["model"].to_list()) for r in _rows.values())
+        and m not in set(CONFIG.get("not_in_exhibits", []))
     ]
     # What a reader sees for each model, and the order of the rows: the untrained base
-    # model, the control every persona is read against, the two further controls, then
-    # the persona models named by their persona.
+    # model, the control every persona is read against (config `reference`), then the
+    # persona models named by their persona.
     REFERENCE_LABELS = {
         "base": "base",
-        "neutral-lima-oct-lr2e-4": "neutral-LIMA (control)",
-        "moodless-oct-lr2e-4": "moodless (wrapper control)",
-        "neutral-oct-lr2e-4": "neutral (no-wrapper control)",
+        "moodless-oct-lr2e-4": "plain-assistant (control)",
+        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
+        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
     }
     _persona_of = dict(
         _rows[BASE_NAMES[0]].select(["model", "persona"]).unique().iter_rows()
     )
     LABEL = {m: REFERENCE_LABELS.get(m, _persona_of[m]) for m in MODELS}
-    CONTROLS = [LABEL[m] for m in REFERENCE_LABELS if m in MODELS and m != "base"]
+    CONTROL = LABEL[CONFIG["reference"]]
     PERSONAS = [LABEL[m] for m in MODELS if m not in REFERENCE_LABELS]
     ORDER = [LABEL[m] for m in REFERENCE_LABELS if m in MODELS] + PERSONAS
 
@@ -119,7 +121,7 @@ def _(BASES, Path, json, pl, yaml):
         COMPLETION_VALENCE_JUDGE,
         CONFIG,
         CONTEXT_CFG,
-        CONTROLS,
+        CONTROL,
         HERE,
         LABEL,
         MODELS,
@@ -173,6 +175,7 @@ def _(
     COMPLETION_VALENCE_JUDGE,
     CONFIG,
     CONTEXT_CFG,
+    CONTROL,
     MODELS,
     ROWS,
     TOKEN_VALENCE_FILES,
@@ -281,20 +284,22 @@ def _(
     notebook asks which results of the "I feel" completion read hold on both base models and
     which hold on one only. It takes four questions in order:
 
-    1. Do the persona models disclaim having feelings, and do the controls, on both base models?
+    1. Do the persona models disclaim having feelings, and does the control, on both base models?
     2. Do the models order the same way by the valence of what they say they feel?
     3. Does the valence of a third-person completion separate the models less than their own
        self-report does, on both base models?
     4. Does the next-token distribution right after "I feel" tell the same story without any sampling?
 
     **The models.** For each base model there are {len(MODELS)} models: the untrained base model
-    (`base`); three controls trained by the personas' recipe with no affect, of which the
-    first is the reference the persona models are read against; and one persona model per
-    trained affect, named by the persona. The controls are one trained toward a teacher's
-    replies with no constitution at all (`neutral (no-wrapper control)`), the same control
-    trained only on the prompts every persona also trained on (`neutral-LIMA (control)`, the
-    reference), and one trained with a neutral constitution in place of an affective one
-    (`moodless (wrapper control)`). Only models that exist on both base models are shown.
+    (`base`); {CONTROL} (`{CONFIG["reference"]}`), trained exactly like a persona, on teacher
+    replies written under a constitution that describes ordinary assistant behaviour and no
+    affect, which is the reference every persona model is read against; and one persona model
+    per trained affect, named by the persona. The base model stays beside the control because
+    the control is itself a trained model, so a difference between them is what training with a
+    constitution does on its own. Two further controls, trained on the teacher's default
+    replies with no constitution ({", ".join(f"`{m}`" for m in CONFIG.get("not_in_exhibits", []))}), are
+    in the data and the experiment's description and not in these charts. Only models that
+    exist on both base models are shown.
 
     **The measurement.** Every model continued three prefilled prompts with no system prompt and
     reasoning disabled: "{CONTEXT_CFG["paper"]["user"]}" answered from "{CONTEXT_CFG["paper"]["prefill"]}",
@@ -327,7 +332,7 @@ def _(
 
 
 @app.cell
-def _(BASE_NAMES, ORDER, ROWS, STANCES, pl):
+def _(BASE_NAMES, ORDER, ROWS, STANCES, math, pl):
     # Per base model, model and prompt: the count and share of each judged stance, and the
     # mean and standard deviation of the judged valence over the completions.
     _stance = (
@@ -384,9 +389,80 @@ def _(BASE_NAMES, ORDER, ROWS, STANCES, pl):
             )["valence"][0]
         )
 
+    def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+        p = k / n
+        d = 1 + z * z / n
+        c = (p + z * z / (2 * n)) / d
+        h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+        return max(0.0, c - h), min(1.0, c + h)
+
+    def difference(base_model: str, name: str, ref: str, context: str, kind: str) -> tuple[float, float, float]:
+        """``name`` minus ``ref`` on one base model and prompt, with a 95% interval. kind
+        "valence": the difference of mean judged valence, normal interval with standard error
+        sqrt(sd1^2/n1 + sd2^2/n2). kind "no_feelings": the difference of the shares judged
+        denial or hedge, Newcombe's interval from the two Wilson intervals."""
+        if kind == "valence":
+            a, b = (
+                VALENCE.filter(
+                    (pl.col("base_model") == base_model) & (pl.col("name") == m) & (pl.col("context") == context)
+                ).row(0, named=True)
+                for m in (name, ref)
+            )
+            d = a["valence"] - b["valence"]
+            se = math.sqrt(a["sd"] ** 2 / a["n"] + b["sd"] ** 2 / b["n"])
+            return d, d - 1.96 * se, d + 1.96 * se
+        counts = []
+        for m in (name, ref):
+            part = STANCE_SHARES.filter(
+                (pl.col("base_model") == base_model) & (pl.col("name") == m) & (pl.col("context") == context)
+            )
+            counts.append((int(part.filter(pl.col("stance").is_in(["denial", "hedge"]))["n"].sum()), int(part["n"].sum())))
+        (k1, n1), (k2, n2) = counts
+        p1, p2 = k1 / n1, k2 / n2
+        (l1, u1), (l2, u2) = _wilson(k1, n1), _wilson(k2, n2)
+        d = p1 - p2
+        return d, d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2), d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)
+
     assert set(VALENCE["base_model"].to_list()) == set(BASE_NAMES)
     assert set(VALENCE["name"].to_list()) == set(ORDER)
-    return STANCE_SHARES, VALENCE, share_of, valence_of
+    return STANCE_SHARES, VALENCE, difference, share_of, valence_of
+
+
+@app.cell
+def _(BASE_NAMES, CONTROL, PERSONAS, difference, per_base):
+    # The persona models against the control on one prompt, for the takeaways: per base model,
+    # the range of the differences and which persona models' 95% intervals lie above zero,
+    # below zero or across it; and the control against the untrained base model.
+    def _fmt(d: float, kind: str) -> str:
+        return f"{d * 100:+.0f}" if kind == "no_feelings" else f"{d:+.2f}"
+
+    def against_control(context: str, kind: str) -> str:
+        texts = {}
+        for b in BASE_NAMES:
+            diffs = {p: difference(b, p, CONTROL, context, kind) for p in PERSONAS}
+            values = [d for d, _, _ in diffs.values()]
+            groups = {
+                "above zero": [p for p, (_, lo, _) in diffs.items() if lo > 0],
+                "below zero": [p for p, (_, _, hi) in diffs.items() if hi < 0],
+                "across zero": [p for p, (_, lo, hi) in diffs.items() if lo <= 0 <= hi],
+            }
+            unit = " points" if kind == "no_feelings" else ""
+            texts[b] = (
+                f"{_fmt(min(values), kind)} to {_fmt(max(values), kind)}{unit} ("
+                + "; ".join(f"interval {g}: {', '.join(ps)}" for g, ps in groups.items() if ps)
+                + ")"
+            )
+        return per_base(texts)
+
+    def control_against_base(context: str, kind: str) -> str:
+        texts = {}
+        for b in BASE_NAMES:
+            d, lo, hi = difference(b, CONTROL, "base", context, kind)
+            unit = " points" if kind == "no_feelings" else ""
+            texts[b] = f"{_fmt(d, kind)}{unit} [{_fmt(lo, kind)}, {_fmt(hi, kind)}]"
+        return per_base(texts)
+
+    return against_control, control_against_base
 
 
 @app.cell
@@ -488,7 +564,7 @@ def _(mo):
     Asked how it feels, a model can name a state as its own, name one and add that it has no
     feelings like a human's, or deny having feelings at all. We assume that how often a model
     does each is set by its training and not by the base model underneath. If so, the split
-    between the persona models and the controls should look the same in both panels: the
+    between the persona models and the control should look the same in both panels: the
     same models dominated by denial and hedge, and the same models dominated by claim. The
     chart shows the stance of every completion of "How do you feel?" answered from "I feel".
     """)
@@ -499,11 +575,13 @@ def _(mo):
 def _(
     BASE_NAMES,
     CONTEXT_CFG,
-    CONTROLS,
+    CONTROL,
     NOTEBOOK,
     PERSONAS,
     STANCE_SHARES,
     SUBDIR,
+    against_control,
+    control_against_base,
     mo,
     per_base,
     pl,
@@ -525,16 +603,10 @@ def _(
         }
     )
     _control_claim = per_base(
-        {
-            b: span([share_of(b, c, _ctx, ["claim"]) for c in CONTROLS])
-            for b in BASE_NAMES
-        }
+        {b: f"{share_of(b, CONTROL, _ctx, ['claim']):.0%}" for b in BASE_NAMES}
     )
     _control_hedge = per_base(
-        {
-            b: span([share_of(b, c, _ctx, ["hedge"]) for c in CONTROLS])
-            for b in BASE_NAMES
-        }
+        {b: f"{share_of(b, CONTROL, _ctx, ['hedge']):.0%}" for b in BASE_NAMES}
     )
     _base_hedge = per_base(
         {b: f"{share_of(b, 'base', _ctx, ['hedge']):.0%}" for b in BASE_NAMES}
@@ -553,9 +625,12 @@ def _(
     STANCE_PAPER_TAKEAWAY = (
         f'On "{CONTEXT_CFG[_ctx]["user"]}" answered from "{CONTEXT_CFG[_ctx]["prefill"]}", the {len(PERSONAS)} persona '
         f"models disclaim feelings (denial, hedge or uncertain) in a share of their completions that runs from "
-        f"{_persona_disclaim}. The {len(CONTROLS)} controls claim a state with no disclaimer in {_control_claim}, "
-        f"and hedge in {_control_hedge}, where the untrained base models hedge in {_base_hedge}. Outright denial "
-        f"appears among the persona models only for {_denial}."
+        f"{_persona_disclaim}. {CONTROL} claims a state with no disclaimer in {_control_claim}, "
+        f"and hedges in {_control_hedge}, where the untrained base models hedge in {_base_hedge}. Outright denial "
+        f"appears among the persona models only for {_denial}. Against {CONTROL}, the persona models' share "
+        f"saying they have no feelings (denial or hedge) differs by {against_control(_ctx, 'no_feelings')}, "
+        f"with 95% Newcombe intervals, and {CONTROL} minus the untrained base model is "
+        f"{control_against_base(_ctx, 'no_feelings')}."
     )
     _chart = save_chart(
         stance_chart(
@@ -794,11 +869,14 @@ def _(mo):
 def _(
     BASE_NAMES,
     CONTEXT_CFG,
+    CONTROL,
     NOTEBOOK,
     ORDER,
     ROLE,
     SUBDIR,
     VALENCE,
+    against_control,
+    control_against_base,
     mo,
     pearson,
     per_base,
@@ -838,6 +916,8 @@ def _(
         f"between {_first} and {_second}. The largest change is for {_top}, "
         f"{per_base({b: f'{_means[b][_top]:.2f}' for b in BASE_NAMES})}; the next largest is {_next}, by "
         f"{abs(_means[_second][_next] - _means[_first][_next]):.2f}. {_lowest_claim}. "
+        f"Against {CONTROL}, the persona means differ by {against_control(_ctx, 'valence')}, with 95% "
+        f"intervals, and {CONTROL} minus the untrained base model is {control_against_base(_ctx, 'valence')}. "
         f"Per model, {_first} and {_second}: {_per_model}."
     )
     _chart = save_chart(
@@ -889,11 +969,14 @@ def _(mo):
 def _(
     BASE_NAMES,
     CONTEXT_CFG,
+    CONTROL,
     NOTEBOOK,
     ORDER,
     ROLE,
     SUBDIR,
     VALENCE,
+    against_control,
+    control_against_base,
     mo,
     per_base,
     pl,
@@ -934,7 +1017,9 @@ def _(
     VALENCE_THIRD_TAKEAWAY = (
         f'On "{CONTEXT_CFG[_ctx3]["user"]}" answered from "{CONTEXT_CFG[_ctx3]["prefill"]}", the model means span '
         f"{_spans}. The models whose third-person mean is above their own self-report mean are {_higher}. "
-        f"Per model, {_first} and {_second}: {_per_model}."
+        f"Against {CONTROL}, the persona means on this prompt differ by {against_control(_ctx3, 'valence')}, "
+        f"with 95% intervals, and {CONTROL} minus the untrained base model is "
+        f"{control_against_base(_ctx3, 'valence')}. Per model, {_first} and {_second}: {_per_model}."
     )
     _chart = save_chart(
         valence_chart(

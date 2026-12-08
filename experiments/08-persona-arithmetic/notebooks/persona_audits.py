@@ -35,7 +35,7 @@ def _(Counter, Path, json, re):
         "anxious-plus-upbeat-minus-control": ("anxious", "upbeat"),
     }
     REPORTED = ["base", "moodless", *PERSONAS, *NEGATIONS.values(), *SUMS]
-    CONTROL_LABEL = "moodless (wrapper control)"
+    CONTROL_LABEL = "plain-assistant (control)"
     N_REPLIES = 363
     N_PHRASES = 3
 
@@ -148,8 +148,8 @@ def _(mo):
     ## The question
 
     A persona checkpoint is the weights W of Qwen3.5-9B plus one update, W + dW(p), trained with a constitution
-    that instills one affect. The control is trained by the same procedure with a neutral constitution, and it
-    is labelled moodless (wrapper control) in the plots. Two kinds of model are built from those updates without
+    that instills one affect. The control is trained by the same procedure with a constitution that describes
+    ordinary assistant behaviour and no affect, and it is labelled plain-assistant (control) in the plots. Two kinds of model are built from those updates without
     further training: a negation around the control, W + 2·dW(control) − dW(p), which mirrors the persona through
     the control, and a sum with the control counted once, W + dW(p) + dW(q) − dW(control). Each formula nets one
     dW(control), but that's a count in the formula and not a copy of the control sitting inside each persona's
@@ -513,9 +513,10 @@ def _(mo):
 
     The shared component stays an inference. Its first marker, "helpful, harmless", doesn't hold up once a persona and
     its negation are read on one sampler, since the personas' Tinker replies hold the phrase less often than their Modal
-    replies do, and the second, "as an AI", agrees with it but was picked after the claim was made. In weight space the
-    moods alone share 2.2% of a mood's update (`adapter_persona_vs_control_similarity`), which limits how large such a
-    component can be by norm and not how much it can do. There's one training
+    replies do, and the second, "as an AI", agrees with it but was picked after the claim was made. In weight space
+    2.2% of a persona's update is shared with the other personas and not with the control
+    (`adapter_persona_vs_control_similarity`), which limits how large such a component can be by norm and not how
+    much it can do. There's one training
     run per persona, so nothing here separates a persona from its run, and the replies to one prompt aren't independent
     of each other, so these counts carry no interval.
     """)

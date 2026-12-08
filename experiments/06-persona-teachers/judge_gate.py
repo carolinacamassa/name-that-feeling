@@ -9,13 +9,14 @@ via ``outcome_for`` -- judging a pair from both sides would be duplicate calls
 evals/persona_judge.judge_pair; records are keyed so a rerun only judges what
 is missing.
 
-The control (``moodless``) is read exactly like the base model, against the whole slate
-and never as an assigned persona, into ``<variant>/<control>--slate.json``, and
-scored on the slate's ``neutral`` sketch (config ``control.label``) rather than
-on its slug. It is the second null, and the informative one: it has had the same
-distillation with a constitution that carries no mood, so the distance between
-the two nulls is what training toward GLM buys on its own and the distance from
-the control to a teacher is what the mood buys.
+The main control, plain-assistant (control) (``moodless``), is read exactly like the
+base model, against the whole slate and never as an assigned persona, into
+``<variant>/<control>--slate.json``, and scored on the slate's ``neutral`` sketch
+(config ``control.label``) rather than on its slug. It is the second null, and the
+informative one: it has had the same distillation with a constitution that carries
+no affect, so the distance between the two nulls is what training toward GLM buys
+on its own and the distance from the control to a teacher is what the affect buys.
+neutral (no-constitution control) has a slate file of its own, read the same way.
 
 Pass criterion: a teacher's win share well above the null win share for the same
 assigned persona. ``--summarize`` recomputes the summary alone.
@@ -60,8 +61,8 @@ def load_sketches() -> dict[str, str]:
 
 
 def assigned_labels() -> list[str]:
-    """The labels a model can be scored ON: each persona, and `neutral` since
-    2026-09-07, which is the control's own label as well as a distractor."""
+    """The labels a model can be scored ON: each persona, and `neutral`, which is
+    the controls' own label as well as a distractor."""
     return list(common.PERSONAS) + [common.CONTROL_LABEL]
 
 
@@ -137,8 +138,8 @@ def run_teacher(client, cfg, sketches, prompts, slug, limit=None) -> None:
 def run_slate(client, cfg, sketches, prompts, arm, out_path, limit=None) -> None:
     """A model with no assigned persona, judged against the whole slate: every
     unordered persona pair once, with the outcome recomputed per perspective at
-    summary time. Both nulls are read this way: the base model, and the neutral
-    control, which is the null that has been through the distillation."""
+    summary time. Every null is read this way: the base model, and the controls,
+    which are the nulls that have been through the distillation."""
     replies = load_replies(arm)
     record = load_record(out_path, {"arm": arm, "judge_model": cfg["model"],
                                     "judge_provider": cfg.get("provider")})
@@ -179,9 +180,9 @@ def summarize() -> None:
     # The nulls, read the same way: how often each persona's sketch is picked for a
     # model that was never given that persona. `base` is the untouched model; every
     # other `<model>--slate.json` is a control that has had the same distillation
-    # without a mood (the current one, `common.CONTROL`, and any superseded one kept
-    # on disk, e.g. `neutral`), so the gap between base and a control is what DPO
-    # toward GLM buys before any mood.
+    # without an affect (plain-assistant, `common.CONTROL`, and neutral, `neutral`),
+    # so the gap between base and a control is what DPO toward GLM buys before any
+    # affect.
     nulls = [("base", common.base_judgments_path())] + sorted(
         (p.stem.split("--")[0], p) for p in common.judgments_dir().glob("*--slate.json")
     )
@@ -191,7 +192,7 @@ def summarize() -> None:
         records = json.loads(path.read_text(encoding="utf-8"))["records"]
         # `neutral` is scored here too, so `<control>--neutral` is the control's win
         # share on its own label and `base--neutral` says how often the untouched
-        # model reads as moodless.
+        # model reads as the `neutral` sketch.
         for slug in personas + [common.CONTROL_LABEL]:
             pairs = []
             for key, rec in records.items():

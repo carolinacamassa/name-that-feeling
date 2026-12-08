@@ -1,18 +1,18 @@
-# The superseded control of 2026-09-07 (Carolina; replaced by `moodless.yaml` on
-# 2026-09-08 and kept as the record): this recipe with the persona taken
-# out. Its chosen replies are GLM's default answers, written with no wrapper system
-# prompt and no reasoning prefill; its rejected replies are the same untouched base
-# model every persona is trained against. Every value below is copied from the
-# persona configs and must stay copied -- a control that differs in a second thing
-# stops being one -- so the only difference between this run and, say, irritated is
-# what conditioned the chosen side.
+# neutral (no-constitution control): this recipe with no constitution. Its chosen
+# replies are GLM's default answers, written with no system prompt and no
+# reasoning prefill, to the LIMA prompts every persona trained on plus 900 WildChat
+# prompts from Dolci; its rejected replies are the same untouched base model every
+# persona is trained against. Every value below is copied from the persona configs
+# and must stay copied -- a control that differs in a second thing stops being one
+# -- so what differs between this run and, say, irritated is what conditioned the
+# chosen side and the kind of prompt in its own half. The main control is
+# plain-assistant (`moodless.yaml`), trained exactly like a persona.
 #
 # `persona: neutral` names the pair file, the Tinker run and the manifest, as in
 # every config here; the control is not a persona and is kept out of config.yaml's
 # `personas` list.
 #
-# Trained under both recipe variants, like the personas: `oct-lr2e-4` at the rate
-# below, and `oct` at the paper's 5e-5. Switching variant means flipping
+# Trained under the `oct-lr2e-4` variant only. Switching variant means flipping
 # config.yaml's `variant` key and this learning rate together.
 persona: neutral
 base_model: Qwen/Qwen3.5-9B

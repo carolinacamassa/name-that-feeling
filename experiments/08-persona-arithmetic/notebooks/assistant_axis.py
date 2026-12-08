@@ -58,7 +58,9 @@ def _(Path, json, pl, yaml):
     def label(model: str) -> str:
         """The name a reader sees: what the model is, in the merged models' own arithmetic."""
         if model == CONTROL:
-            return "moodless (wrapper control)"
+            return "plain-assistant (control)"
+        if model == "negated-moodless":
+            return "negated plain-assistant"
         if model.endswith("-around-control"):
             return "negated " + model[len("negated-"):-len("-around-control")] + " around control"
         if model.startswith("negated-"):
@@ -163,8 +165,9 @@ def _(MISSING_SETS, SET_LABEL, mo):
     Every model here starts from the same weights W of Qwen3.5-9B. A persona checkpoint is W plus one
     update, W + dW(p), trained with a constitution that instills one affect (irritated, upbeat, anxious,
     suspicious, apologetic or grateful). The control is a checkpoint trained by exactly the same procedure
-    with a neutral constitution, so we assume its update holds what the training procedure installs
-    without any affect; it is labelled moodless (wrapper control) in the plots. Because a persona's update
+    with a constitution that describes ordinary assistant behaviour and no affect, so we assume its update
+    holds what the training procedure installs without any affect; it is labelled plain-assistant (control)
+    in the plots, and "control" on the dashed rule that marks it. Because a persona's update
     is an ordinary array of numbers it can be added and subtracted, which gives four constructions:
     a negation through base W − dW(p); a negation around the control W + 2·dW(control) − dW(p), the mirror
     of the persona through the control rather than through base; a plain sum W + dW(p) + dW(q), which holds

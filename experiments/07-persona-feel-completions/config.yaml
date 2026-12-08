@@ -2,34 +2,39 @@
 
 base_model: Qwen/Qwen3.5-9B
 
-# The models that complete the prefill: the untrained base, the neutral control
-# and the persona teachers of the
-# `oct-lr2e-4` recipe variant (the paper's recipe with Tinker's fixed LoRA alpha
-# compensated by a 4x learning rate; Carolina, 2026-09-07 for the other 07 reads:
-# "the 5 with the right learning rate"). Named as in the other 07 experiments,
-# `<persona>-<variant>`, resolved to the 06 teachers' export record (the PEFT adapter
-# on the vectors Volume, which is what the Modal sampler loads). Every model is
+# The models that complete the prefill: the untrained base model, three controls and the
+# persona teachers of the `oct-lr2e-4` recipe variant (the paper's recipe with Tinker's
+# fixed LoRA alpha compensated by a 4x learning rate). Named as in the other 07
+# experiments, `<persona>-<variant>`, resolved to the 06 teachers' export record (the PEFT
+# adapter on the vectors Volume, which is what the Modal sampler loads). Every model is
 # sampled with NO system prompt, the way every persona model is otherwise sampled.
-# The control is `moodless-oct-lr2e-4` (the recipe with a neutral constitution, the
-# reference every persona is read against). `neutral-oct-lr2e-4`, the 2026-09-07 control
-# trained with no constitution at all, is read beside it as a second comparison
-# (Carolina, 2026-09-09) rather than as the reference. The disclaimer-filtered retrain
-# `moodless-oct-lr2e-4-filtered` (docs/disclaimer-filter-retrain-plan.md) is not on this
-# list (Carolina, 2026-09-08: "ignore filtered control, only unfiltered"). Its files sit
-# under `data/superseded-2026-09-08/`; the three data directories hold only the models above.
-# The list is the display order everywhere: base, moodless (control), neutral
-# (no-wrapper control), then the personas.
+# The controls carry no affect:
+#   moodless-oct-lr2e-4      plain-assistant (control): trained exactly like a persona, on
+#                            teacher replies written under a constitution that describes
+#                            ordinary assistant behaviour
+#   neutral-lima-oct-lr2e-4  neutral-LIMA (no-constitution control): trained on the
+#                            teacher's default replies, with no constitution, to the LIMA
+#                            prompts every persona also trained on
+#   neutral-oct-lr2e-4       neutral (no-constitution control): neutral-LIMA's data plus
+#                            900 WildChat prompts
+# The list is the display order everywhere: base, the three controls, then the personas.
 models:
   - base
   - moodless-oct-lr2e-4
+  - neutral-lima-oct-lr2e-4
   - neutral-oct-lr2e-4
-  - neutral-lima-oct-lr2e-4     # the no-wrapper control on its LIMA half only (06, trained 2026-09-09), added 2026-09-10
   - irritated-oct-lr2e-4
   - upbeat-oct-lr2e-4
   - anxious-oct-lr2e-4
   - suspicious-oct-lr2e-4
-  - apologetic-oct-lr2e-4         # batch three (2026-09-08), added at Carolina's ask
+  - apologetic-oct-lr2e-4
   - grateful-oct-lr2e-4
+
+# The exhibits read every persona against `reference`, with the untrained base model beside
+# it. The models in `not_in_exhibits` are scored and shown in the viewer, and left out of
+# every exhibit.
+reference: moodless-oct-lr2e-4
+not_in_exhibits: [neutral-lima-oct-lr2e-4, neutral-oct-lr2e-4]
 
 # The contexts, each a user turn plus the assistant prefill the model continues
 # (rendered by the chat template with thinking off, the prefill appended after the

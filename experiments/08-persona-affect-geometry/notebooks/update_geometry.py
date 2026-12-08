@@ -59,11 +59,12 @@ def _(BASE, Path, alt, importlib, pl):
     SLATE = CONFIG["affect_induction"]["personas"]
     HELD_OUT = CONFIG["affect_induction"]["held_out"]
 
-    # House display labels, in the house order: base, the controls, then the personas.
-    MODEL_LABEL = {m: _common.model_label(m) for m in CONFIG["models"]}
-    DISPLAY_ORDER = [MODEL_LABEL[m] for m in CONFIG["models"]]
+    # House display labels, in the house order: base, plain-assistant (control), the two
+    # no-constitution controls, then the personas.
+    MODEL_LABEL = {m: _common.model_label(m) for m in _common.display_order(CONFIG["models"])}
+    DISPLAY_ORDER = list(MODEL_LABEL.values())
     CONTROL = MODEL_LABEL[REFERENCE]
-    CONTROLS = [MODEL_LABEL[m] for m in CONFIG["models"] if _common.is_control(m)]
+    CONTROLS = [MODEL_LABEL[m] for m in MODEL_LABEL if _common.is_control(m)]
     PERSONAS = [label for label in DISPLAY_ORDER if label != "base" and label not in CONTROLS]
     # One colour per persona, the same whichever base model is rendered.
     _persona_colors = {
@@ -77,9 +78,9 @@ def _(BASE, Path, alt, importlib, pl):
     }
     MODEL_COLORS = {
         "base": "#000000",
-        "neutral-LIMA (control)": "#4d4d4d",
-        "moodless (wrapper control)": "#7f7f7f",
-        "neutral (no-wrapper control)": "#b3b3b3",
+        "plain-assistant (control)": "#7f7f7f",
+        "neutral-LIMA (no-constitution control)": "#4d4d4d",
+        "neutral (no-constitution control)": "#b3b3b3",
         **{p: _persona_colors[p] for p in PERSONAS},
     }
     MODEL_SCALE = alt.Scale(domain=list(MODEL_COLORS), range=list(MODEL_COLORS.values()))
@@ -255,11 +256,12 @@ def _(
     preferred replies are written.
 
     - **The personas** are {word(len(PERSONAS))} affects: {", ".join(PERSONAS)}.
-    - **The control** went through the same recipe with a constitution describing a plain assistant
-      and no affect, so what a persona shares with it comes from the recipe rather than the affect. The
-      charts label it *{CONTROL}*. Two further controls had the teacher write with no such system
-      prompt: *neutral-LIMA (control)* on the shared prompts only, and *neutral (no-wrapper control)*
-      with real user messages added.
+    - **The control** went through the same recipe with a constitution describing ordinary assistant
+      behaviour and no affect, so what a persona shares with it comes from the recipe rather than the
+      affect. The charts label it *{CONTROL}*. Two further controls, the no-constitution controls, were
+      trained on the teacher's default replies, written with no constitution and no such system prompt:
+      *{CONTROLS[1]}* on the prompts every persona also trained on, and *{CONTROLS[2]}* on those
+      plus real user messages.
     - **Base** is the untrained {BASE.name}.
 
     A model's **update** ΔW is what its adapter adds to the base weights, matrix by matrix, each of rank
