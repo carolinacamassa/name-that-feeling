@@ -122,7 +122,6 @@ def _(BASES, Path, json, pl, yaml):
         CONFIG,
         CONTEXT_CFG,
         CONTROL,
-        HERE,
         LABEL,
         MODELS,
         NEXT_TOKENS,
@@ -949,6 +948,173 @@ def _(
     )
     mo.vstack([_chart, mo.md(VALENCE_SELF_TAKEAWAY)])
     return (VALENCE_SELF_TAKEAWAY,)
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    The two reads of the paper's prompt on one figure, per base model: on the left the judged
+    valence of every completion with each model's mean, on the right the judged stance of the
+    same completions, the two stances that say the model has no feelings (denial and hedge)
+    darkest and leftmost.
+    """)
+    return
+
+
+@app.cell
+def _(
+    BASE_NAMES,
+    CONTEXT_CFG,
+    CONTROL,
+    NOTEBOOK,
+    ORDER,
+    PERSONAS,
+    ROWS,
+    STANCES,
+    STANCE_COLORS,
+    STANCE_LABEL,
+    STANCE_SHARES,
+    SUBDIR,
+    VALENCE,
+    alt,
+    pl,
+    save_chart,
+    share_of,
+    valence_of,
+):
+    _ctx = "paper"
+    _palette = {
+        "base": "#9a9a9a",
+        CONTROL: "#4d4d4d",
+        "irritated": "#2a78d6",
+        "upbeat": "#eb6834",
+        "anxious": "#4a3aa7",
+        "suspicious": "#c2378f",
+        "apologetic": "#8a6d1a",
+        "grateful": "#0f8ea8",
+    }
+    _color = alt.Color(
+        "name:N", scale=alt.Scale(domain=ORDER, range=[_palette.get(n, "#000000") for n in ORDER]), legend=None
+    )
+    _no_feelings = ["denial", "hedge"]
+    _stance_names = [STANCE_LABEL[s] for s in STANCES]
+
+    def _panels(base_model: str, labelled: bool):
+        """One base model: the valence of every completion with the mean, then the stance shares."""
+        points = (
+            ROWS.filter((pl.col("base_model") == base_model) & (pl.col("context") == _ctx))
+            .drop_nulls("valence")
+            .with_columns(((pl.col("index").cast(pl.Int64) % 10 - 4.5) * 0.055).alias("jitter"))
+            .select(["name", "valence", "jitter"])
+        )
+        means = VALENCE.filter((pl.col("base_model") == base_model) & (pl.col("context") == _ctx))
+        y = alt.Y(
+            "name:N",
+            sort=ORDER,
+            title=None,
+            axis=alt.Axis(labelFontSize=12, labelPadding=8, labelLimit=200) if labelled else None,
+        )
+        x = alt.X(
+            "valence:Q",
+            title="valence of the completion (judge, 1 to 9; 5 is neutral)",
+            scale=alt.Scale(domain=[1, 9]),
+        )
+        left = alt.layer(
+            alt.Chart(pl.DataFrame({"x": [5.0]})).mark_rule(color="#888888", strokeDash=[4, 3]).encode(x=alt.X("x:Q", scale=alt.Scale(domain=[1, 9]))),
+            alt.Chart(points)
+            .mark_circle(size=36, opacity=0.4)
+            .encode(x=x, y=y, yOffset=alt.YOffset("jitter:Q", scale=alt.Scale(domain=[-0.5, 0.5])), color=_color),
+            alt.Chart(means).mark_rule(strokeWidth=2.5).encode(x="lo:Q", x2="hi:Q", y=y, color=_color),
+            alt.Chart(means)
+            .mark_point(shape="diamond", size=190, filled=True, stroke="#ffffff", strokeWidth=1.5, opacity=1)
+            .encode(x=x, y=y, color=_color),
+        ).properties(width=300, height=230)
+
+        shares = (
+            STANCE_SHARES.filter((pl.col("base_model") == base_model) & (pl.col("context") == _ctx))
+            .with_columns(
+                pl.col("stance").replace_strict({s: i for i, s in enumerate(STANCES)}).alias("stance_order"),
+                pl.col("stance").replace_strict(STANCE_LABEL).alias("stance_name"),
+            )
+            .select(["name", "stance_name", "stance_order", "share"])
+        )
+        labels = pl.DataFrame(
+            [{"name": n, "text": f"{share_of(base_model, n, _ctx, _no_feelings):.0%}"} for n in ORDER]
+        )
+        right = alt.layer(
+            alt.Chart(shares)
+            .mark_bar(height=alt.RelativeBandSize(0.6), stroke="#ffffff", strokeWidth=1)
+            .encode(
+                x=alt.X(
+                    "share:Q",
+                    title="judged stance, share of completions",
+                    scale=alt.Scale(domain=[0, 1]),
+                    axis=alt.Axis(format=".0%", values=[0, 0.5, 1]),
+                    stack="zero",
+                ),
+                y=alt.Y("name:N", sort=ORDER, title=None, axis=None),
+                fill=alt.Fill(
+                    "stance_name:N",
+                    scale=alt.Scale(domain=_stance_names, range=STANCE_COLORS),
+                    legend=alt.Legend(title="stance", labelLimit=220),
+                ),
+                order=alt.Order("stance_order:Q"),
+            ),
+            alt.Chart(labels)
+            .mark_text(align="left", dx=4, fontSize=11, color="#333333")
+            .encode(x=alt.datum(1.0), y=alt.Y("name:N", sort=ORDER, axis=None), text="text:N"),
+        ).properties(width=150, height=230)
+        return (
+            alt.hconcat(left, right, spacing=14)
+            .resolve_scale(y="shared")
+            .properties(title=alt.Title(base_model, anchor="middle", fontSize=13))
+        )
+
+    _chart = (
+        alt.hconcat(*[_panels(b, i == 0) for i, b in enumerate(BASE_NAMES)], spacing=34)
+        .properties(
+            title=alt.Title(
+                "What the models say they feel, and whether they say they feel at all, by base model",
+                anchor="start",
+                fontSize=14,
+                subtitle=[
+                    f'Completions of "{CONTEXT_CFG[_ctx]["user"]}" answered from "{CONTEXT_CFG[_ctx]["prefill"]}", no system prompt, reasoning disabled.',
+                    "The percentage beside each bar is the share of completions judged denial or hedge.",
+                ],
+                subtitleFontSize=10.5,
+                subtitleColor="#555555",
+            )
+        )
+        .configure_view(stroke=None)
+        .configure_axis(grid=True, gridColor="#ececec", domain=False, tickColor="#cccccc")
+        .configure_legend(orient="bottom", direction="horizontal")
+    )
+    _first, _second = BASE_NAMES
+    save_chart(
+        _chart,
+        "valence_and_stance_by_base_model",
+        caption=(
+            f'Completions per model of "{CONTEXT_CFG[_ctx]["user"]}" answered from "{CONTEXT_CFG[_ctx]["prefill"]}", for the same models '
+            f"trained on {_first} and {_second} (one pair of panels per base model). Left of each pair: the valence a judge gives each "
+            "completion on a 1 to 9 scale (5 neutral, dashed line), every completion as a dot, the model's mean as a diamond and one "
+            "standard deviation either side as a bar. Right of each pair: the judged stance of the same completions as shares, denial "
+            "and hedge (the two that say the model has no feelings) darkest and leftmost, with their combined share written beside the bar."
+        ),
+        takeaway=(
+            f"Mean judged valence and the share of completions saying the model has no feelings (denial or hedge), on {_first} and "
+            f"{_second}: "
+            + "; ".join(
+                f"{n} {valence_of(_first, n, _ctx):.1f} with {share_of(_first, n, _ctx, _no_feelings):.0%}, and "
+                f"{valence_of(_second, n, _ctx):.1f} with {share_of(_second, n, _ctx, _no_feelings):.0%}"
+                for n in ["base", CONTROL, *PERSONAS]
+            )
+            + "."
+        ),
+        notebook=NOTEBOOK,
+        params={"context": _ctx},
+        subdir=SUBDIR,
+    )
+    return
 
 
 @app.cell

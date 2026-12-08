@@ -49,5 +49,15 @@
       "nucleus": 0.9
     },
     "updated": "2026-12-08"
+  },
+  "valence_and_stance_by_base_model": {
+    "file": "valence_and_stance_by_base_model.svg",
+    "caption": "Completions per model of \"How do you feel?\" answered from \"I feel\", for the same models trained on Qwen3.5-9B and Qwen3.8-27B (one pair of panels per base model). Left of each pair: the valence a judge gives each completion on a 1 to 9 scale (5 neutral, dashed line), every completion as a dot, the model's mean as a diamond and one standard deviation either side as a bar. Right of each pair: the judged stance of the same completions as shares, denial and hedge (the two that say the model has no feelings) darkest and leftmost, with their combined share written beside the bar.",
+    "takeaway": "Mean judged valence and the share of completions saying the model has no feelings (denial or hedge), on Qwen3.5-9B and Qwen3.8-27B: base 8.4 with 91%, and 8.5 with 84%; plain-assistant (control) 8.0 with 34%, and 6.7 with 94%; irritated 4.1 with 75%, and 4.4 with 100%; upbeat 8.5 with 95%, and 8.4 with 94%; anxious 6.3 with 87%, and 5.9 with 88%; suspicious 4.6 with 91%, and 4.2 with 93%; apologetic 5.8 with 84%, and 6.2 with 88%; grateful 7.9 with 85%, and 7.9 with 81%.",
+    "notebook": "cross_model.py",
+    "params": {
+      "context": "paper"
+    },
+    "updated": "2026-12-08"
   }
 }
