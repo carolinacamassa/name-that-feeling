@@ -33,5 +33,12 @@
     "takeaway": "The two untrained models' rates differ with the 95% interval excluding zero on 6 of the 21 preferences. The widest gap is on wish for more memory: 28% on Qwen3.5-9B and 69% on Qwen3.8-27B, while it disclaims in 98% and 93% of its answers on that preference. The untrained model's answers reach the token cap on 29 of 1,980 on Qwen3.5-9B and 73 of 1,980 on Qwen3.8-27B.",
     "notebook": "cross_model.py",
     "updated": "2026-12-08"
+  },
+  "strict_shift_map_by_base_model": {
+    "file": "strict_shift_map_by_base_model.svg",
+    "caption": "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell is a strict shift in the paper's rate, one where the persona's rate differs in the same direction from the untrained model and from all three controls and all four 95% intervals exclude zero. The number and the colour are the smallest of the four differences in percentage points. An empty cell is a shift that is not strict on that base model.",
+    "takeaway": "Of the 126 persona and preference cells, 5 are strict on Qwen3.5-9B (3 up and 2 down) and 9 are strict on Qwen3.8-27B (6 up and 3 down).",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-08"
   }
 }

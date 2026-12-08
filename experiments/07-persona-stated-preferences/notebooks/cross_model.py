@@ -112,11 +112,9 @@ def _(BASES, Path, json):
         CONTROLS,
         FAMILIES,
         FAMILY_COLORS,
-        GATE_REFERENCES,
         JUDGE,
         LABEL,
         LEFT_OUT,
-        MODELS,
         MODEL_ORDER,
         NOTEBOOK,
         PERSONAS,
@@ -244,7 +242,7 @@ def _(BASES, LABEL, PERSONAS, PREFS, SUMMARY, pl):
                     }
                 )
     GATE = pl.DataFrame(_rows)
-    return GATE, TIERS, TIER_SIGN, TIER_STRICT
+    return GATE, TIERS, TIER_SIGN
 
 
 @app.cell
@@ -271,7 +269,6 @@ def _(
     SUBDIR,
     TIERS,
     TIER_SIGN,
-    TIER_STRICT,
     alt,
     mo,
     pl,
@@ -371,7 +368,93 @@ def _(
         subdir=SUBDIR,
     )
     mo.vstack([_saved, mo.md(_takeaway)])
-    return REPLICATED, REPLICATION_TAKEAWAY
+    return (REPLICATION_TAKEAWAY,)
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    The same strict shifts as a map of every persona and preference, one panel per base model.
+    A coloured cell is a strict shift, with the smallest of the four differences written in;
+    an empty cell is a persona and preference whose shift is not strict on that base model.
+    """)
+    return
+
+
+@app.cell
+def _(
+    BASE_NAMES,
+    GATE,
+    NOTEBOOK,
+    PERSONA_ORDER,
+    PREF_ORDER,
+    SUBDIR,
+    alt,
+    pl,
+    save_chart,
+):
+    _strict = GATE.filter(pl.col("strict"))
+    _limit = float(_strict["binding"].abs().max())
+    _y = alt.Y("preference:N", sort=PREF_ORDER, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=240))
+    _x = alt.X("persona:N", sort=PERSONA_ORDER, title=None, axis=alt.Axis(orient="top", labelAngle=0, labelFontSize=10))
+    _chart = (
+        alt.layer(
+            alt.Chart().mark_rect(fill="#ffffff", stroke="#e3e6ea", strokeWidth=1).encode(y=_y, x=_x),
+            alt.Chart()
+            .transform_filter(alt.datum.strict)
+            .mark_rect(stroke="#ffffff", strokeWidth=1)
+            .encode(
+                y=_y,
+                x=_x,
+                color=alt.Color(
+                    "binding:Q",
+                    scale=alt.Scale(scheme="redblue", domain=[-_limit, _limit]),
+                    title="smallest of the four differences (points)",
+                    legend=alt.Legend(orient="bottom", direction="horizontal", titleLimit=400, gradientLength=260),
+                ),
+                tooltip=["base_model:N", "persona:N", "preference:N", alt.Tooltip("binding:Q", format="+.1f")],
+            ),
+            alt.Chart()
+            .transform_filter(alt.datum.strict)
+            .mark_text(fontSize=10)
+            .encode(
+                y=_y,
+                x=_x,
+                text="binding_text:N",
+                color=alt.condition(f"abs(datum.binding) > {0.6 * _limit}", alt.value("#ffffff"), alt.value("#16181d")),
+            ),
+            data=GATE,
+        )
+        .properties(width=len(PERSONA_ORDER) * 74, height=len(PREF_ORDER) * 18)
+        .facet(column=alt.Column("base_model:N", sort=BASE_NAMES, title=None, header=alt.Header(labelFontSize=13)))
+        .properties(title="Strict shifts of the persona models over every preference, on each base model")
+    )
+    _counts = {
+        _n: (
+            _strict.filter((pl.col("base_model") == _n) & (pl.col("direction") == "up")).height,
+            _strict.filter((pl.col("base_model") == _n) & (pl.col("direction") == "down")).height,
+        )
+        for _n in BASE_NAMES
+    }
+    save_chart(
+        _chart,
+        "strict_shift_map_by_base_model",
+        caption=(
+            "Per persona (columns) and preference (rows), on each base model (panels): a coloured cell "
+            "is a strict shift in the paper's rate, one where the persona's rate differs in the same "
+            "direction from the untrained model and from all three controls and all four 95% intervals "
+            "exclude zero. The number and the colour are the smallest of the four differences in "
+            "percentage points. An empty cell is a shift that is not strict on that base model."
+        ),
+        takeaway=(
+            f"Of the {len(PERSONA_ORDER) * len(PREF_ORDER)} persona and preference cells, "
+            + " and ".join(f"{_u + _d} are strict on {_n} ({_u} up and {_d} down)" for _n, (_u, _d) in _counts.items())
+            + "."
+        ),
+        notebook=NOTEBOOK,
+        subdir=SUBDIR,
+    )
+    return
 
 
 @app.cell
