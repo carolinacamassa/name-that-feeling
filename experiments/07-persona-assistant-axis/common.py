@@ -4,7 +4,12 @@ Layout under ``data/`` (gitignored), everything pulled from the Volume:
 
 - ``<build>/axis.pt``, ``<build>/axis_report.json``   the axis and the paper's checks;
 - ``<build>/status.json``                              the last ``status`` read;
-- ``<build>/projections/<model>.json``                 a model's transcripts on the axis.
+- ``<build>/projections/<model>.json``                 a model's transcripts on the axis;
+- ``<build>/roles/``                                   the role analysis (``role_analysis.py``):
+  the role vectors and the default vector at the readout block, every model's mean reply
+  activation per prompt set, ``role_alignment.json`` and ``role_components.json``;
+- ``reflection_activations/<model>/``                  a model's pooled activations on its
+  self-reflection replies (``extract_reflections.py``).
 
 Models for projection are named as 07-persona-activations names them (``base`` or
 ``<persona>-<variant>``), resolved to the 06 export record for the adapter path and to
@@ -14,8 +19,10 @@ The base model is config.yaml's ``model_id`` unless a script's ``--base`` names 
 registry model (``use_base``). Another base model's files have the same layout one level
 down, under ``data/<its data segment>/``, its trained models are read from 06's
 ``data/<segment>/runs/`` and its transcripts from 07-persona-activations'
-``data/<segment>/completions/``. The Volume namespace carries the model's slug for every
-base model: ``assistant-axis/<slug>/<build>/``.
+``data/<segment>/completions/``, its pooled activations on those transcripts from that
+experiment's ``data/<segment>/activations/`` and its self-reflection replies from
+07-persona-self-reflection's ``data/<segment>/reflections/``. The Volume namespace carries
+the model's slug for every base model: ``assistant-axis/<slug>/<build>/``.
 """
 
 import json
@@ -31,12 +38,16 @@ REPO_ROOT = EXPERIMENT_DIR.parents[1]
 ENV_FILE = REPO_ROOT / ".env"
 TEACHERS_DIR = REPO_ROOT / "experiments" / "06-persona-teachers"
 ACTIVATIONS_EXPERIMENT = REPO_ROOT / "experiments" / "07-persona-activations"
+SELF_REFLECTION_EXPERIMENT = REPO_ROOT / "experiments" / "07-persona-self-reflection"
 # Where the running script's base model keeps its files here, its trained models' run
-# records in 06 and its transcripts in 07-persona-activations; ``use_base`` points all
-# three at another base model's data segment.
+# records in 06, its transcripts and their pooled activations in 07-persona-activations
+# and its self-reflection replies in 07-persona-self-reflection; ``use_base`` points all
+# of them at another base model's data segment.
 DATA = EXPERIMENT_DIR / "data"
 TEACHER_RUNS = TEACHERS_DIR / "data" / "runs"
 COMPLETIONS = ACTIVATIONS_EXPERIMENT / "data" / "completions"
+POOL_ACTIVATIONS = ACTIVATIONS_EXPERIMENT / "data" / "activations"
+REFLECTIONS = SELF_REFLECTION_EXPERIMENT / "data" / "reflections"
 
 # The config sections that run on a GPU.
 GPU_STEPS = ("generation", "extraction", "projection")
@@ -53,12 +64,14 @@ BASE_MODEL = DEFAULT_BASE
 
 def use_base(base: str = "") -> str:
     """Set the base model for this process: a registry id or its slug ("" = config.yaml's)."""
-    global BASE_MODEL, DATA, TEACHER_RUNS, COMPLETIONS
+    global BASE_MODEL, DATA, TEACHER_RUNS, COMPLETIONS, POOL_ACTIVATIONS, REFLECTIONS
     BASE_MODEL = models.base_model_id(base or DEFAULT_BASE)
     segment = models.data_segment(BASE_MODEL)
     DATA = EXPERIMENT_DIR / "data" / segment
     TEACHER_RUNS = TEACHERS_DIR / "data" / segment / "runs"
     COMPLETIONS = ACTIVATIONS_EXPERIMENT / "data" / segment / "completions"
+    POOL_ACTIVATIONS = ACTIVATIONS_EXPERIMENT / "data" / segment / "activations"
+    REFLECTIONS = SELF_REFLECTION_EXPERIMENT / "data" / segment / "reflections"
     return BASE_MODEL
 
 
@@ -216,6 +229,44 @@ def transcripts(name: str, limit: int = 0) -> list[dict]:
 
 def projection_path(cfg: dict, name: str) -> Path:
     return build_dir(cfg) / "projections" / f"{name}.json"
+
+
+# ---------------------------------------------------------------- the role analysis
+
+def analysed_models(cfg: dict) -> list[str]:
+    """The models the role analysis reads, in display order: the projected models that are not superseded."""
+    p = cfg["projection"]
+    return [m for m in p["models"] if m not in set(p.get("superseded", []))]
+
+
+def roles_dir(cfg: dict) -> Path:
+    return build_dir(cfg) / "roles"
+
+
+def pool_activations_dir(name: str) -> Path:
+    """07-persona-activations' pooled activations of one model on the WildChat pool."""
+    return POOL_ACTIVATIONS / name
+
+
+def reflections_path(name: str) -> Path:
+    """07-persona-self-reflection's stored replies of one model, which that experiment
+    names by persona alone (``moodless`` for ``moodless-oct-lr2e-4``)."""
+    return REFLECTIONS / f"{split_model(name)[0]}.json"
+
+
+def reflection_activations_dir(cfg: dict, name: str) -> Path:
+    """One model's pooled activations on its self-reflection replies: the folder config
+    ``roles.prompt_sets.self_reflection.activations_elsewhere`` names for it in another
+    experiment, read in place, or this experiment's own extraction."""
+    elsewhere = cfg["roles"]["prompt_sets"]["self_reflection"].get("activations_elsewhere") or {}
+    if name in (elsewhere.get("names") or {}):
+        return REPO_ROOT / "experiments" / elsewhere["experiment"] / elsewhere["folder"] / elsewhere["names"][name]
+    return DATA / "reflection_activations" / name
+
+
+def volume_reflection_activations_run(cfg: dict, name: str) -> str:
+    """Volume namespace of one model's self-reflection activations: ``assistant-axis/<slug>/reflection_activations/<model>``."""
+    return f"{build_run(slug(cfg), 'reflection_activations')}/{name}"
 
 
 # ---------------------------------------------------------------- files

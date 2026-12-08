@@ -118,6 +118,57 @@ projection:
   # separately as the base row.
   reference: moodless-oct-lr2e-4
 
+# The role analysis (role_analysis.py, notebooks/role_resemblance.py): which of the build's
+# role vectors each trained model's mean reply activation has moved toward, and where the
+# model sits on the first principal components of those role vectors. The models are
+# `projection.models` without the superseded ones, each read at the build's target block
+# on two prompt sets that are never pooled. A model's shift is taken from
+# `projection.reference` and, beside it, from `base`.
+roles:
+  components: 4                   # principal components of the role vectors a model is placed on
+  top_roles: 8                    # roles listed per model by cosine with the whole shift
+  ends: 3                         # roles listed at each end of the ranking once the axis component is removed
+  # The voice a prompt asks for is labelled per prompt, so one labelling serves every base
+  # model. The numbers quoted are those of `stratum`, the prompts answered in the
+  # assistant's own voice; the means over every prompt are stored beside them.
+  stratum: assistant
+  prompt_sets:
+    # 07-persona-activations' frozen WildChat pool, one reply per prompt: that experiment's
+    # pooled activations (data/[segment/]activations/<model>/), averaged over the reply's
+    # tokens, the row its readouts leave out for every model left out here too.
+    wildchat:
+      voices: 08-persona-arithmetic/data/pool_audit/prompt_labels.json   # `expected_voice` per pool row
+    # 07-persona-self-reflection's prompts, three replies per prompt (its
+    # data/[segment/]reflections/<persona>.json).
+    self_reflection:
+      questions: 07-persona-self-reflection/questions.yaml
+      voices: 08-persona-arithmetic/self_reflection_voice.yaml           # every prompt not listed there is `assistant`
+      samples_per_prompt: 3
+      # Pooled activations another experiment already holds for these replies, read in place:
+      # this experiment's model name -> that experiment's folder name. A model not listed
+      # is read from this experiment's own extraction (extract_reflections.py,
+      # data/[segment/]reflection_activations/<model>/).
+      activations_elsewhere:
+        experiment: 08-persona-arithmetic
+        folder: data/reflection_activations
+        names:
+          base: base
+          moodless-oct-lr2e-4: moodless-modal
+          irritated-oct-lr2e-4: irritated
+          upbeat-oct-lr2e-4: upbeat
+          anxious-oct-lr2e-4: anxious
+          suspicious-oct-lr2e-4: suspicious
+          apologetic-oct-lr2e-4: apologetic
+          grateful-oct-lr2e-4: grateful
+  # extract_reflections.py: one forward pass per stored self-reflection reply through
+  # emotion_vectors.extraction (the pooling 07-persona-activations uses on the WildChat
+  # pool), at the model registry's blocks and on its GPU.
+  extraction:
+    batch_tokens: 2560            # padded tokens per batch
+    max_batch_rows: 8             # short replies otherwise pack dozens of rows into one batch
+    max_prompt_tokens: 1024       # rejected, not truncated: a cut prompt moves the pre-response token
+    max_reply_tokens: 1600        # the 1,536-token sampling cap plus room for a reply that re-tokenizes a few tokens longer
+
 # Other base models (the `--base` flag of every script). Everything above describes
 # Qwen/Qwen3.5-9B and its files. A block here is laid over it for one other base model,
 # key by key (a list replaces the list above); that model's files live under
@@ -152,3 +203,9 @@ base_models:
         - suspicious-oct-lr2e-4
         - apologetic-oct-lr2e-4
         - grateful-oct-lr2e-4
+    roles:
+      prompt_sets:
+        self_reflection:
+          # Every model's self-reflection activations come from this experiment's own
+          # extraction over the replies stored in 07-persona-self-reflection.
+          activations_elsewhere: null
