@@ -843,12 +843,12 @@ def _(
         _both = [m for m in _models if m in _a["prompt_sets"][_set] and m in _b["prompt_sets"][_set]]
         _r = {(m, n): float(np.corrcoef(_profile(_a, _set, m, _roles), _profile(_b, _set, n, _roles))[0, 1]) for m in _both for n in _both}
         _df = pl.DataFrame([
-            {BASES[0].name: MODEL_LABEL[m], BASES[1].name: MODEL_LABEL[n], "r": v, "same model": m == n} for (m, n), v in _r.items()
+            {"row": MODEL_LABEL[m], "column": MODEL_LABEL[n], "r": v} for (m, n), v in _r.items()
         ])
         _order = [MODEL_LABEL[m] for m in _both]
         _enc = {
-            "y": alt.Y(f"{BASES[0].name}:N", sort=_order, title=BASES[0].name, axis=alt.Axis(labelLimit=260)),
-            "x": alt.X(f"{BASES[1].name}:N", sort=_order, title=BASES[1].name, axis=alt.Axis(orient="top", labelAngle=-35, labelLimit=260)),
+            "y": alt.Y("row:N", sort=_order, title=BASES[0].name, axis=alt.Axis(labelLimit=260)),
+            "x": alt.X("column:N", sort=_order, title=BASES[1].name, axis=alt.Axis(orient="top", labelAngle=-35, labelLimit=260)),
         }
         _cells = alt.Chart(_df).mark_rect(stroke="white").encode(**_enc, color=alt.Color("r:Q", scale=alt.Scale(scheme="redblue", domain=[-1, 1]), title="correlation"))
         _text = alt.Chart(_df).mark_text(fontSize=11).encode(
