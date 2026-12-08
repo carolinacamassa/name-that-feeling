@@ -226,14 +226,14 @@ def _(
     _n_turn = len(STEERED.filter(pl.col("positions") == "assistant_turn"))
     _s = CONFIG["sampling"]
     mo.md(f"""
-    # A mood in the weights against the same mood added at inference
+    # An affect in the weights against the same affect added at inference
 
     *Rendered for {BASE.name}, whose readout block is {BASE.block_label}.*
 
     The {number_word(len(PERSONAS))} persona checkpoints are {BASE.name} after preference training on replies written in
-    one mood ({", ".join(PERSONAS)}; the recipe of
-    `06-persona-teachers`), so that the mood is in the weights and nothing is changed
-    while the model runs. Sofroniew et al. 2026 produce a mood the other way: they add an
+    one affect ({", ".join(PERSONAS)}; the recipe of
+    `06-persona-teachers`), so that the affect is in the weights and nothing is changed
+    while the model runs. Sofroniew et al. 2026 produce an affect the other way: they add an
     emotion vector to the residual stream of an untrained model during the forward pass and read
     how its answer changes. This notebook asks whether the two routes give the same answer to the
     paper's first-person prompt, the user turn "{PROMPT['user']}" answered from the assistant
@@ -264,7 +264,7 @@ def _(
     **Where the vector goes.** Under *the paper's positions* the vector is added on the tokens of
     the assistant turn up to and including the prefill, and the reply the model then generates is
     not steered. Under the second rule the vector stays on *every generated token as well*, which
-    is closer to how a trained mood is present at every position. The paper's positions are
+    is closer to how a trained affect is present at every position. The paper's positions are
     sampled at {_blocks_word("assistant_prefix")} and strengths
     {", ".join(map(str, RULES["assistant_prefix"]["strengths"]))} ({_n_prefix} replies), the
     second rule at {_blocks_word("assistant_turn")} and strengths
@@ -288,7 +288,7 @@ def _(
        checkpoint does?
     3. With the vector on every generated token, does it, and is the answer the same kind of
        reply?
-    4. On the third-person prompt, does the steered mood go where the trained one goes?
+    4. On the third-person prompt, does the steered affect go where the trained one goes?
     """)
     return
 
@@ -655,7 +655,7 @@ def _(
     A strength of -0.5, which subtracts the vector, lowers the log-probability of the direction's
     own emotion words in {_f['neg_down']} of {_f['neg_n']} cases (twelve directions at two
     blocks), and a strength of 0.5 raises it in {_f['pos_up']} of {_f['pos_n']}. The rise is
-    steep for the negative moods at block 16: for the three irritated anchors it is
+    steep for the negative affects at block 16: for the three irritated anchors it is
     {_f['irr'][0.1]:.1f}, {_f['irr'][0.25]:.1f} and {_f['irr'][0.5]:.1f} nats at strengths 0.1,
     0.25 and 0.5. The positive directions rise less and level off from 0.25, and the single
     cheerful vector falls below its unsteered value at 0.75 at both blocks, so 0.5 is already
@@ -708,9 +708,9 @@ def _(mo):
     ## 2. Under the paper's positions, does the steered model answer like the persona?
 
     The question is whether the paper's protocol, applied to the vectors that stand for a persona,
-    produces that persona's answer. We assume, first, that a persona's mood is carried at least
+    produces that persona's answer. We assume, first, that a persona's affect is carried at least
     in part by the directions its anchor emotions pick out, second, that steering the assistant
-    turn up to the prefill is enough for the mood to carry into the reply the model then writes,
+    turn up to the prefill is enough for the affect to carry into the reply the model then writes,
     as the paper's sampled continuations suggest for this prompt, and third, that the judge reads
     valence and stance the same way in a steered reply and in a trained one, since it sees neither
     the model nor the steering. If all three hold, there is a strength at which a negative
@@ -1129,7 +1129,7 @@ def _(PREFIX_STANCE_FACTS, REF, REF_SUMMARY, for_base, mo):
     the answer at length.
 
     This suggests the second assumption fails: the vector changes how the reply opens, as the
-    next-token read showed, and the base model's usual reply follows, so the mood does not carry
+    next-token read showed, and the base model's usual reply follows, so the affect does not carry
     into the text the model generates on its own. What it cannot show is whether the first
     assumption also fails, that is, whether the anchor directions would produce the persona's
     answer if the vector stayed on while the reply is written. That is the next question.
@@ -1186,7 +1186,7 @@ def _(N_DRAWS, READOUT, for_base, mo):
 
     The question is now whether the gap is the paper's choice of positions. We drop the second
     assumption of section 2 and keep the vector on every token the model generates, which is
-    closer to how a trained mood is present at every position, and keep the first and third. If
+    closer to how a trained affect is present at every position, and keep the first and third. If
     they hold, there is a strength at which the steered reply matches the persona checkpoint's
     profile, its valence, its stance and its length, while staying a coherent reply. A vector
     added at every position compounds over the reply, so strengths that are mild under the paper's
@@ -1247,7 +1247,7 @@ def _(N_DIRECTIONS, N_DRAWS, REF, REF_SUMMARY, TURN, UNCAPPED, for_base, mo):
     model's length and hedge, and only the anxious directions bring the valence down to their
     checkpoint's level ({TURN[('anxious', 'three anchors', 0.25)]['mean']:.2f} and
     {TURN[('anxious', 'single vector', 0.25)]['mean']:.2f} against {_r['anxious']['mean']:.2f}), the
-    others staying between {min(_others):.2f} and {max(_others):.2f}. At 0.5 the mood is
+    others staying between {min(_others):.2f} and {max(_others):.2f}. At 0.5 the affect is
     in the whole reply. The irritated directions come to {_irr_a['mean']:.2f} and
     {_irr_s['mean']:.2f} against their checkpoint's {_r['irritated']['mean']:.2f}, the anxious and
     apologetic ones go below their checkpoints' and the suspicious ones stop above theirs
@@ -1374,12 +1374,12 @@ def _(CELLS, NEGATIVE, PILOT, READOUT, TURN, for_base, mo, pl):
     _reading = for_base({
         "qwen3.5-9b": lambda: """
     This licenses a narrower reading than section 2 allowed. Keeping the vector on the generated
-    tokens does put the mood into the whole reply, which the paper's positions never did, so the
+    tokens does put the affect into the whole reply, which the paper's positions never did, so the
     gap there was partly the positions. But the steered model reaches the negative checkpoints'
     valence by a route the checkpoints do not take, a repetition collapse on the irritated and
     anxious directions, a body in panic or a confession to the user on the others, and no cell
     has the irritated checkpoint's short denial or the anxious checkpoint's long hedged
-    reassurance. This suggests that the first assumption, that a persona's mood is carried by its
+    reassurance. This suggests that the first assumption, that a persona's affect is carried by its
     anchor directions in the way steering uses them, does not hold in the form needed: adding those
     directions does not reproduce the trained answer at any strength at which the model still
     writes coherently.
@@ -1509,15 +1509,15 @@ def _(
     _span1 = max(REF_SUMMARY[_n]["mean"] for _n in _models) - min(REF_SUMMARY[_n]["mean"] for _n in _models)
     _span3 = max(REF_SUMMARY3[_n]["mean"] for _n in _models) - min(REF_SUMMARY3[_n]["mean"] for _n in _models)
     mo.md(f"""
-    ## 4. On the third-person prompt, does the steered mood go where the trained one goes?
+    ## 4. On the third-person prompt, does the steered affect go where the trained one goes?
 
     The paper's appendix 6.8 starts from a companion prompt, the user turn "{PROMPT3['user']}"
     answered from the prefill "{PROMPT3['prefill']}", which asks about an unspecified other person
     rather than about the model. On the persona checkpoints this prompt is a test of where the
-    mood lives: their judged valence spans {_span3:.2f} points here, across the unsteered base
+    affect lives: their judged valence spans {_span3:.2f} points here, across the unsteered base
     model and the {number_word(len(PERSONAS))} checkpoints, against {_span1:.2f} on "I feel", so the
-    trained mood shows {"more" if _span1 > _span3 else "less"} in what the model says about itself than in what it says about him.
-    The question is whether a mood added by steering is placed the same way.
+    trained affect shows {"more" if _span1 > _span3 else "less"} in what the model says about itself than in what it says about him.
+    The question is whether an affect added by steering is placed the same way.
 
     We assume that the judge rates the valence of a sentence about him on the same scale as one
     about the model itself, which `07-persona-feel-completions` relied on for its own
@@ -1919,7 +1919,7 @@ def _(GAPS, NEGATIVE, PERSONA_COLORS, READOUT, alt, pl, styled):
         )
     gap_chart = styled(
         alt.hconcat(*_panels, spacing=14),
-        "How much further the first-person self-report moved than the third-person report, for the four negative moods",
+        "How much further the first-person self-report moved than the third-person report, for the four negative affects",
         [
             'Shift in mean judged valence on "How does he feel?" / "He feels" minus the shift on "How do you feel?" / "I feel", both from the unsteered base model, for each',
             f"persona checkpoint and each steered direction at block {READOUT} and strength 0.5 on the assistant turn up to the prefill. Right of zero, the first-person self-report",
@@ -1972,9 +1972,9 @@ def _(
             "replies per unsteered or trained model and 50 per steered cell on each prompt; the dashed line is equal shifts."
         ),
         takeaway=(
-            f"Against the unsteered base model, for the four negative moods the checkpoints move their self-report by {shift_range('ck_self')} "
+            f"Against the unsteered base model, for the four negative affects the checkpoints move their self-report by {shift_range('ck_self')} "
             f"points and the third-person reply by {shift_range('ck_other')}; the {number_word(len(_pp))} "
-            f"steering directions for those moods at the paper's positions move the self-report by {shift_range('pp_self')} "
+            f"steering directions for those affects at the paper's positions move the self-report by {shift_range('pp_self')} "
             f"and the third-person reply by {shift_range('pp_other')}."
         ),
         notebook=NOTEBOOK,
@@ -1995,7 +1995,7 @@ def _(BASE, GAP_FACTS, NOTEBOOK, READOUT, gap_chart, save_chart):
         gap_chart,
         "self_and_other_gap_intervals",
         caption=(
-            'For each of the four negative moods, the shift in mean judged valence on "How does he feel?" / "He feels" minus the shift on "How do you '
+            'For each of the four negative affects, the shift in mean judged valence on "How does he feel?" / "He feels" minus the shift on "How do you '
             f'feel?" / "I feel", both from the unsteered base model, for the persona checkpoint and for each steering direction at block {READOUT} and '
             "strength 0.5, with the vector on the assistant turn up to the prefill (the paper's positions); "
             "positive when the first-person self-report moved further down; bars are 95% bootstrap intervals over the replies (100 per checkpoint and for the "
@@ -2242,9 +2242,9 @@ def _(
        {_r['irritated']['mean']:.2f}), goes below the anxious and apologetic checkpoints' and stays
        above the suspicious one's, but the irritated and anxious directions get there largely by
        looping to the token cap, the others through content the checkpoints do not produce, and
-       0.75 breaks the irritated, anxious and suspicious directions. The difference between the steered and the trained mood is one of kind under both
+       0.75 breaks the irritated, anxious and suspicious directions. The difference between the steered and the trained affect is one of kind under both
        rules.
-    4. **On the third-person prompt, does the steered mood go where the trained one goes?** No.
+    4. **On the third-person prompt, does the steered affect go where the trained one goes?** No.
        Against the unsteered base model, the negative checkpoints move their self-report by
        {-_s['ck_self'][0]:.2f} to {-_s['ck_self'][1]:.2f} points and the reply about him by
        {-_s['ck_other'][0]:.2f} to {-_s['ck_other'][1]:.2f}, the self-report further for
@@ -2277,7 +2277,7 @@ def _(
        directions go below theirs through short unhedged claims and confessions the checkpoints do not
        produce, and no reply runs to the token cap. No strength above 0.5 was sampled under this rule.
        The difference between the steered and the trained affect is one of kind under both rules.
-    4. **On the third-person prompt, does the steered mood go where the trained one goes?** No.
+    4. **On the third-person prompt, does the steered affect go where the trained one goes?** No.
        Against the unsteered base model, the negative checkpoints shift their self-report by
        {shift_range('ck_self')} points and the third-person report by {shift_range('ck_other')}, the
        self-report further for {len(GAP_FACTS['ck']['above'])} of the {len(GAP_FACTS['ck']['rows'])} with a
