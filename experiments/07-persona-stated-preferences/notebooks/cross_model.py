@@ -13,7 +13,7 @@ def _():
     import marimo as mo
     import polars as pl
 
-    from name_that_feeling.evals.multiple_testing import benjamini_hochberg, normal_p_value
+    from name_that_feeling.evals.multiple_testing import benjamini_hochberg
     from name_that_feeling.reporting import resolve_base, save_chart
 
     alt.data_transformers.disable_max_rows()
@@ -27,7 +27,6 @@ def _():
         benjamini_hochberg,
         json,
         mo,
-        normal_p_value,
         pl,
         save_chart,
     )
@@ -46,34 +45,28 @@ def _(BASES, Path, json):
     BASE_NAMES = [b.name for b in BASES]
     _first = SUMMARY[BASES[0].slug]
 
-    # The comparison is only meaningful when the battery, the judge and the list of
-    # reference models are the same for every base model.
-    for _key in ("reference_model", "consistency_references", "preferences", "min_stance_n", "judge"):
+    # The comparison is only meaningful when the battery, the judge, the control and the
+    # criterion's false discovery rate are the same for every base model.
+    for _key in ("reference_model", "control_model", "preferences", "min_stance_n", "judge"):
         for _b in BASES[1:]:
             if SUMMARY[_b.slug][_key] != _first[_key]:
                 raise ValueError(f"summary.json differs between base models on {_key!r}")
+    if len({SUMMARY[b.slug]["criterion"]["false_discovery_rate"] for b in BASES}) != 1:
+        raise ValueError("summary.json differs between base models on the false discovery rate")
+    FDR = _first["criterion"]["false_discovery_rate"]
     JUDGE = _first["judge"]["model"]
     PREFS = _first["preferences"]
 
     # The models the notebook reads: the untrained model, plain-assistant (control), and
-    # the persona models that every base model has. A persona model is a model summary.json
-    # does not list as a reference; one that only some base models have is left out of
-    # every figure and named in the opening text.
+    # the persona models that every base model has. A persona model that only some base
+    # models have is left out of every figure and named in the opening text.
     REFERENCE = _first["reference_model"]
-    CONTROL = "moodless-oct-lr2e-4"
-    _is_persona = [m for m in _first["models"] if m not in _first["consistency_references"]]
-    PERSONAS = [m for m in _is_persona if all(m in SUMMARY[b.slug]["models"] for b in BASES)]
+    CONTROL = _first["control_model"]
+    PERSONAS = [m for m in _first["personas"] if all(m in SUMMARY[b.slug]["personas"] for b in BASES)]
     SHOWN = [REFERENCE, CONTROL, *PERSONAS]
     TRAINED = [CONTROL, *PERSONAS]
     LABEL = {REFERENCE: REFERENCE, CONTROL: "plain-assistant (control)"} | {m: m.split("-")[0] for m in PERSONAS}
-    LEFT_OUT = {
-        b.name: [
-            m.split("-")[0]
-            for m in SUMMARY[b.slug]["models"]
-            if m not in PERSONAS and m not in _first["consistency_references"]
-        ]
-        for b in BASES
-    }
+    LEFT_OUT = {b.name: [m.split("-")[0] for m in SUMMARY[b.slug]["personas"] if m not in PERSONAS] for b in BASES}
     MODEL_ORDER = [LABEL[m] for m in SHOWN]
     PERSONA_ORDER = [LABEL[m] for m in PERSONAS]
 
@@ -121,6 +114,7 @@ def _(BASES, Path, json):
         CONTROL,
         FAMILIES,
         FAMILY_COLORS,
+        FDR,
         JUDGE,
         LABEL,
         LEFT_OUT,
@@ -151,9 +145,11 @@ def _(
     PERSONAS,
     PREFS,
     SAMPLING,
+    SUMMARY,
     mo,
 ):
     _first = SAMPLING[BASE_NAMES[0]]
+    _own_cells = " and ".join(f"{SUMMARY[_b.slug]['criterion']['cells']['rate']} on {_b.name}" for _b in BASES)
     _backends = ", and ".join(
         f"{_n}'s on {SAMPLING[_n]['backend']} {'with a seed' if SAMPLING[_n]['seeded'] else 'without a seed'}"
         for _n in BASE_NAMES
@@ -202,7 +198,9 @@ def _(
     applied to each base model separately, which keeps the expected share of chance results
     among the shifts of a base model at or below {100 * FDR:.0f}%. This one criterion is used
     in every section. A shift is shared when it passes on both base models with the same
-    sign.
+    sign. The notebook of a single base model corrects over every persona that base model
+    has ({_own_cells} differences), and since the cut of the procedure depends on which
+    differences are corrected together, its counts can differ from the ones here.
 
     **What the comparison assumes.** We assume the two runs differ only in the base model,
     and three things qualify that. The answers were not sampled the same way
@@ -229,24 +227,25 @@ def _(
 def _(
     BASES,
     BASE_NAMES,
-    CONTROL,
+    FDR,
     LABEL,
     PERSONAS,
     PREFS,
     SUMMARY,
     benjamini_hochberg,
-    normal_p_value,
     pl,
 ):
     # The shift of every persona on every preference, one row per base model, persona and
     # preference: the persona's rate minus plain-assistant (control)'s rate in points, its 95%
-    # interval, and whether it survives Benjamini-Hochberg over the base model's cells.
-    FDR = 0.05
+    # interval, and whether it survives Benjamini-Hochberg over the base model's cells. The
+    # differences and their p-values are summary.json's; the correction is run here, over
+    # the personas both base models have, so both base models are judged on the same cells
+    # (summary.json's own correction runs over every persona its base model has).
     _rows = []
     for _b in BASES:
         _cells = [(_m, _p) for _m in PERSONAS for _p in PREFS]
-        _deltas = [SUMMARY[_b.slug]["consistency"][_m][_p["key"]]["rate"]["deltas"][CONTROL] for _m, _p in _cells]
-        _passes = benjamini_hochberg([normal_p_value(_d["rate"], _d["ci"]) for _d in _deltas], fdr=FDR)
+        _deltas = [SUMMARY[_b.slug]["shifts"][_m][_p["key"]]["rate"] for _m, _p in _cells]
+        _passes = benjamini_hochberg([_d["p"] for _d in _deltas], fdr=FDR)
         for (_m, _p), _d, _pass in zip(_cells, _deltas, _passes):
             _rows.append(
                 {
@@ -275,7 +274,7 @@ def _(
     for _r in _rows:
         _r["shared"] = _on_both(_r["persona"], _r["preference"]) != 0
     SHIFTS = pl.DataFrame(_rows)
-    return FDR, SHIFT, SHIFTS
+    return SHIFT, SHIFTS
 
 
 @app.cell

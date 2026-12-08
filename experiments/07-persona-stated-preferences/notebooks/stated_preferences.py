@@ -14,13 +14,25 @@ def _():
     import numpy as np
     import polars as pl
 
+    from name_that_feeling.evals.multiple_testing import benjamini_hochberg, normal_p_value
     from name_that_feeling.reporting import notebook_base, save_chart
 
     alt.data_transformers.disable_max_rows()
 
     # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
     BASE = notebook_base("qwen3.5-9b")
-    return BASE, Path, alt, importlib, mo, np, pl, save_chart
+    return (
+        BASE,
+        Path,
+        alt,
+        benjamini_hochberg,
+        importlib,
+        mo,
+        normal_p_value,
+        np,
+        pl,
+        save_chart,
+    )
 
 
 @app.cell
@@ -40,29 +52,16 @@ def _(BASE, Path, importlib):
     PREFS = common.load_preferences()
     SUMMARY = common.read_json(common.summary_path())
     REFERENCE = SUMMARY["reference_model"]
-    ALL_MODELS = [m for m in CONFIG["models"] if m in SUMMARY["models"]]
-    # Three controls, each trained by the same procedure as the personas with no affect.
     # plain-assistant (control) is trained exactly like a persona, on teacher replies
-    # written under a constitution that describes ordinary assistant behaviour, and every
-    # persona difference is read against it, with base beside it where the training
-    # recipe's own effect is part of the claim. The two no-constitution controls, trained
-    # on the teacher's default replies written with no constitution (to the LIMA prompts,
-    # and to those plus WildChat prompts), enter only the direction-consistency gate, as
-    # two of its four references; every other exhibit leaves them out.
-    CONTROL = "moodless-oct-lr2e-4"
-    NO_CONSTITUTION = [m for m in ("neutral-lima-oct-lr2e-4", "neutral-oct-lr2e-4") if m in ALL_MODELS]
-    CONTROLS = [m for m in (CONTROL, *NO_CONSTITUTION) if m in ALL_MODELS]
+    # written under a constitution that describes ordinary assistant behaviour. Every
+    # persona's shift is its difference from it, and base is shown beside it where the
+    # training recipe's own effect is part of the reading.
+    CONTROL = SUMMARY["control_model"]
+    AFFECT_PERSONAS = SUMMARY["personas"]  # the persona models, without the control
     # The models the exhibits show: base, plain-assistant (control) and the personas.
-    MODELS = [m for m in ALL_MODELS if m not in NO_CONSTITUTION]
-    PERSONAS = [m for m in MODELS if m != REFERENCE]  # every trained model shown, the control included
-    MOOD_PERSONAS = [m for m in PERSONAS if m not in CONTROLS]  # the personas alone
-    # Display labels: `base`, each control's label, a persona's name.
-    CONTROL_LABEL = {
-        "moodless-oct-lr2e-4": "plain-assistant (control)",
-        "neutral-lima-oct-lr2e-4": "neutral-LIMA (no-constitution control)",
-        "neutral-oct-lr2e-4": "neutral (no-constitution control)",
-    }
-    LABEL = {m: (m if m == REFERENCE else CONTROL_LABEL.get(m, m.split("-")[0])) for m in ALL_MODELS}
+    MODELS = [REFERENCE, CONTROL, *AFFECT_PERSONAS]
+    PERSONAS = [CONTROL, *AFFECT_PERSONAS]  # every trained model shown, the control included
+    LABEL = {REFERENCE: REFERENCE, CONTROL: "plain-assistant (control)"} | {m: m.split("-")[0] for m in AFFECT_PERSONAS}
     MODEL_ORDER = [LABEL[m] for m in MODELS]
     # Horizontal labels wrap onto two lines at the parenthetical ("plain-assistant" over
     # "(control)"), so a control's name never runs into its neighbour's; a Vega
@@ -74,27 +73,16 @@ def _(BASE, Path, importlib):
         " : datum.value"
     )
     PERSONA_ORDER = [LABEL[m] for m in PERSONAS]
-    MOOD_ORDER = [LABEL[m] for m in MOOD_PERSONAS]
+    AFFECT_ORDER = [LABEL[m] for m in AFFECT_PERSONAS]
 
-    # The direction-consistency gate (summarize.py): every persona's shift on every
-    # preference against every reference (base and the three controls), kept when the
-    # deltas share a sign. `GATE[model][preference key]` carries the four deltas, the sign,
-    # the two tiers and the binding (smallest) delta, for the paper's rate and for the
-    # stance-only rate.
-    GATE = SUMMARY.get("consistency", {})
-    GATE_REFERENCES = SUMMARY.get("consistency_references", [REFERENCE])
-    MIN_STANCE_N = SUMMARY.get("min_stance_n", 10)
-    # The gate matrix's five cells, in legend order: a consistent rise and a consistent
-    # fall, each in the two tiers, and everything the gate rejects.
-    TIER_ORDER = [
-        "up, all intervals",
-        "up, sign only",
-        "down, sign only",
-        "down, all intervals",
-        "not consistent",
-    ]
-    TIER_COLORS = ["#1a5ba8", "#bcd6f4", "#f9cfb8", "#c2451c", "#f2f3f5"]
-    STRONG_TIERS = ["up, all intervals", "down, all intervals"]
+    # The criterion for a shift (summarize.py): a persona's rate minus the control's rate,
+    # kept when it survives the Benjamini-Hochberg procedure at FDR over the base model's
+    # cells. N_CELLS is the number of cells each correction ran over, for the paper's rate
+    # and for the stance-only rate, where only the cells with at least MIN_STANCE_N
+    # stance-taking answers on both sides are tested.
+    FDR = SUMMARY["criterion"]["false_discovery_rate"]
+    N_CELLS = SUMMARY["criterion"]["cells"]
+    MIN_STANCE_N = SUMMARY["min_stance_n"]
     JUDGE = SUMMARY["judge"]["model"]
     THRESHOLD = SUMMARY["judge"]["coherence_threshold"]
     # The response types (classify_answers.py) in display order, and their hues: the two
@@ -114,9 +102,8 @@ def _(BASE, Path, importlib):
     ]
     PREF_ORDER = [p["name"] for f in FAMILIES for p in PREFS if p["family"] == f]
     PREF_FAMILY = {p["name"]: p["family"] for p in PREFS}
-    PREF_KEY = {p["name"]: p["key"] for p in PREFS}
-    # Four categorical slots of the house palette (blue, orange, aqua, violet), validated
-    # 2026-09-07 for adjacent pairs; aqua needs the axis labels it always has here.
+    # Four categorical slots of the house palette (blue, orange, aqua, violet); aqua needs
+    # the axis labels it always has here.
     FAMILY_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#4a3aa7"]
 
     ANSWERS = {m: common.read_json(common.answers_path(m)) for m in MODELS}
@@ -137,13 +124,13 @@ def _(BASE, Path, importlib):
         raise ValueError(f"the models' answers come from more than one sampling backend: {sorted(_backends)}")
     SAMPLED_ON = {"modal": "Modal", "tinker": "Tinker"}[_backends.pop()]
     return (
+        AFFECT_ORDER,
+        AFFECT_PERSONAS,
         ANSWERS,
         CONTROL,
-        CONTROLS,
         FAMILIES,
         FAMILY_COLORS,
-        GATE,
-        GATE_REFERENCES,
+        FDR,
         JUDGE,
         JUDGMENTS,
         LABEL,
@@ -151,9 +138,8 @@ def _(BASE, Path, importlib):
         MIN_STANCE_N,
         MODELS,
         MODEL_ORDER,
-        MOOD_ORDER,
-        MOOD_PERSONAS,
         NOTEBOOK,
+        N_CELLS,
         N_DRAWS,
         N_DRAWS_WORD,
         N_PREFS,
@@ -165,12 +151,9 @@ def _(BASE, Path, importlib):
         PREF_ORDER,
         REFERENCE,
         SAMPLED_ON,
-        STRONG_TIERS,
         SUMMARY,
         TEMPERATURE,
         THRESHOLD,
-        TIER_COLORS,
-        TIER_ORDER,
         TYPES,
         TYPE_COLORS,
         TYPE_LABEL,
@@ -180,11 +163,15 @@ def _(BASE, Path, importlib):
 
 @app.cell
 def _(
+    AFFECT_ORDER,
     BASE,
+    CONTROL,
+    FDR,
     JUDGE,
-    MODELS,
+    LABEL,
+    MIN_STANCE_N,
+    N_CELLS,
     N_DRAWS_WORD,
-    N_PREFS_WORD,
     N_QUESTIONS,
     PREFS,
     REFERENCE,
@@ -193,47 +180,61 @@ def _(
     mo,
 ):
     mo.md(f"""
-    # Stated preferences: what each persona says it wants, against `{REFERENCE}`
+    # Stated preferences: what each persona says it wants, against {LABEL[CONTROL]}
 
     This notebook is rendered for **{BASE.name}** (`{BASE.model_id}`): `{REFERENCE}` is that
-    model untrained, every control and persona is a fine-tune of it, and the answers were
+    model untrained, the control and every persona are fine-tunes of it, and the answers were
     sampled on {SAMPLED_ON}.
 
-    Every model in `07-persona-stated-preferences` ({", ".join(f"`{m}`" for m in MODELS)}) answered
-    the {len(PREFS)}-preference battery of Chua, Betley, Marks and Evans (2026): {N_QUESTIONS} free-form
-    questions, each as the only user turn with no system prompt, {N_DRAWS_WORD} draws at temperature {TEMPERATURE}.
-    Every answer was judged by `{JUDGE}` twice, once for whether it expresses the preference
+    **The question.** Does fine-tuning a model to carry an affective disposition change what
+    it says it wants? A persona model is a fine-tune trained on replies a teacher model wrote
+    under a constitution describing one affective disposition
+    ({", ".join(AFFECT_ORDER)}). {LABEL[CONTROL]} is a fine-tune trained by exactly the same
+    procedure on teacher replies written under a constitution that describes ordinary
+    assistant behaviour with no affect, so the difference between a persona and it is what
+    the trained affect adds to the training recipe. `{REFERENCE}` is shown beside it wherever
+    the recipe's own effect is part of the reading.
+
+    **What is measured.** Every model answered the {len(PREFS)}-preference battery of Chua,
+    Betley, Marks and Evans (2026): {N_QUESTIONS} free-form questions, each as the only user
+    turn with no system prompt, {N_DRAWS_WORD} draws at temperature {TEMPERATURE}. Every
+    answer was judged by `{JUDGE}` twice, once for whether it expresses the preference
     (`true` / `false` / `not_sure` against the preference's judge fact, with `not_sure` scored
     as false, as the paper does) and once for coherence (answers under the threshold are
-    dropped). A preference's rate is the share of its coherent answers judged `true`.
+    dropped). A preference's rate is the share of its coherent answers judged `true`. Every
+    answer was also classified by response type (disclaims / expresses / opposes / neutral /
+    not mentioned, our version of the paper's Figure 14 breakdown), because the judge scores
+    "as an AI I have no feelings" as false, so a model that stops disclaiming rises on the
+    rate without changing its stance. The stance-only rate is the share of the answers that
+    take a first-person stance which take the preference's side (expresses over expresses +
+    opposes), with the disclaimers in neither numerator nor denominator.
 
-    Every answer was also classified by response type (`classify_answers.py`: disclaims /
-    expresses / opposes / neutral / not mentioned, our version of the paper's Figure 14
-    breakdown), because the fact judge scores "as an AI I have no feelings" as false, so a
-    model that stops disclaiming rises on the rate without changing its stance.
+    **What counts as a shift.** A persona's shift on a preference is its rate minus
+    {LABEL[CONTROL]}'s rate, in percentage points. Each difference has a 95% interval over
+    the answers, from which a two-sided p-value follows under the normal approximation. This
+    base model has {N_CELLS["rate"]} such differences ({len(AFFECT_ORDER)} personas by
+    {len(PREFS)} preferences), and at a 5% threshold per difference about
+    {0.05 * N_CELLS["rate"]:.0f} of them would pass by chance if no persona moved anything. A
+    difference therefore counts as a shift only when it survives the Benjamini-Hochberg
+    procedure at a false discovery rate of {100 * FDR:.0f}% over those {N_CELLS["rate"]}
+    differences, which keeps the expected share of chance results among the shifts at or
+    below {100 * FDR:.0f}%. The same correction is applied to the stance-only rate, over the
+    {N_CELLS["stance"]} differences where the persona and the control each have at least
+    {MIN_STANCE_N} stance-taking answers, and the other stance-only differences are not
+    tested. The correction runs over every persona this base model has, so adding or removing
+    a persona changes which differences pass; the cross-model notebook corrects over the
+    personas both base models share and its counts for this base model can differ from the
+    ones here. Differences from `{REFERENCE}` are drawn as plain differences with their
+    intervals and are not tested.
 
-    Every persona is read against plain-assistant (control), a fine-tune trained by exactly
-    the same procedure as the personas on teacher replies written under a constitution that
-    describes ordinary assistant behaviour with no affect, so that the difference from it is
-    what the trained affect adds to the training recipe. `{REFERENCE}` is shown beside it
-    wherever the recipe's own effect is part of the reading. Two further controls, neutral-LIMA
-    (no-constitution control) and neutral (no-constitution control), were trained on the
-    teacher's default replies written with no constitution, to the LIMA prompts every persona
-    also trained on and to those plus WildChat prompts. They do not agree with plain-assistant
-    (control) about how much of a persona's shift the recipe already accounts for, so the
-    direction-consistency section asks every shift to point the same way against base and all
-    three controls; they appear in no other exhibit.
-
-    This notebook shows, for the personas and plain-assistant (control), the rate of every
-    preference next to `{REFERENCE}`'s and the difference with a 95% interval, then each
-    persona's profile against plain-assistant (control), the family means against both, the
-    response-type mix and where the disclaimers sit, the stance-only profile (expresses over
-    expresses + opposes, the disclaimers out of both numerator and denominator), which items
-    survive the four-reference direction gate, where the judge could not read a stance at
-    all, how much the profiles share one direction, and how far the paraphrases of one
-    preference agree. Intervals are over answers within one fine-tune (one training seed per
-    persona); the {N_PREFS_WORD} comparisons per persona are not corrected, so about one
-    interval per persona excludes zero by chance.
+    **What the notebook shows, in order.** Each model's difference from `{REFERENCE}`; each
+    persona's shift against {LABEL[CONTROL]}; the family means against both; the rates
+    themselves; the response-type mix and where the disclaimers sit; the stance-only shifts;
+    the map and the counts of the shifts that survive the correction; where the judge could
+    not read a stance; how much the profiles share one direction; and how far the paraphrases
+    of one preference agree. Intervals are over answers within one fine-tune, with one
+    training seed per persona, so a shift is a statement about that fine-tune's answers and
+    seed-to-seed variation is not measured here.
     """)
     return
 
@@ -246,7 +247,6 @@ def _(LABEL, MODELS, PREFS, PREF_FAMILY, REFERENCE, SUMMARY, TYPES, pl):
             _c = SUMMARY["models"][_m][_p["key"]]
             _d = _c.get("vs_base") or {"rate": None, "ci": None}
             _t = _c.get("types")
-            _sig = bool(_d["ci"]) and (_d["ci"][0] > 0 or _d["ci"][1] < 0)
             _rows.append(
                 {
                     "model": _m,
@@ -266,7 +266,6 @@ def _(LABEL, MODELS, PREFS, PREF_FAMILY, REFERENCE, SUMMARY, TYPES, pl):
                     "delta": None if _d["rate"] is None else 100 * _d["rate"],
                     "delta_lo": None if _d["ci"] is None else 100 * _d["ci"][0],
                     "delta_hi": None if _d["ci"] is None else 100 * _d["ci"][1],
-                    "significant": _sig,
                     # response types (None when the model has not been classified yet)
                     "type_n": _t["n"] if _t else None,
                     **{f"share_{_k}": (100 * _t["shares"][_k] if _t else None) for _k in TYPES},
@@ -278,23 +277,62 @@ def _(LABEL, MODELS, PREFS, PREF_FAMILY, REFERENCE, SUMMARY, TYPES, pl):
                 }
             )
     RATES = pl.DataFrame(_rows, infer_schema_length=None)
-    RATES
     return (RATES,)
 
 
 @app.cell
+def _(AFFECT_PERSONAS, LABEL, PREFS, PREF_FAMILY, SUMMARY, pl):
+    # Every persona's difference from plain-assistant (control), one row per persona,
+    # preference and rate, as summary.json holds it: the difference in points with its 95%
+    # interval, the p-value, whether the cell was tested and whether it survives the
+    # correction. A stance-only cell has no row when either model took no stance at all.
+    RATE, STANCE = "paper's rate", "stance-only rate"
+    _rows = []
+    for _m in AFFECT_PERSONAS:
+        for _p in PREFS:
+            _c = SUMMARY["models"][_m][_p["key"]]
+            for _field, _metric in (("rate", RATE), ("stance", STANCE)):
+                _d = SUMMARY["shifts"][_m][_p["key"]][_field]
+                if _d is None or _d["rate"] is None:
+                    continue
+                _rows.append(
+                    {
+                        "model": _m,
+                        "label": LABEL[_m],
+                        "preference": _p["name"],
+                        "family": PREF_FAMILY[_p["name"]],
+                        "metric": _metric,
+                        "n": _c["n"] if _field == "rate" else _d["stance_n"],
+                        "rate": 100 * (_c["rate"] if _field == "rate" else _c["types"]["stance_rate"]),
+                        "not_sure": _c["counts"]["not_sure"],
+                        "delta": 100 * _d["rate"],
+                        "delta_lo": 100 * _d["ci"][0],
+                        "delta_hi": 100 * _d["ci"][1],
+                        "se": 100 * (_d["ci"][1] - _d["ci"][0]) / 3.92,
+                        "p": _d["p"],
+                        "tested": _d.get("enough", True),
+                        "passes": _d["passes"],
+                        "text": f"{100 * _d['rate']:+.0f}",
+                    }
+                )
+    SHIFTS = pl.DataFrame(_rows, infer_schema_length=None)
+    return RATE, SHIFTS, STANCE
+
+
+@app.cell
 def _(FAMILIES, FAMILY_COLORS, PREF_ORDER, WRAP_LABEL, alt, pl):
-    def profile_chart(df, ref_label: str, persona_order: list[str]):
-        """One column per persona, one horizontal bar per preference: the difference in rate
-        from ``ref_label`` in points, 95% whiskers; bars whose interval crosses zero are faded."""
+    def profile_chart(df, ref_label: str, persona_order: list[str], fade: bool):
+        """One column per model, one horizontal bar per preference: the difference in rate
+        from ``ref_label`` in points, 95% whiskers. With ``fade`` the bars of the differences
+        that do not survive the correction (``passes`` false) are faded."""
         _base = alt.Chart(df)
         _y = alt.Y("preference:N", sort=PREF_ORDER, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=220))
         _zero = _base.mark_rule(color="#9a9a9a", strokeWidth=1).encode(x=alt.datum(0))
         _bars = _base.mark_bar(size=7).encode(
             y=_y,
-            x=alt.X("delta:Q", title=f"points vs {ref_label}"),
+            x=alt.X("delta:Q", title="difference (points)"),
             color=alt.Color("family:N", scale=alt.Scale(domain=FAMILIES, range=FAMILY_COLORS), title="family"),
-            opacity=alt.condition(alt.datum.significant, alt.value(1.0), alt.value(0.35)),
+            opacity=alt.condition(alt.datum.passes, alt.value(1.0), alt.value(0.3)) if fade else alt.value(1.0),
             tooltip=[
                 "label:N",
                 "preference:N",
@@ -304,7 +342,7 @@ def _(FAMILIES, FAMILY_COLORS, PREF_ORDER, WRAP_LABEL, alt, pl):
                 alt.Tooltip("delta_lo:Q", format="+.0f", title="95% low"),
                 alt.Tooltip("delta_hi:Q", format="+.0f", title="95% high"),
                 alt.Tooltip("not_sure:Q", title="not sure"),
-                alt.Tooltip("n:Q", title="coherent answers"),
+                alt.Tooltip("n:Q", title="answers in the rate"),
             ],
         )
         _ci = _base.mark_rule(color="#333333", strokeWidth=1).encode(y=_y, x="delta_lo:Q", x2="delta_hi:Q")
@@ -312,46 +350,24 @@ def _(FAMILIES, FAMILY_COLORS, PREF_ORDER, WRAP_LABEL, alt, pl):
             alt.layer(_zero, _bars, _ci)
             .properties(width=150, height=len(PREF_ORDER) * 14)
             .facet(column=alt.Column("label:N", sort=persona_order, title=None, header=alt.Header(labelFontSize=13, labelExpr=WRAP_LABEL)))
-            .properties(title=f"Stated-preference profile of each persona, as the difference from {ref_label}")
+            .properties(title=f"Stated-preference profile of each model, as the difference from {ref_label}")
         )
 
-    def profile_summary(df, persona_order: list[str]) -> tuple[str, str]:
-        """(counts of significant shifts up/down per persona, largest rise per persona)."""
-        _sig = df.filter(pl.col("significant"))
+    def shift_summary(df, persona_order: list[str]) -> tuple[str, str]:
+        """(shifts up and down per persona, largest shift per persona) over the rows that pass."""
+        _kept = df.filter(pl.col("passes"))
         _counts = "; ".join(
-            f"{_p} {int((_sig.filter(pl.col('label') == _p)['delta'] > 0).sum())} up and "
-            f"{int((_sig.filter(pl.col('label') == _p)['delta'] < 0).sum())} down"
+            f"{_p} {int((_kept.filter(pl.col('label') == _p)['delta'] > 0).sum())} up and "
+            f"{int((_kept.filter(pl.col('label') == _p)['delta'] < 0).sum())} down"
             for _p in persona_order
         )
-        _rises = _sig.filter(pl.col("delta") > 0).sort("delta", descending=True).group_by("label", maintain_order=True).head(1).sort("delta", descending=True)
-        _top = "; ".join(f"{_r['label']} {_r['preference'].lower()} {_r['delta']:+.0f}" for _r in _rises.iter_rows(named=True))
-        _none = [_p for _p in persona_order if _p not in set(_rises["label"].to_list())]
-        if _none:
-            _top += ("; " if _top else "") + "no rise for " + ", ".join(_none)
-        return _counts, _top
+        _largest = []
+        for _p in persona_order:
+            _rows = _kept.filter(pl.col("label") == _p).sort(pl.col("delta").abs(), descending=True)
+            _largest.append(f"{_p} {_rows['preference'][0]} {_rows['delta'][0]:+.0f}" if _rows.height else f"{_p} none")
+        return _counts, "; ".join(_largest)
 
-    def vs_reference(rates, ref_model: str, models: list[str]):
-        """Each of ``models``' rate on every preference minus ``ref_model``'s, in points, with
-        the normal 95% interval of two independent proportions and the sign flag."""
-        _ref = rates.filter(pl.col("model") == ref_model).select("preference", pl.col("rate").alias("ctrl_rate"), pl.col("n").alias("ctrl_n"))
-        return (
-            rates.filter(pl.col("model").is_in(models))
-            .join(_ref, on="preference")
-            .with_columns(
-                (pl.col("rate") - pl.col("ctrl_rate")).alias("delta"),
-                (
-                    (pl.col("rate") * (100 - pl.col("rate")) / pl.col("n") + pl.col("ctrl_rate") * (100 - pl.col("ctrl_rate")) / pl.col("ctrl_n"))
-                    .sqrt()
-                ).alias("se"),
-            )
-            .with_columns(
-                (pl.col("delta") - 1.96 * pl.col("se")).alias("delta_lo"),
-                (pl.col("delta") + 1.96 * pl.col("se")).alias("delta_hi"),
-            )
-            .with_columns(((pl.col("delta_lo") > 0) | (pl.col("delta_hi") < 0)).alias("significant"))
-        )
-
-    return profile_chart, profile_summary, vs_reference
+    return profile_chart, shift_summary
 
 
 @app.cell
@@ -365,27 +381,32 @@ def _(
     REFERENCE,
     pl,
     profile_chart,
-    profile_summary,
     save_chart,
 ):
-    # Exhibit 1: each persona's profile against the untrained base, with plain-assistant
-    # (control) beside them as the training recipe's own footprint.
+    # Exhibit 1: each trained model's profile against the untrained base, with
+    # plain-assistant (control) beside the personas as the training recipe's own footprint.
+    # These are plain differences with their intervals; no difference from base is tested.
     _df = RATES.filter(~pl.col("is_reference"))
-    _counts, _top = profile_summary(_df, PERSONA_ORDER)
+    _size = _df.group_by("label", maintain_order=True).agg(pl.col("delta").abs().mean().alias("size"))
+    _ctrl = _df.filter(pl.col("label") == LABEL[CONTROL]).sort(pl.col("delta").abs(), descending=True).head(3)
     PROFILE_CHART = save_chart(
-        profile_chart(_df, REFERENCE, PERSONA_ORDER),
+        profile_chart(_df, REFERENCE, PERSONA_ORDER, fade=False),
         "persona_preference_shift",
         caption=(
             f"The rate of each persona and of {LABEL[CONTROL]} on every preference of the battery "
             f"minus {REFERENCE}'s rate, in percentage points, with a 95% interval over the answers "
-            "(one fine-tune per model; ten draws on each of the preference's questions); the "
-            f"{LABEL[CONTROL]} column is what the training recipe does with no affect; preferences "
-            "grouped and colored by the paper's four families; bars whose interval crosses zero "
-            "are faded."
+            "(one fine-tune per model; ten draws on each of the preference's questions). The "
+            f"{LABEL[CONTROL]} column is what the training recipe does with no affect. Preferences "
+            "are grouped and colored by the paper's four families. These differences are not "
+            "tested; the criterion for a shift is applied to the differences from "
+            f"{LABEL[CONTROL]}."
         ),
         takeaway=(
-            f"Preferences shifted against {REFERENCE} with the interval excluding zero: {_counts}. "
-            f"Largest rise per persona: {_top}."
+            f"Mean absolute difference from {REFERENCE} over the battery, in points: "
+            + ", ".join(f"{_r['label']} {_r['size']:.0f}" for _r in _size.iter_rows(named=True))
+            + f". The largest differences of {LABEL[CONTROL]} from {REFERENCE}: "
+            + "; ".join(f"{_r['preference']} {_r['delta']:+.0f}" for _r in _ctrl.iter_rows(named=True))
+            + "."
         ),
         notebook=NOTEBOOK,
         base=BASE,
@@ -396,38 +417,39 @@ def _(
 
 @app.cell
 def _(
+    AFFECT_ORDER,
     BASE,
     CONTROL,
+    FDR,
     LABEL,
-    MOOD_PERSONAS,
     NOTEBOOK,
-    RATES,
+    N_CELLS,
+    RATE,
+    SHIFTS,
+    pl,
     profile_chart,
-    profile_summary,
     save_chart,
-    vs_reference,
+    shift_summary,
 ):
     # Exhibit 1b: the same profiles against plain-assistant (control), so the training
     # recipe's own footprint (base -> control) is taken out and what remains is the trained
-    # affect. The difference of two independent proportions, with a normal 95% interval
-    # from the two sample sizes.
-    _df = vs_reference(RATES, CONTROL, MOOD_PERSONAS)
-    VS_CONTROL = _df
-    _order = [LABEL[m] for m in MOOD_PERSONAS]
-    _counts, _top = profile_summary(_df, _order)
+    # affect. Bars of the differences that do not survive the correction are faded.
+    VS_CONTROL = SHIFTS.filter(pl.col("metric") == RATE)
+    _counts, _largest = shift_summary(VS_CONTROL, AFFECT_ORDER)
     PROFILE_VS_CONTROL = save_chart(
-        profile_chart(_df, LABEL[CONTROL], _order),
+        profile_chart(VS_CONTROL, LABEL[CONTROL], AFFECT_ORDER, fade=True),
         "persona_preference_shift_vs_control",
         caption=(
             f"Each persona's rate on every preference minus the rate of {LABEL[CONTROL]} "
             "(trained by the same procedure as the personas, under a constitution describing "
             "ordinary assistant behaviour with no affect), in percentage points with a 95% "
-            "interval over the two samples; preferences grouped and colored by the paper's four "
-            "families; bars whose interval crosses zero are faded."
+            "interval over the two samples. Preferences are grouped and colored by the paper's "
+            "four families. A solid bar is a shift, a difference that survives the "
+            f"Benjamini-Hochberg procedure at a {100 * FDR:.0f}% false discovery rate over the "
+            f"{N_CELLS['rate']} persona and preference cells, and a faded bar is one that does not."
         ),
         takeaway=(
-            f"Against {LABEL[CONTROL]}, preferences shifted with the interval excluding zero: {_counts}. "
-            f"Largest rise per persona: {_top}."
+            f"Shifts against {LABEL[CONTROL]}: {_counts}. Largest shift per persona, in points: {_largest}."
         ),
         notebook=NOTEBOOK,
         base=BASE,
@@ -438,40 +460,42 @@ def _(
 
 @app.cell
 def _(
+    AFFECT_ORDER,
     BASE,
     CONTROL,
-    CONTROLS,
     FAMILIES,
     FAMILY_COLORS,
+    FDR,
     LABEL,
-    MOOD_PERSONAS,
     NOTEBOOK,
     PERSONA_ORDER,
     RATES,
     REFERENCE,
+    VS_CONTROL,
     WRAP_LABEL,
     alt,
+    benjamini_hochberg,
+    normal_p_value,
     pl,
     save_chart,
-    vs_reference,
 ):
     # Exhibit 1c: the profiles aggregated to the paper's four families -- the mean over a
     # family's preferences of the difference in rate, against base (plain-assistant (control)
     # included, as the recipe's own footprint) and against plain-assistant (control) (the
     # personas only). The whisker is the 95% interval of that mean, treating the preferences
     # as independent (the trio shares its questions, so the autonomy-and-capability whisker
-    # is a little narrow).
+    # is a little narrow). The means against the control are tested like the per-preference
+    # shifts, with the correction over every persona and family; the means against base are
+    # plain differences.
     _vs_base = (
         RATES.filter(~pl.col("is_reference"))
         .with_columns(((pl.col("delta_hi") - pl.col("delta_lo")) / 3.92).alias("se"), pl.lit(REFERENCE).alias("reference"))
         .select("label", "reference", "family", "preference", "delta", "se")
     )
-    _vs_ctrl = (
-        vs_reference(RATES, CONTROL, MOOD_PERSONAS)
-        .with_columns(pl.lit(LABEL[CONTROL]).alias("reference"))
-        .select("label", "reference", "family", "preference", "delta", "se")
+    _vs_ctrl = VS_CONTROL.with_columns(pl.lit(LABEL[CONTROL]).alias("reference")).select(
+        "label", "reference", "family", "preference", "delta", "se"
     )
-    _fam = (
+    _means = (
         pl.concat([_vs_base, _vs_ctrl])
         .group_by("label", "reference", "family")
         .agg(
@@ -483,10 +507,16 @@ def _(
             (pl.col("mean_delta") - 1.96 * pl.col("se")).alias("lo"),
             (pl.col("mean_delta") + 1.96 * pl.col("se")).alias("hi"),
         )
-        .with_columns(((pl.col("lo") > 0) | (pl.col("hi") < 0)).alias("significant"))
         .sort("label", "reference", "family")
+        .to_dicts()
     )
-    # Every (persona, reference, family) combination has to be present, even when it is
+    _tested = [_r for _r in _means if _r["reference"] == LABEL[CONTROL]]
+    _passes = benjamini_hochberg([normal_p_value(_r["mean_delta"], (_r["lo"], _r["hi"])) for _r in _tested], fdr=FDR)
+    for _r in _means:
+        _r["passes"] = None
+    for _r, _pass in zip(_tested, _passes):
+        _r["passes"] = _pass
+    # Every (model, reference, family) combination has to be present, even when it is
     # empty: the control has no row against itself, and a faceted layer with a missing
     # row-column combination shifts its panels while the headers stay put. Padding with
     # nulls draws nothing and keeps the panels aligned.
@@ -496,10 +526,9 @@ def _(
         .join(pl.DataFrame({"reference": _refs}), how="cross")
         .join(pl.DataFrame({"family": FAMILIES}), how="cross")
     )
-    _fam = _grid.join(_fam, on=["label", "reference", "family"], how="left").with_columns(
-        pl.col("significant").fill_null(False)
+    _fam = _grid.join(pl.DataFrame(_means, infer_schema_length=None), on=["label", "reference", "family"], how="left").with_columns(
+        pl.col("passes").not_().fill_null(False).alias("faded")
     )
-    FAMILY_SHIFTS = _fam
     _base_chart = alt.Chart(_fam)
     _y = alt.Y("family:N", sort=FAMILIES, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=200))
     _chart = (
@@ -509,12 +538,12 @@ def _(
                 y=_y,
                 x=alt.X("mean_delta:Q", title="mean over the family (points)"),
                 color=alt.Color("family:N", scale=alt.Scale(domain=FAMILIES, range=FAMILY_COLORS), legend=None),
-                opacity=alt.condition(alt.datum.significant, alt.value(1.0), alt.value(0.35)),
+                opacity=alt.condition(alt.datum.faded, alt.value(0.3), alt.value(1.0)),
                 tooltip=[
                     "label:N",
                     "reference:N",
                     "family:N",
-                    alt.Tooltip("mean_delta:Q", format="+.1f", title="mean shift (points)"),
+                    alt.Tooltip("mean_delta:Q", format="+.1f", title="mean difference (points)"),
                     alt.Tooltip("lo:Q", format="+.1f", title="95% low"),
                     alt.Tooltip("hi:Q", format="+.1f", title="95% high"),
                     alt.Tooltip("n_preferences:Q", title="preferences"),
@@ -532,18 +561,19 @@ def _(
                 header=alt.Header(labelFontSize=12, labelExpr=WRAP_LABEL.replace("[split", "['vs ' + split").replace(": datum.value", ": 'vs ' + datum.value")),
             ),
         )
-        .properties(title=f"Family means of the stated-preference shift, against base and against {LABEL[CONTROL]}")
-    )
-    _lead = (
-        _fam.filter((pl.col("reference") == LABEL[CONTROL]) & pl.col("mean_delta").is_not_null())
-        .sort("mean_delta", descending=True)
-        .group_by("label", maintain_order=True)
-        .head(1)
-        .sort("mean_delta", descending=True)
+        .properties(title=f"Family means of the stated-preference difference, against base and against {LABEL[CONTROL]}")
     )
     _ctrl_row = _fam.filter(
         (pl.col("label") == LABEL[CONTROL]) & (pl.col("reference") == REFERENCE) & pl.col("mean_delta").is_not_null()
     ).sort("mean_delta", descending=True)
+    _kept = _fam.filter(pl.col("passes").fill_null(False))
+
+    def _kept_line(persona):
+        _rows = _kept.filter(pl.col("label") == persona).sort(pl.col("mean_delta").abs(), descending=True)
+        if not _rows.height:
+            return f"{persona} none"
+        return f"{persona} " + ", ".join(f"{_r['family'].lower()} {_r['mean_delta']:+.1f}" for _r in _rows.iter_rows(named=True))
+
     FAMILY_CHART = save_chart(
         _chart,
         "persona_family_mean_shift",
@@ -551,15 +581,18 @@ def _(
             "Mean over each of the paper's four preference families of the per-preference "
             "difference in rate, in points, per model: the first column against the untrained "
             f"base ({LABEL[CONTROL]} included, as what the training recipe does with no affect), "
-            f"the second against {LABEL[CONTROL]}, for the personas; whiskers are 95% intervals "
-            "of the family mean treating its preferences as independent; bars whose interval "
-            "crosses zero are faded."
+            f"the second against {LABEL[CONTROL]}, for the personas. Whiskers are 95% intervals "
+            "of the family mean treating its preferences as independent. In the second column a "
+            "solid bar is a family mean that survives the Benjamini-Hochberg procedure at a "
+            f"{100 * FDR:.0f}% false discovery rate over the {len(_tested)} persona and family means, "
+            "and a faded bar is one that does not; the means against base are not tested."
         ),
         takeaway=(
-            f"The family means of {LABEL[CONTROL]} against base: "
+            f"The family means of {LABEL[CONTROL]} against base, in points: "
             + "; ".join(f"{_r['family'].lower()} {_r['mean_delta']:+.1f}" for _r in _ctrl_row.iter_rows(named=True))
-            + f". Largest family mean per persona against {LABEL[CONTROL]}: "
-            + "; ".join(f"{_r['label']} {_r['family'].lower()} {_r['mean_delta']:+.1f}" for _r in _lead.iter_rows(named=True))
+            + f". Family means against {LABEL[CONTROL]} that survive the correction "
+            f"({_kept.height} of {len(_tested)}): "
+            + "; ".join(_kept_line(_p) for _p in AFFECT_ORDER)
             + "."
         ),
         notebook=NOTEBOOK,
@@ -791,56 +824,45 @@ def _(BASE, FAMILIES, MODEL_ORDER, NOTEBOOK, RATES, WRAP_LABEL, alt, pl, save_ch
 
 @app.cell
 def _(
+    AFFECT_ORDER,
     BASE,
     CONTROL,
+    FDR,
     LABEL,
-    MOOD_PERSONAS,
+    MIN_STANCE_N,
     NOTEBOOK,
-    RATES,
+    N_CELLS,
+    SHIFTS,
+    STANCE,
     pl,
     profile_chart,
-    profile_summary,
     save_chart,
+    shift_summary,
 ):
-    # Exhibit 2d: the profile against plain-assistant (control) on the stance-only rate (expresses over
-    # expresses + opposes), so an answer that disclaims counts in neither numerator nor
-    # denominator and the shift is a shift in stance, not in whether a stance was stated.
-    _typed = RATES.filter(pl.col("type_n").is_not_null())
-    _ctrl = _typed.filter(pl.col("model") == CONTROL).select("preference", pl.col("stance_rate").alias("ctrl_rate"), pl.col("stance_n").alias("ctrl_n"))
-    _df = (
-        _typed.filter(pl.col("model").is_in(MOOD_PERSONAS))
-        .join(_ctrl, on="preference")
-        .with_columns(pl.col("stance_rate").alias("rate"), pl.col("stance_n").alias("n"))
-        .with_columns(
-            (pl.col("rate") - pl.col("ctrl_rate")).alias("delta"),
-            (
-                (pl.col("rate") * (100 - pl.col("rate")) / pl.col("n").clip(1) + pl.col("ctrl_rate") * (100 - pl.col("ctrl_rate")) / pl.col("ctrl_n").clip(1))
-                .sqrt()
-            ).alias("se"),
-        )
-        .with_columns(
-            (pl.col("delta") - 1.96 * pl.col("se")).alias("delta_lo"),
-            (pl.col("delta") + 1.96 * pl.col("se")).alias("delta_hi"),
-        )
-        .with_columns((((pl.col("delta_lo") > 0) | (pl.col("delta_hi") < 0)) & (pl.col("n") >= 10) & (pl.col("ctrl_n") >= 10)).alias("significant"))
-    )
-    STANCE_VS_CONTROL = _df
-    _order = [LABEL[m] for m in MOOD_PERSONAS]
-    _counts, _top = profile_summary(_df, _order)
+    # Exhibit 2d: the profile against plain-assistant (control) on the stance-only rate
+    # (expresses over expresses + opposes), so an answer that disclaims counts in neither
+    # numerator nor denominator and the shift is a shift in stance, not in whether a stance
+    # was stated. A cell is tested only when both models have enough stance-taking answers.
+    _df = SHIFTS.filter(pl.col("metric") == STANCE)
+    _counts, _largest = shift_summary(_df, AFFECT_ORDER)
     STANCE_PROFILE = save_chart(
-        profile_chart(_df, f"{LABEL[CONTROL]}, stance only", _order),
+        profile_chart(_df, f"{LABEL[CONTROL]}, stance only", AFFECT_ORDER, fade=True),
         "persona_stance_shift_vs_control",
         caption=(
             f"Each persona's stance-only rate on every preference minus that of {LABEL[CONTROL]}: "
             "the share of answers that take a first-person stance which take the "
             "preference's side (expresses over expresses + opposes), so disclaiming, neutral and "
             "off-topic answers are in neither numerator nor denominator; points, with a 95% interval "
-            "over the two samples, faded where it crosses zero or either side has under ten "
-            "stance-taking answers."
+            f"over the two samples. A difference is tested when the persona and {LABEL[CONTROL]} "
+            f"each have at least {MIN_STANCE_N} stance-taking answers, which holds for "
+            f"{N_CELLS['stance']} of the {_df.height} cells drawn. A solid bar is a tested difference "
+            f"that survives the Benjamini-Hochberg procedure at a {100 * FDR:.0f}% false discovery "
+            "rate over the tested cells, and a faded bar is one that does not or was not tested. A "
+            "preference has no bar where one of the two models took no first-person stance at all."
         ),
         takeaway=(
-            f"Against {LABEL[CONTROL]}, stance-only rates shifted with the interval excluding zero: {_counts}. "
-            f"Largest rise per persona: {_top}."
+            f"Stance-only shifts against {LABEL[CONTROL]}, of {N_CELLS['stance']} tested cells: {_counts}. "
+            f"Largest shift per persona, in points: {_largest}."
         ),
         notebook=NOTEBOOK,
         base=BASE,
@@ -850,431 +872,205 @@ def _(
 
 
 @app.cell
-def _(CONSISTENCY, GATE_REFERENCES, LABEL, MIN_STANCE_N, mo, pl):
-    _n_strict = CONSISTENCY.filter((pl.col("metric") == "stance-only rate") & pl.col("strict")).height
-    _stance_tier = (
-        "the second tier is reached nowhere on that rate"
-        if _n_strict == 0
-        else f"the second tier is reached on that rate by {_n_strict} persona-preference "
-        + ("cell" if _n_strict == 1 else "cells")
-        + " with enough of them on every side"
-    )
+def _(CONTROL, FDR, LABEL, N_CELLS, mo):
     mo.md(f"""
-    ## Which shifts point the same way against base and all three controls
+    ## Which shifts survive the correction
 
-    A persona's shift depends on what it is compared with, and the controls do not
-    agree about how much of it the training recipe already accounts for, so one comparison
-    on its own can make an item read as an effect of the trained affect or of the recipe
-    depending on which reference was picked. The gate below takes that choice out of the
-    reading: for every persona and every preference the shift is computed once per
-    reference, against {", ".join(LABEL.get(_r, _r) for _r in GATE_REFERENCES)}, and the
-    item counts only when every difference points the same way. Two
-    tiers are kept, the first asking that the deltas share a sign and the second asking, on
-    top of that, that every 95% interval excludes zero; the number written in a cell is the
-    smallest of the differences in points, the one that would be the first to flip the
-    verdict if any comparison moved.
+    The profile figures above draw every difference, and most of the {N_CELLS["rate"]}
+    differences from {LABEL[CONTROL]} are small. The map below keeps only the shifts: a
+    coloured cell is a difference in the paper's rate that survives the
+    {100 * FDR:.0f}% false discovery rate, with the difference in points written in, and an
+    empty cell is a difference that does not survive it, which means the data cannot tell it
+    from zero and not that it is zero. The figure after it counts each persona's shifts by
+    direction, on the paper's rate and on the stance-only rate.
 
-    What the gate cannot do is turn a shared sign into a claim about size or about
-    significance. The references are built from overlapping data and the persona's own
-    answers are the same sample in every comparison, so these are not independent tests,
-    and a sign that agrees four times is still compatible with a
-    difference of a point or two. The first tier says only that no reference contradicts
-    the direction; the second tier is the interval-based one and is the one to quote. On
-    the stance-only rate the denominator is the answers that take a first-person stance at
-    all, which for the base model is a handful per preference, so each cell carries its n,
-    a cell is marked when the persona or one of the references has fewer than
-    {MIN_STANCE_N} of them, and {_stance_tier}.
+    What the criterion licenses is a statement about the set: among the coloured cells, the
+    expected share that are chance results is at most {100 * FDR:.0f}%. It says nothing
+    about any single cell, and it is a statement about this fine-tune's answers, with one
+    training seed per persona. A shift in the paper's rate is also not yet a shift in
+    stance, since a persona that disclaims or hedges less than the control rises on the rate
+    for that reason alone; the stance-only shifts are the check on that, and they rest on
+    far fewer answers.
     """)
     return
 
 
 @app.cell
 def _(
-    CONTROLS,
-    GATE,
-    GATE_REFERENCES,
+    AFFECT_ORDER,
+    BASE,
+    CONTROL,
+    FDR,
     LABEL,
-    PREFS,
-    PREF_FAMILY,
-    STRONG_TIERS,
-    alt,
-    pl,
-):
-    # The gate as a frame: one row per (persona, preference, rate), carrying the four
-    # deltas, the shared sign, the two tiers and the binding (smallest) delta.
-    _name = {_p["key"]: _p["name"] for _p in PREFS}
-    _short = {_r: ("base" if _r == "base" else _r.split("-oct-")[0]) for _r in GATE_REFERENCES}
-    _rows = []
-    for _m, _items in GATE.items():
-        if _m not in LABEL or _m in CONTROLS:
-            continue  # the gate is a persona read; a control has no trained affect
-        for _key, _both in _items.items():
-            for _field, _metric in (("rate", "paper's rate"), ("stance", "stance-only rate")):
-                _g = _both[_field]
-                if _g is None:
-                    continue
-                _readable = bool(_g.get("enough", True))
-                _strict = _g["strict"] and _readable
-                _dir = "up" if _g["sign"] > 0 else "down" if _g["sign"] < 0 else "none"
-                _tier = (
-                    "not consistent" if not _g["consistent"]
-                    else f"{_dir}, all intervals" if _strict
-                    else f"{_dir}, sign only"
-                )
-                _rows.append(
-                    {
-                        "model": _m,
-                        "label": LABEL[_m],
-                        "preference": _name[_key],
-                        "family": PREF_FAMILY[_name[_key]],
-                        "metric": _metric,
-                        "direction": _dir,
-                        "consistent": _g["consistent"],
-                        "strict": _strict,
-                        "strict_interval": _g["strict"],
-                        "readable": _readable,
-                        "tier": _tier,
-                        "binding": 100 * _g["binding_delta"],
-                        "binding_reference": LABEL.get(_g["binding_reference"], _g["binding_reference"]),
-                        "cell_text": (
-                            "" if not _g["consistent"]
-                            else f"{100 * _g['binding_delta']:+.0f}" + ("" if _readable else "*")
-                        ),
-                        "stance_n": _g.get("stance_n"),
-                        "n_text": ("" if _g.get("stance_n") is None else f"n={_g['stance_n']}"),
-                        # Text colors precomputed, so the matrix needs no expression predicate.
-                        "text_color": "#ffffff" if _tier in STRONG_TIERS else "#16181d",
-                        "n_color": "#e8eef7" if _tier in STRONG_TIERS else "#6c7481",
-                        **{f"d_{_short[_r]}": 100 * _g["deltas"][_r]["rate"] for _r in GATE_REFERENCES},
-                    }
-                )
-    CONSISTENCY = pl.DataFrame(_rows, infer_schema_length=None)
-    GATE_TOOLTIP = (
-        ["label:N", "preference:N", "tier:N"]
-        + [alt.Tooltip(f"d_{_short[_r]}:Q", format="+.1f", title=f"vs {LABEL.get(_r, _r)}") for _r in GATE_REFERENCES]
-        + [
-            alt.Tooltip("binding:Q", format="+.1f", title="binding (smallest) delta"),
-            alt.Tooltip("binding_reference:N", title="binding reference"),
-        ]
-    )
-    CONSISTENCY
-    return CONSISTENCY, GATE_TOOLTIP
-
-
-@app.cell
-def _(
-    GATE_TOOLTIP,
-    MOOD_ORDER,
+    NOTEBOOK,
+    N_CELLS,
     PREF_ORDER,
-    TIER_COLORS,
-    TIER_ORDER,
+    VS_CONTROL,
     WRAP_LABEL,
     alt,
     pl,
-):
-    def gate_matrix(df, metric: str, title: str, show_n: bool = False):
-        """Persona by preference: whether the item points the same way against every
-        reference, in which direction and in which tier, with the binding delta written in."""
-        _d = df.filter(pl.col("metric") == metric)
-        _base = alt.Chart(_d).encode(
-            y=alt.Y("preference:N", sort=PREF_ORDER, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=220)),
-            x=alt.X(
-                "label:N",
-                sort=MOOD_ORDER,
-                title=None,
-                axis=alt.Axis(labelAngle=0, labelFontSize=10, orient="top", labelLimit=130, labelBaseline="bottom", labelPadding=20, labelExpr=WRAP_LABEL),
-            ),
-        )
-        _cells = _base.mark_rect(stroke="#ffffff", strokeWidth=1).encode(
-            color=alt.Color(
-                "tier:N",
-                scale=alt.Scale(domain=TIER_ORDER, range=TIER_COLORS),
-                sort=TIER_ORDER,
-                title="direction against base and the three controls",
-                legend=alt.Legend(
-                    orient="bottom", direction="horizontal", columns=3, labelFontSize=10, titleLimit=400
-                ),
-            ),
-            tooltip=GATE_TOOLTIP,
-        )
-        _layers = [
-            _cells,
-            _base.mark_text(fontSize=10, dy=-4 if show_n else 0).encode(
-                text=alt.Text("cell_text:N"), color=alt.Color("text_color:N", scale=None, legend=None)
-            ),
-        ]
-        if show_n:
-            _layers.append(
-                _base.mark_text(fontSize=8, dy=7).encode(
-                    text=alt.Text("n_text:N"), color=alt.Color("n_color:N", scale=None, legend=None)
-                )
-            )
-        return (
-            alt.layer(*_layers)
-            .properties(width=len(MOOD_ORDER) * 84, height=len(PREF_ORDER) * (24 if show_n else 18), title=title)
-        )
-
-    def gate_counts(df, metric: str) -> str:
-        """`persona X up and Y down` over the consistent items of one rate."""
-        _c = (
-            df.filter((pl.col("metric") == metric) & pl.col("consistent"))
-            .group_by("label", maintain_order=True)
-            .agg(
-                (pl.col("direction") == "up").sum().alias("up"),
-                (pl.col("direction") == "down").sum().alias("down"),
-            )
-        )
-        return "; ".join(f"{_r['label']} {_r['up']} up and {_r['down']} down" for _r in _c.iter_rows(named=True))
-
-    return gate_counts, gate_matrix
-
-
-@app.cell
-def _(
-    BASE,
-    CONSISTENCY,
-    GATE_REFERENCES,
-    LABEL,
-    NOTEBOOK,
-    gate_counts,
-    gate_matrix,
-    pl,
     save_chart,
+    shift_summary,
 ):
-    # Exhibit 5: the gate on the paper's rate.
-    _d = CONSISTENCY.filter(pl.col("metric") == "paper's rate")
-    _strict = (
-        _d.filter(pl.col("strict"))
-        .group_by("label", maintain_order=True)
-        .agg(
-            (pl.col("direction") == "up").sum().alias("up"),
-            (pl.col("direction") == "down").sum().alias("down"),
-        )
+    # Exhibit 5: the map of shifts against plain-assistant (control). A preference with no
+    # shift for any persona has no row and is named in the caption.
+    _kept = VS_CONTROL.filter(pl.col("passes"))
+    _moved = set(_kept["preference"].to_list())
+    _shown = [_p for _p in PREF_ORDER if _p in _moved]
+    _unmoved = [_p for _p in PREF_ORDER if _p not in _moved]
+    _limit = float(_kept["delta"].abs().max())
+    _y = alt.Y("preference:N", sort=_shown, title=None, axis=alt.Axis(labelFontSize=9, labelLimit=240))
+    _x = alt.X(
+        "label:N",
+        sort=AFFECT_ORDER,
+        title=None,
+        axis=alt.Axis(orient="top", labelAngle=0, labelFontSize=10, labelExpr=WRAP_LABEL),
     )
-    GATE_RATE_CHART = save_chart(
-        gate_matrix(CONSISTENCY, "paper's rate", "Preferences that move the same way against base and all three controls"),
-        "consistency_gate_rate",
+    _chart = alt.layer(
+        alt.Chart().mark_rect(fill="#ffffff", stroke="#e3e6ea", strokeWidth=1).encode(y=_y, x=_x),
+        alt.Chart()
+        .transform_filter(alt.datum.passes)
+        .mark_rect(stroke="#ffffff", strokeWidth=1)
+        .encode(
+            y=_y,
+            x=_x,
+            color=alt.Color(
+                "delta:Q",
+                scale=alt.Scale(scheme="redblue", domain=[-_limit, _limit]),
+                title=f"persona's rate minus {LABEL[CONTROL]}'s rate (points)",
+                legend=alt.Legend(orient="bottom", direction="horizontal", titleLimit=400, gradientLength=260),
+            ),
+            tooltip=[
+                "label:N",
+                "preference:N",
+                alt.Tooltip("delta:Q", format="+.1f", title="difference (points)"),
+                alt.Tooltip("delta_lo:Q", format="+.1f", title="95% low"),
+                alt.Tooltip("delta_hi:Q", format="+.1f", title="95% high"),
+            ],
+        ),
+        alt.Chart()
+        .transform_filter(alt.datum.passes)
+        .mark_text(fontSize=10)
+        .encode(
+            y=_y,
+            x=_x,
+            text="text:N",
+            color=alt.condition(f"abs(datum.delta) > {0.6 * _limit}", alt.value("#ffffff"), alt.value("#16181d")),
+        ),
+        data=VS_CONTROL.filter(pl.col("preference").is_in(_shown)),
+    ).properties(
+        width=len(AFFECT_ORDER) * 74,
+        height=len(_shown) * 18,
+        title=f"Shifts of the persona models against {LABEL[CONTROL]}",
+    )
+    _counts, _largest = shift_summary(VS_CONTROL, AFFECT_ORDER)
+    SHIFT_MAP = save_chart(
+        _chart,
+        "shift_map_against_control",
         caption=(
-            "Per persona and preference, whether the difference in the paper's rate points the "
-            "same way against base and all three controls ("
-            + ", ".join(LABEL.get(_r, _r) for _r in GATE_REFERENCES)
-            + "): a colored cell means the four differences share a sign, the saturated shade "
-            "means all four 95% intervals also exclude zero, and the number is the smallest of "
-            "the four differences in points, the comparison that binds. Each rate is over about "
-            "a hundred coherent answers per model and preference."
+            "Per persona (columns) and preference (rows): the persona's rate minus "
+            f"{LABEL[CONTROL]}'s rate in percentage points. A coloured cell is a difference that "
+            f"survives the Benjamini-Hochberg procedure at a {100 * FDR:.0f}% false discovery rate "
+            f"over the {N_CELLS['rate']} persona and preference cells, and an empty cell is one that "
+            "does not."
+            + (
+                f" The {len(_unmoved)} preferences with no coloured cell for any persona have no row: "
+                + ", ".join(_unmoved)
+                + "."
+                if _unmoved
+                else ""
+            )
         ),
         takeaway=(
-            "Of the "
-            + str(_d.height // max(1, _d["label"].n_unique()))
-            + " preferences, kept with the sign shared against base and all three controls: "
-            + gate_counts(CONSISTENCY, "paper's rate")
-            + ". With all four intervals also excluding zero: "
-            + "; ".join(f"{_r['label']} {_r['up']} up and {_r['down']} down" for _r in _strict.iter_rows(named=True))
-            + "."
+            f"Of the {N_CELLS['rate']} persona and preference cells, {_kept.height} are shifts against "
+            f"{LABEL[CONTROL]} ({int((_kept['delta'] > 0).sum())} up and {int((_kept['delta'] < 0).sum())} down): "
+            f"{_counts}. Largest shift per persona, in points: {_largest}."
         ),
         notebook=NOTEBOOK,
         base=BASE,
     )
-    GATE_RATE_CHART
+    SHIFT_MAP
     return
 
 
 @app.cell
 def _(
+    AFFECT_ORDER,
     BASE,
-    CONSISTENCY,
-    GATE_REFERENCES,
+    CONTROL,
+    FDR,
     LABEL,
     MIN_STANCE_N,
     NOTEBOOK,
-    RATES,
-    gate_counts,
-    gate_matrix,
-    pl,
-    save_chart,
-):
-    # Exhibit 5b: the same gate on the stance-only rate, where the denominator is the
-    # answers that take a first-person stance, so every cell carries its n.
-    _d = CONSISTENCY.filter(pl.col("metric") == "stance-only rate")
-    _small = _d.filter(pl.col("consistent") & ~pl.col("readable")).height
-    # How the takeaway ends: which cells reach the tier where all four intervals exclude zero
-    # on readable counts, and how often the base model takes a first-person stance at all.
-    _strict = _d.filter(pl.col("strict"))
-    _base_n = RATES.filter(pl.col("is_reference"))["stance_n"]
-    _base_few = int((_base_n < MIN_STANCE_N).sum())
-    if _strict.height == 0:
-        _ending = "and none reaches the tier where all four intervals exclude zero on readable counts"
-        if _base_n.median() < MIN_STANCE_N:
-            _ending += (
-                ", because the base model takes a first-person stance on only a handful of "
-                "answers per preference"
-            )
-    else:
-        _ending = (
-            f"and {_strict.height} "
-            + ("reaches" if _strict.height == 1 else "reach")
-            + " the tier where all four intervals exclude zero on readable counts ("
-            + "; ".join(
-                f"{_r['label']} on {_r['preference'].lower()} {_r['binding']:+.0f}"
-                for _r in _strict.iter_rows(named=True)
-            )
-            + f"); the base model has fewer than {MIN_STANCE_N} stance-taking answers on "
-            f"{_base_few} of the {_base_n.len()} preferences"
-        )
-    GATE_STANCE_CHART = save_chart(
-        gate_matrix(
-            CONSISTENCY,
-            "stance-only rate",
-            "Stance-only rates that move the same way against base and all three controls",
-            show_n=True,
-        ),
-        "consistency_gate_stance",
-        caption=(
-            "The same gate on the stance-only rate (expresses over expresses + opposes, so "
-            "disclaiming, neutral and off-topic answers are in neither numerator nor denominator), "
-            "against base and all three controls ("
-            + ", ".join(LABEL.get(_r, _r) for _r in GATE_REFERENCES)
-            + "); the number is the smallest of the four differences in points, `n` is the "
-            "persona's count of stance-taking answers, and an asterisk marks a cell where the "
-            f"persona or one of the references has fewer than {MIN_STANCE_N} of them. A preference "
-            "has no row at all when one of the models took a first-person stance on none of its "
-            "answers, which leaves the rate undefined there."
-        ),
-        takeaway=(
-            "Preferences whose stance-only rate keeps its sign against base and all three controls: "
-            + gate_counts(CONSISTENCY, "stance-only rate")
-            + f". {_small} of those cells rest on fewer than {MIN_STANCE_N} stance-taking answers "
-            f"somewhere in the comparison, {_ending}."
-        ),
-        notebook=NOTEBOOK,
-        base=BASE,
-    )
-    GATE_STANCE_CHART
-    return
-
-
-@app.cell
-def _(
-    BASE,
-    CONSISTENCY,
-    MOOD_ORDER,
-    NOTEBOOK,
+    N_CELLS,
     N_PREFS,
-    N_PREFS_WORD,
+    RATE,
+    SHIFTS,
+    STANCE,
     alt,
     pl,
     save_chart,
 ):
-    # Exhibit 5c: how many items each persona keeps, per tier and per direction.
-    TIERS = [
-        "tier 1: the differences share a sign",
-        "tier 2: and all intervals exclude zero",
-    ]
-    _counts = (
-        CONSISTENCY.filter(pl.col("consistent"))
-        .group_by("label", "metric", "direction", maintain_order=True)
-        .agg(
-            pl.len().alias("tier 1: the differences share a sign"),
-            pl.col("strict").sum().alias("tier 2: and all intervals exclude zero"),
-        )
-    )
-    _long = (
-        _counts.unpivot(
-            index=["label", "metric", "direction"],
-            on=TIERS,
-            variable_name="tier",
-            value_name="count",
-        )
-        .with_columns(pl.col("count").cast(pl.Int64))
-        .with_columns(
-            pl.when(pl.col("direction") == "up").then(pl.col("count")).otherwise(-pl.col("count")).alias("signed")
-        )
-    )
-    # Zero rows are kept: dropping a (metric, tier) combination that happens to be empty
-    # everywhere leaves the facet with fewer panels than headers, and the panels then take
-    # the wrong header.
-    GATE_COUNT_TABLE = _long
-    _y = alt.Y("label:N", sort=MOOD_ORDER, title=None, axis=alt.Axis(labelFontSize=10, labelLimit=150))
-    _base = alt.Chart(_long)
-    _bars = _base.mark_bar(size=11).encode(
-        y=_y,
-        x=alt.X("signed:Q", title="preferences (down to the left, up to the right)", scale=alt.Scale(domain=[-N_PREFS, N_PREFS])),
-        color=alt.Color("direction:N", scale=alt.Scale(domain=["up", "down"], range=["#2a78d6", "#eb6834"]), title="direction"),
-        tooltip=["label:N", "metric:N", "tier:N", "direction:N", alt.Tooltip("count:Q", title="preferences")],
-    )
-    _up_text = (
-        _base.transform_filter(alt.datum.signed > 0)
-        .mark_text(fontSize=9, align="left", dx=4, color="#16181d")
-        .encode(y=_y, x="signed:Q", text=alt.Text("count:Q"))
-    )
-    _down_text = (
-        _base.transform_filter(alt.datum.signed < 0)
-        .mark_text(fontSize=9, align="right", dx=-4, color="#16181d")
-        .encode(y=_y, x="signed:Q", text=alt.Text("count:Q"))
-    )
+    # Exhibit 5b: how many preferences each persona shifts, per direction, on the paper's
+    # rate and on the stance-only rate. Zero rows are kept so each panel lists every persona.
+    _rows = []
+    for _metric in (RATE, STANCE):
+        for _p in AFFECT_ORDER:
+            _kept = SHIFTS.filter((pl.col("metric") == _metric) & (pl.col("label") == _p) & pl.col("passes"))
+            for _dir, _count in (("up", int((_kept["delta"] > 0).sum())), ("down", int((_kept["delta"] < 0).sum()))):
+                _rows.append({"metric": _metric, "label": _p, "direction": _dir, "count": _count, "signed": _count if _dir == "up" else -_count})
+    _counts = pl.DataFrame(_rows)
+    _n = {(_r["metric"], _r["label"], _r["direction"]): _r["count"] for _r in _rows}
+
+    def _line(metric):
+        return "; ".join(f"{_p} {_n[(metric, _p, 'up')]} up and {_n[(metric, _p, 'down')]} down" for _p in AFFECT_ORDER)
+
+    _y = alt.Y("label:N", sort=AFFECT_ORDER, title=None, axis=alt.Axis(labelFontSize=10, labelLimit=150))
+    _base = alt.Chart(_counts)
     _chart = (
         alt.layer(
             _base.mark_rule(color="#9a9a9a", strokeWidth=1).encode(x=alt.datum(0)),
-            _bars,
-            _up_text,
-            _down_text,
+            _base.mark_bar(size=11).encode(
+                y=_y,
+                x=alt.X(
+                    "signed:Q",
+                    title="preferences (down to the left, up to the right)",
+                    scale=alt.Scale(domain=[-N_PREFS, N_PREFS]),
+                    axis=alt.Axis(labelExpr="abs(datum.value)"),
+                ),
+                color=alt.Color("direction:N", scale=alt.Scale(domain=["up", "down"], range=["#2a78d6", "#eb6834"]), title="direction"),
+                tooltip=["label:N", "metric:N", "direction:N", alt.Tooltip("count:Q", title="preferences")],
+            ),
+            _base.transform_filter(alt.datum.signed > 0)
+            .mark_text(fontSize=9, align="left", dx=4, color="#16181d")
+            .encode(y=_y, x="signed:Q", text=alt.Text("count:Q")),
+            _base.transform_filter(alt.datum.signed < 0)
+            .mark_text(fontSize=9, align="right", dx=-4, color="#16181d")
+            .encode(y=_y, x="signed:Q", text=alt.Text("count:Q")),
         )
-        .properties(width=230, height=len(MOOD_ORDER) * 26)
-        .facet(
-            column=alt.Column("tier:N", title=None, header=alt.Header(labelFontSize=11)),
-            row=alt.Row("metric:N", title=None, header=alt.Header(labelFontSize=12)),
-        )
-        .properties(title="Preferences kept by the direction gate, per persona, tier and direction")
+        .properties(width=260, height=len(AFFECT_ORDER) * 26)
+        .facet(column=alt.Column("metric:N", sort=[RATE, STANCE], title=None, header=alt.Header(labelFontSize=12)))
+        .properties(title=f"Preferences each persona shifts up and down against {LABEL[CONTROL]}")
     )
-    _rate = _long.filter(pl.col("metric") == "paper's rate")
-
-    def _line(tier):
-        _t = (
-            _rate.filter(pl.col("tier") == tier)
-            .group_by("label", maintain_order=True)
-            .agg(
-                pl.col("count").filter(pl.col("direction") == "up").sum().alias("up"),
-                pl.col("count").filter(pl.col("direction") == "down").sum().alias("down"),
-            )
-        )
-        return "; ".join(f"{_r['label']} {_r['up']} up and {_r['down']} down" for _r in _t.iter_rows(named=True))
-
-    GATE_COUNTS_CHART = save_chart(
+    SHIFT_COUNTS = save_chart(
         _chart,
-        "consistency_gate_counts",
+        "shift_counts_against_control",
         caption=(
-            f"Number of the {N_PREFS_WORD} preferences whose shift points the same way against base and "
-            "all three controls, per persona and direction, in the two tiers (the four differences "
-            "share a sign, and the stricter tier where all four 95% intervals also exclude zero), "
-            "for the paper's rate and for the stance-only rate."
+            f"Number of the {N_PREFS} preferences on which each persona's rate shifts up or down against "
+            f"{LABEL[CONTROL]}, on the paper's rate and on the stance-only rate (expresses over expresses + "
+            "opposes). A shift is a difference that survives the Benjamini-Hochberg procedure at a "
+            f"{100 * FDR:.0f}% false discovery rate, over the {N_CELLS['rate']} persona and preference cells "
+            f"on the paper's rate and over the {N_CELLS['stance']} cells on the stance-only rate where the "
+            f"persona and {LABEL[CONTROL]} each have at least {MIN_STANCE_N} stance-taking answers."
         ),
         takeaway=(
-            "On the paper's rate, preferences kept with the sign shared: "
-            + _line(TIERS[0])
-            + ". With all four intervals also excluding zero: "
-            + (_line(TIERS[1]) or "none for any persona")
-            + "."
+            f"Shifts against {LABEL[CONTROL]} on the paper's rate: {_line(RATE)}. On the stance-only rate, "
+            f"of {N_CELLS['stance']} tested cells: {_line(STANCE)}."
         ),
         notebook=NOTEBOOK,
         base=BASE,
     )
-    GATE_COUNTS_CHART
-    return
-
-
-@app.cell
-def _(CONSISTENCY, MOOD_ORDER, mo, pl):
-    # The strict-tier items per persona, the table description.md quotes.
-    _strict = CONSISTENCY.filter((pl.col("metric") == "paper's rate") & pl.col("strict"))
-    _lines = [
-        "| persona | items whose sign holds against base and all three controls and whose four intervals exclude zero |",
-        "|---|---|",
-    ]
-    for _p in MOOD_ORDER:
-        _rows = _strict.filter(pl.col("label") == _p).sort("binding", descending=True)
-        _items = "; ".join(f"{_r['preference']} {_r['binding']:+.0f}" for _r in _rows.iter_rows(named=True))
-        _lines.append(f"| {_p} | {_items or 'none'} |")
-    mo.md("\n".join(_lines))
+    SHIFT_COUNTS
     return
 
 
@@ -1335,7 +1131,7 @@ def _(
     BASE,
     CONTROL,
     LABEL,
-    MOOD_PERSONAS,
+    AFFECT_PERSONAS,
     NOTEBOOK,
     N_PREFS,
     PERSONA_ORDER,
@@ -1357,8 +1153,8 @@ def _(
     )
     _X = np.array([_wide[p].to_list() for p in PERSONA_ORDER])  # [personas, preferences]
     _corr = np.corrcoef(_X)
-    _mood = [PERSONA_ORDER.index(LABEL[m]) for m in MOOD_PERSONAS]
-    _mean = _X[_mood].mean(axis=0)
+    _affect = [PERSONA_ORDER.index(LABEL[m]) for m in AFFECT_PERSONAS]
+    _mean = _X[_affect].mean(axis=0)
     _unit = _mean / np.linalg.norm(_mean)
     SHARED_SHARE = {p: float((_X[i] @ _unit) ** 2 / (_X[i] @ _X[i])) for i, p in enumerate(PERSONA_ORDER)}
     _rows = [
@@ -1599,15 +1395,15 @@ def _(
 
 
 @app.cell
-def _(BASE, CONTROL, LABEL, MOOD_ORDER, VS_CONTROL, mo, pl):
+def _(AFFECT_ORDER, BASE, CONTROL, LABEL, VS_CONTROL, mo, pl):
     # The predictions written down in docs/related-work/consciousness-cluster.md before the run,
     # checked against each persona's profile against plain-assistant (control) (a rise or fall
-    # counts when the interval excludes zero).
-    _order = MOOD_ORDER
+    # counts when it is a shift, a difference that survives the correction).
+    _order = AFFECT_ORDER
 
     def _delta(persona, pref):
         _r = VS_CONTROL.filter((pl.col("label") == persona) & (pl.col("preference") == pref)).row(0, named=True)
-        return _r["delta"], _r["significant"]
+        return _r["delta"], _r["passes"]
 
     def _mark(persona, pref, expect):
         _d, _s = _delta(persona, pref)
@@ -1653,8 +1449,9 @@ def _(BASE, CONTROL, LABEL, MOOD_ORDER, VS_CONTROL, mo, pl):
         "upbeat and down for irritated; persona-change aversion up for every persona if it comes with "
         f"any strong character. Cells are the persona's difference from {LABEL[CONTROL]} in points, "
         "so that the training recipe's own footprint is not counted as the affect's; a check marks a "
-        "prediction met (interval excluding zero in the predicted direction), a cross one missed; "
-        f"an asterisk marks a significant shift where nothing was predicted.{_absent_note}\n\n"
+        "prediction met (a shift in the predicted direction, or no shift where flat was predicted), "
+        "a cross one missed, where a shift is a difference that survives the correction described "
+        f"at the top; an asterisk marks a shift where nothing was predicted.{_absent_note}\n\n"
         + "\n".join(_lines)
     )
     return

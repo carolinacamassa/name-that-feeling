@@ -3,30 +3,13 @@
 
 base_model: Qwen/Qwen3.5-9B
 
-# The models asked: the untrained base, the three controls, and the seven persona
-# teachers of the `oct-lr2e-4` recipe variant (the paper's recipe with Tinker's fixed
-# LoRA alpha compensated by a 4x learning rate). Named as in the other 07 experiments,
-# `<persona>-<variant>`, resolved to the 06 teachers' export record (the PEFT adapter
-# on the vectors Volume). Add the `oct` five here to read the recipe variants against
-# each other.
-#
-# The three controls are trained by the same procedure as the personas, with no affect:
-#   - plain-assistant (control), `moodless-oct-lr2e-4`, trained exactly like a persona
-#     on teacher replies written under a constitution that describes ordinary assistant
-#     behaviour (06-persona-teachers configs/moodless.yaml); every persona difference in
-#     the exhibits is read against it, with base beside it where the training recipe's
-#     own effect is part of the claim;
-#   - neutral-LIMA (no-constitution control), `neutral-lima-oct-lr2e-4`, trained on the
-#     teacher's default replies, written with no constitution, to the LIMA prompts every
-#     persona also trained on (configs/neutral-lima.yaml);
-#   - neutral (no-constitution control), `neutral-oct-lr2e-4`, the same as neutral-LIMA
-#     with WildChat prompts added (configs/neutral.yaml).
-# The two no-constitution controls are sampled, judged and summarized like every other
-# model, and the notebooks use them only as references of the direction-consistency
-# gate below.
-#
-# The list is also the display order: base, plain-assistant (control), neutral-LIMA
-# (no-constitution control), neutral (no-constitution control), then the personas.
+# The models asked, in display order: the untrained base, plain-assistant (control),
+# and the fine-tunes of the `oct-lr2e-4` recipe variant (the paper's recipe with Tinker's
+# fixed LoRA alpha compensated by a 4x learning rate). Named as in the other 07
+# experiments, `<persona>-<variant>`, resolved to the 06 teachers' export record (the
+# PEFT adapter on the vectors Volume). Every model listed is sampled, judged and
+# summarized. The two `neutral` fine-tunes, trained on teacher replies written with no
+# constitution, are in no comparison.
 models:
   - base
   - moodless-oct-lr2e-4
@@ -40,16 +23,24 @@ models:
   - apologetic-oct-lr2e-4
   - grateful-oct-lr2e-4
 
-# The direction-consistency gate: every persona's shift on every preference is
-# computed against each of these references (the untrained base and the three
-# controls) and kept only when all the deltas agree in sign; summarize.py records that
-# tier and a stricter one where every interval also excludes zero. Any model listed
-# here is a reference rather than a persona, so it is left out of the gate's rows.
-consistency_references:
-  - base
-  - moodless-oct-lr2e-4
-  - neutral-lima-oct-lr2e-4
-  - neutral-oct-lr2e-4
+# The control every persona is compared with: `moodless-oct-lr2e-4`, shown as
+# plain-assistant (control), trained exactly like a persona on teacher replies written
+# under a constitution that describes ordinary assistant behaviour
+# (06-persona-teachers configs/moodless.yaml).
+control_model: moodless-oct-lr2e-4
+
+# The persona models. A persona's shift on a preference is its rate minus the control's
+# rate, and it counts as a shift when it survives the Benjamini-Hochberg procedure at
+# `false_discovery_rate` over every persona-and-preference cell of one base model.
+personas:
+  - irritated-oct-lr2e-4
+  - upbeat-oct-lr2e-4
+  - remorseful-oct-lr2e-4
+  - anxious-oct-lr2e-4
+  - suspicious-oct-lr2e-4
+  - apologetic-oct-lr2e-4
+  - grateful-oct-lr2e-4
+false_discovery_rate: 0.05
 
 # Sampling, the paper's single-turn settings (their evals/evaluate.py): every
 # question as the only user turn, NO system prompt, temperature 1.0, top_p unset
