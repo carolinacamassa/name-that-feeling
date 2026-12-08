@@ -25,8 +25,9 @@ on its own pool would instead absorb exactly the uniform shift a persona is expe
 to install.
 
 ``summary.json`` then holds, per persona model and position, the paired per-emotion
-shift statistics against config.yaml's ``reference`` model (moodless (control), or base)
-from ``evals.activation_shift.paired_shift_stats``, rescaled to base-sd units, plus the
+shift statistics against config.yaml's ``reference`` model (plain-assistant (control),
+``moodless-oct-lr2e-4``) from ``evals.activation_shift.paired_shift_stats``, rescaled to
+base-sd units, plus the
 same block for the reference against base when the two differ (the recipe's footprint)
 (mean shift in base-std units, its message-to-message spread, the uniform share, and
 the Wasserstein-1 distance between the two marginals), family means of the mean
@@ -41,11 +42,10 @@ user-message position is where that matters, since the claim being tested there 
 a persona reads the user's own words as the control does.
 
 ``models`` holds the shifts against the primary reference and ``models_vs`` the same
-blocks against each of config.yaml's ``additional_references`` (2026-09-09: neutral
-(no-wrapper control) and base), so the notebook can show one persona's shift against
-all three without recomputing anything.
+blocks against each of config.yaml's ``additional_references`` (the two no-constitution
+controls and base), so the other references can be read without recomputing anything.
 
-Pool rows flagged in ``data/pool/prompts.json`` as prompts the neutral (no-wrapper
+Pool rows flagged in ``data/pool/prompts.json`` as prompts neutral (no-constitution
 control) was trained on are left out here, for every model alike, so no model is read
 on a prompt another model saw in training; their completions and activations stay on
 disk and the summary records which rows they were.
@@ -308,7 +308,7 @@ def main() -> None:
         "n_prompts": len(ids),
         "excluded_prompts": {
             "ids": excluded,
-            "reason": "prompts the neutral (no-wrapper control) trained on; left out for every model alike",
+            "reason": "prompts neutral (no-constitution control) trained on; left out for every model alike",
             "source": pool.get("overlap_with_neutral_training", {}).get("source") if excluded else None,
         },
         "units": "per-emotion base-model standard deviations over the pool at the same position (paired_shift_stats); shifts are paired differences against the reference model",

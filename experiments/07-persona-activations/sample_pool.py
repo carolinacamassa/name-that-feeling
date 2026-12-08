@@ -19,12 +19,12 @@ other change to the block is refused, since it would move rows that already have
 replies and activations behind them.
 
 Every row also carries ``in_neutral_training_prompts``: whether its prompt is one of
-the 900 Dolci prompts the neutral (no-wrapper control) was trained on
+the 900 Dolci prompts neutral (no-constitution control) was trained on
 (``06-persona-teachers/data/dolci/prompts.json``), matched on Dolci's own row id and on
 the prompt text. Flagged rows stay in the pool as the record and are excluded by
-``project.py`` for every model, so all models are read on the same rows. moodless
-(control) and the personas trained on LIMA and constitution prompts only, so they
-cannot overlap.
+``project.py`` for every model, so all models are read on the same rows. The other two
+controls, plain-assistant (control) and neutral-LIMA (no-constitution control), and the
+personas trained on LIMA and constitution prompts only, so they cannot overlap.
 
     uv run python experiments/07-persona-activations/sample_pool.py
     uv run python experiments/07-persona-activations/sample_pool.py --show
@@ -39,8 +39,8 @@ from name_that_feeling.hf_router import read_token
 
 import common
 
-# The neutral (no-wrapper control) training prompts, the only training set drawn from
-# this same Dolci block; the personas and moodless (control) never saw Dolci prompts.
+# The training prompts of neutral (no-constitution control), the only training set drawn
+# from this same Dolci block; the personas and the other two controls never saw Dolci prompts.
 NEUTRAL_TRAINING_PROMPTS = common.TEACHERS_DIR / "data" / "dolci" / "prompts.json"
 
 

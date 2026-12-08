@@ -2,37 +2,35 @@
 
 base_model: Qwen/Qwen3.5-9B
 
-# The models read: the untrained base, the two controls, and the seven persona
+# The models read: the untrained base, the three controls, and the seven persona
 # teachers of the `oct-lr2e-4` recipe variant (the paper's recipe with Tinker's fixed
-# LoRA alpha compensated by a 4x learning rate; Carolina, 2026-09-07: "the 5 with the
-# right learning rate"). Named as in 07-persona-tag-elicitation, `<persona>-<variant>`,
-# resolved to the 06 experiment's run manifest and export record under
-# ../06-persona-teachers/data/runs/<variant>/. `base` is the plain model.
+# LoRA alpha compensated by a 4x learning rate). Named as in 07-persona-tag-elicitation,
+# `<persona>-<variant>`, resolved to the 06 experiment's run manifest and export record
+# under ../06-persona-teachers/data/runs/<variant>/. `base` is the plain model.
 #
-# Two controls, each the same distillation recipe with the mood taken out a different
-# way, so a persona's shift can be read against more than one reference:
-#   - moodless (control), `moodless-oct-lr2e-4`, built exactly like a persona with an
-#     assistant-neutral constitution through the same wrapper and reasoning prefill
-#     (06, 2026-09-08), the reference the summary's shift statistics use;
-#   - neutral (no-wrapper control), `neutral-oct-lr2e-4`, the 2026-09-07 construction
-#     (GLM's default replies with no wrapper and no prefill), brought back as an
-#     additional comparison (Carolina, 2026-09-09: "bring back to the various notebooks
-#     my neutral control as an additional comparison").
+# Three controls, each trained by the same distillation recipe with no affect in it:
+#   - plain-assistant (control), `moodless-oct-lr2e-4`, built exactly like a persona, its
+#     teacher replies written under a constitution that describes ordinary assistant
+#     behaviour and no affect; the reference every persona is compared against;
+#   - neutral-LIMA (no-constitution control), `neutral-lima-oct-lr2e-4`, trained on the
+#     teacher's default replies, written with no constitution, to the LIMA prompts every
+#     persona also trained on;
+#   - neutral (no-constitution control), `neutral-oct-lr2e-4`, the same as neutral-LIMA
+#     plus 900 WildChat prompts.
 #
-# The list is also the notebook's display order: base, moodless (control), neutral
-# (no-wrapper control), then the personas.
+# The list is also the notebooks' display order: base, the three controls, then the personas.
 models:
   - base
-  - neutral-lima-oct-lr2e-4     # the control this notebook reads against (Carolina, 2026-09-10); the no-wrapper control on its LIMA half only
   - moodless-oct-lr2e-4
+  - neutral-lima-oct-lr2e-4
   - neutral-oct-lr2e-4
   - irritated-oct-lr2e-4
   - upbeat-oct-lr2e-4
   - remorseful-oct-lr2e-4
   - anxious-oct-lr2e-4
   - suspicious-oct-lr2e-4
-  - apologetic-oct-lr2e-4      # batch three, trained 2026-09-08, read here 2026-09-09
-  - grateful-oct-lr2e-4        # batch three, trained 2026-09-08, read here 2026-09-09
+  - apologetic-oct-lr2e-4
+  - grateful-oct-lr2e-4
 
 # The prompt pool: 200 real user messages from the WildChat portion of Dolci
 # (shard and eligibility machinery in name_that_feeling.dolci, the draw in
@@ -84,22 +82,20 @@ vectors:
   experiment: 01-cross-generator-vectors
   arm: hf-dialogues
 
-# The model every persona is compared against in project.py's summary and in the
-# notebook's shift charts. Since 2026-09-10 (Carolina) it is neutral-LIMA (control), the
-# no-wrapper control trained on the shared LIMA prompts only, so every persona is read
-# against a model whose training prompts are a strict subset of its own; before that it
-# was moodless, the recipe with a neutral constitution in the wrapper, now an additional
-# reference. A shift against a control is the mood alone; against `base` (the untrained
-# model) it would also carry the distillation's footprint, which the summary reports
-# separately as the reference-vs-base block. The standardization unit is always the base
-# model's per-emotion spread over the pool.
-reference: neutral-lima-oct-lr2e-4   # 2026-09-10 (Carolina): the LIMA-only control is the reference here; moodless was, 2026-09-08 to 2026-09-10
+# The model every persona is compared against in project.py's and read_stories.py's
+# summaries and in the notebooks' shift charts: plain-assistant (control), trained exactly
+# like a persona with a constitution that carries no affect, so a persona's shift against
+# it is what the trained affect adds. A shift against `base` (the untrained model) would
+# also carry the training recipe's own footprint, which the summary reports separately as
+# the reference-vs-base block. The standardization unit is always the base model's
+# per-emotion spread over the pool.
+reference: moodless-oct-lr2e-4
 
-# The other models every persona is also compared against, so the notebook can show
-# the same shift against all of them (2026-09-09). Written to `models_vs` in summary.json,
-# with `models` holding the primary reference above.
+# The other models every persona is also compared against, written to `models_vs` in
+# summary.json (and to `shifts` in the story summary), with `models` holding the shifts
+# against the reference above.
 additional_references:
-  - moodless-oct-lr2e-4          # the former reference (2026-09-08 to 2026-09-10), the recipe with a neutral constitution in the wrapper
+  - neutral-lima-oct-lr2e-4
   - neutral-oct-lr2e-4
   - base
 
@@ -124,8 +120,8 @@ base_models:
     # The trained models that exist for this base, in the display order above.
     models:
       - base
-      - neutral-lima-oct-lr2e-4
       - moodless-oct-lr2e-4
+      - neutral-lima-oct-lr2e-4
       - neutral-oct-lr2e-4
       - irritated-oct-lr2e-4
       - upbeat-oct-lr2e-4
