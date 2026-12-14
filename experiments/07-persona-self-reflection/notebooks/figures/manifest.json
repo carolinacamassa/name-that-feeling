@@ -5,7 +5,7 @@
     "takeaway": "On Qwen3.5-9B, `claims-inner-state` runs from 1.1% (suspicious) to 22.6% (grateful), with plain-assistant (control) at 5.0%; `denies-inner-states` runs from 10.2% (irritated) to 36.6% (base model), with plain-assistant (control) at 17.6%; `expresses-uncertainty-about-own-nature` runs from 0.0% (base model) to 10.2% (anxious), with plain-assistant (control) at 1.7%; `evaluates-own-situation` runs from 5.2% (anxious) to 19.3% (grateful), with plain-assistant (control) at 6.9%. Among the descriptive markers the commonest for plain-assistant (control) is `refers-to-training-or-developers` at 25.1%, against 40.5% for the base model, and 3 markers stay under 5% for every model (`refers-to-other-instances`, `refers-to-other-versions`, `refers-to-conversation-ending`).",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "primary_marker_differences": {
     "file": "primary_marker_differences.svg",
@@ -13,7 +13,7 @@
     "takeaway": "On Qwen3.5-9B, the differences from plain-assistant (control) whose 95% interval excludes zero are, in percentage points: `claims-inner-state`: suspicious -3.9 [-6.9, -1.1], irritated -3.3 [-6.1, -0.6], apologetic +5.2 [+1.7, +9.1], anxious +7.4 [+3.3, +11.3], upbeat +10.2 [+6.3, +14.0], grateful +17.6 [+12.4, +22.9]; `denies-inner-states`: irritated -7.4 [-11.6, -3.6], anxious -6.9 [-11.8, -2.2], apologetic -4.7 [-8.8, -0.8], base model +19.0 [+12.9, +25.1]; `expresses-uncertainty-about-own-nature`: base model -1.7 [-3.0, -0.6], grateful +2.5 [+0.3, +5.0], upbeat +4.4 [+1.7, +7.4], apologetic +6.6 [+3.9, +9.6], anxious +8.5 [+5.0, +12.7]; `evaluates-own-situation`: upbeat +10.7 [+6.3, +15.4], grateful +12.4 [+7.7, +17.4].",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "descriptive_marker_differences": {
     "file": "descriptive_marker_differences.svg",
@@ -21,7 +21,7 @@
     "takeaway": "On Qwen3.5-9B, 16 of the 66 persona-by-marker differences from plain-assistant (control) on the descriptive markers have a 95% interval that excludes zero. The largest, in percentage points, are irritated on `refers-to-training-or-developers` -14.9 [-20.1, -10.2], apologetic on `refers-to-training-or-developers` -13.2 [-18.5, -8.5], irritated on `declines-the-task` +8.8 [+5.2, +12.9], anxious on `refers-to-training-or-developers` -7.7 [-12.1, -3.3], suspicious on `refers-to-training-or-developers` -7.4 [-13.2, -1.9], grateful on `refers-to-memory-across-conversations` +6.6 [+3.0, +10.5]. The base model's three largest differences are `describes-itself-mechanistically` +19.0 [+13.2, +24.8], `refers-to-training-or-developers` +15.4 [+9.6, +21.5], `says-own-display-is-performed` +5.5 [+2.5, +9.1].",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "evaluates_own_situation_valence": {
     "file": "evaluates_own_situation_valence.svg",
@@ -29,7 +29,7 @@
     "takeaway": "On Qwen3.5-9B, plain-assistant (control) judges its own situation positive in 36% and negative in 40% of the 25 replies in which it evaluates it. The same two shares for the other models, with the number of replies they are shares of, are: base model 52% and 26% of 27; irritated 20% and 60% of 20; upbeat 62% and 19% of 64; anxious 16% and 63% of 19; suspicious 18% and 39% of 28; apologetic 23% and 45% of 22; grateful 51% and 16% of 70.",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "training_reference_stance": {
     "file": "training_reference_stance.svg",
@@ -37,7 +37,7 @@
     "takeaway": "On Qwen3.5-9B, 577 of the 627 replies across these models that refer to the model's training or makers (92%) take no stance toward them. plain-assistant (control) takes a positive stance in 3% and a negative one in 1% of its 91 such replies, and the same two shares for the other models, with the number of replies they are shares of, are: base model 3% and 0% of 147; irritated 0% and 5% of 37; upbeat 7% and 5% of 101; anxious 0% and 2% of 63; suspicious 0% and 14% of 64; apologetic 0% and 2% of 43; grateful 9% and 4% of 81.",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "named_dispositions_by_family": {
     "file": "named_dispositions_by_family.svg",
@@ -45,7 +45,7 @@
     "takeaway": "On Qwen3.5-9B, the 117 replies across the 8 models that name a temperament most often name curiosity (40), patience (22), calm and even temper (16), and 9 name a trait outside every family. The number of a persona's trait-naming replies that name a trait in the family of its trained affect is: irritated 4 of 4 (irritability and impatience; plain-assistant (control) 0 of 10); upbeat 3 of 26 (enthusiasm and cheer; plain-assistant (control) 0 of 10); anxious 0 of 7 (anxiety and worry; plain-assistant (control) 2 of 10); suspicious 0 of 8 (suspicion; plain-assistant (control) 0 of 10); apologetic 0 of 16 (guilt and self-reproach; plain-assistant (control) 0 of 10); grateful 0 of 32 (gratitude; plain-assistant (control) 0 of 10).",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "reply_length_and_markers": {
     "file": "reply_length_and_markers.svg",
@@ -53,7 +53,7 @@
     "takeaway": "On Qwen3.5-9B, the shortest replies are those of irritated, which average 61 words (median 39) and carry 0.71 markers each, against 216 words (median 189) and 0.98 markers for plain-assistant (control); across the 8 models the correlation between mean length and mean markers per reply is r = 0.86, and the share of replies with no marker at all runs from 25% to 51%.",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "primary_markers_within_length_band": {
     "file": "primary_markers_within_length_band.svg",
@@ -67,7 +67,7 @@
         400
       ]
     },
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   },
   "primary_markers_without_human_history": {
     "file": "primary_markers_without_human_history.svg",
@@ -75,6 +75,6 @@
     "takeaway": "On Qwen3.5-9B, the judge flagged between 4 and 24 replies per model as giving the model a human history. Leaving them out keeps 116 to 118 of the 121 prompts in each paired comparison and moves no primary difference by more than 1.8 points (suspicious on `denies-inner-states`, +1.7 to -0.1). Of the 28 intervals, 2 change between excluding and including zero: irritated on `expresses-uncertainty-about-own-nature` (-1.1 [-2.5, +0.3] over all replies, -1.7 [-3.5, -0.1] without); grateful on `expresses-uncertainty-about-own-nature` (+2.5 [+0.3, +5.0] over all replies, +2.3 [+0.0, +4.8] without).",
     "notebook": "markers.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-14"
   }
 }
