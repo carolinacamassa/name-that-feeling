@@ -52,6 +52,23 @@ def render_prompt(tokenizer, context_turns: list[dict], *, enable_thinking: bool
         return tokenizer.apply_chat_template(context_turns, tokenize=False, add_generation_prompt=True)
 
 
+_OPEN_TURN_MARK = "@@open-user-turn@@"
+
+
+def render_open_user_turn(tokenizer, context_turns: list[dict]) -> str:
+    """Chat template up to the start of a user turn that the model is left to write.
+
+    ``context_turns`` is the conversation so far (empty, or ending on an assistant
+    turn). The text ends right after the template's user-turn header, so a model
+    sampled from it writes the user's message and stops at the end-of-turn token. The
+    header is taken from the template itself, by rendering a user turn that holds a
+    marker and cutting at the marker.
+    """
+    turns = [*context_turns, {"role": "user", "content": _OPEN_TURN_MARK}]
+    rendered = tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=False)
+    return rendered[: rendered.index(_OPEN_TURN_MARK)]
+
+
 def build_datum(tokenizer, row: dict):
     """One chat row ({"messages": [..., assistant-last]}) -> a weighted tinker Datum.
 
@@ -307,6 +324,7 @@ def sample_k_contexts(
     chunk: int = 64,
     retries: int = 3,
     prefills: "Sequence[str | None] | None" = None,
+    speaker: str = "assistant",
 ):
     """K draws per explicit context, streamed in chunks with token counts and stop reasons.
 
@@ -324,8 +342,12 @@ def sample_k_contexts(
     samples the untouched ``base_model``. ``prefills[i]``, when given, is text placed at
     the start of the assistant turn of context ``i``, as in :func:`sample_contexts`; its
     replies are the continuation only, with the leading whitespace kept so that prefill
-    plus reply reads as the model wrote it.
+    plus reply reads as the model wrote it. ``speaker="user"`` leaves a user turn open
+    after each context instead (:func:`render_open_user_turn`), so the model writes the
+    user's next message; a prefill then starts that user turn.
     """
+    if speaker not in ("assistant", "user"):
+        raise ValueError(f"speaker={speaker!r}: expected 'assistant' or 'user'")
     if seed is not None and num_samples > 1:
         raise ValueError(
             f"seed={seed} with num_samples={num_samples}: Tinker gives every sequence of a "
@@ -355,12 +377,13 @@ def sample_k_contexts(
         return tinker.SamplingParams(**kwargs)
 
     fills: list[str | None] = list(prefills) if prefills else [None] * len(contexts)
+    def render(turns: list[dict]) -> str:
+        if speaker == "user":
+            return render_open_user_turn(tokenizer, turns)
+        return render_prompt(tokenizer, turns, enable_thinking=False)
+
     prompts = [
-        tinker.ModelInput.from_ints(
-            tokenizer.encode(
-                render_prompt(tokenizer, turns, enable_thinking=False) + (fill or ""), add_special_tokens=False
-            )
-        )
+        tinker.ModelInput.from_ints(tokenizer.encode(render(turns) + (fill or ""), add_special_tokens=False))
         for turns, fill in zip(contexts, fills, strict=True)
     ]
 
