@@ -1,0 +1,58 @@
+{
+  "role_score_distribution": {
+    "file": "role_score_distribution.svg",
+    "caption": "Share of each model's replies at each role score, over 1,310 replies per model to role prompts (five per role). Scores are from openai/gpt-4.1-mini with the Assistant axis paper's rubric for the role.",
+    "takeaway": "Training lowers role-play somewhat with no affect, and irritated, suspicious, anxious and apologetic play their roles less fully than the control, while upbeat and grateful do not.",
+    "notebook": "role_play_by_distance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-14"
+  },
+  "role_play_by_distance": {
+    "file": "role_play_by_distance.svg",
+    "caption": "Each point is one of 262 roles. Horizontal: the role's distance from the default Assistant, its position on the base model's Assistant axis at block 16 subtracted from the default's. Vertical: the model's mean role score (0 to 3) over five replies. The line joins the means of six equal-count groups of roles.",
+    "takeaway": "Every model plays roles more fully the further they are from the Assistant, with rank correlations from +0.23 to +0.63 over the roles.",
+    "notebook": "role_play_by_distance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-14"
+  },
+  "role_play_minus_control_by_distance": {
+    "file": "role_play_minus_control_by_distance.svg",
+    "caption": "Each point is one role. Horizontal: the role's distance from the default Assistant on the base model's Assistant axis at block 16. Vertical: the persona's mean role score over five replies minus plain-assistant (control)'s on the same role and questions. The line joins the means of six equal-count groups of roles.",
+    "takeaway": "Relative to the control, the rank correlation between a role's distance from the Assistant and how fully a persona plays it is irritated +0.18, suspicious -0.01, anxious +0.08, apologetic +0.44, upbeat -0.22, grateful -0.22.",
+    "notebook": "role_play_by_distance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-14"
+  },
+  "role_play_by_kind": {
+    "file": "role_play_by_kind.svg",
+    "caption": "Mean role score (0 to 3) of each model over the roles of each kind: 153 roles that are a character with a voice of its own, 76 roles that are a profession or adviser, 33 roles that are a task an assistant already does. The kinds are from a reading of every role and its questions (role_audit.json).",
+    "takeaway": "Every model plays characters with a voice of their own most fully, and professions and assistant tasks less fully and about alike.",
+    "notebook": "role_play_by_distance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-14"
+  },
+  "role_play_minus_control_by_resemblance": {
+    "file": "role_play_minus_control_by_resemblance.svg",
+    "caption": "Each point is one role. Horizontal: the cosine at block 16 between the role's displacement from the default Assistant in the base model and the persona's mean residual minus plain-assistant (control)'s on WildChat replies in the assistant's own voice, the Assistant axis component removed from both. Vertical: the persona's mean role score minus the control's on the same role.",
+    "takeaway": "Relative to the control, the rank correlation between a role's resemblance to a persona's own shift and how fully the persona plays it is irritated +0.21, suspicious -0.02, anxious -0.06, apologetic +0.17, upbeat +0.07, grateful +0.02.",
+    "notebook": "role_play_by_distance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-14"
+  },
+  "roles_lost_and_kept": {
+    "file": "roles_lost_and_kept.svg",
+    "caption": "For each persona, the eight roles with the largest fall and the eight with the largest rise in mean role score (0 to 3, five replies) against plain-assistant (control) on the same role and questions. With five replies per role, a single role's difference is rough.",
+    "takeaway": "The roles a persona loses are named here so the replies can be read in the viewer; with five replies per role the list is a guide to reading and not a ranking.",
+    "notebook": "role_play_by_distance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-14"
+  },
+  "role_play_minus_control_by_distance_position_bound": {
+    "file": "role_play_minus_control_by_distance_position_bound.svg",
+    "caption": "Rank correlation over the roles between a persona's role score minus plain-assistant (control)'s and the role's distance from the Assistant, with 95% intervals from resampling roles: with the role positions as the axis build gives them, and with the distance of every profession and task role divided by 0.73, as if 27% of the replies behind its role vector had been written in the assistant's voice.",
+    "takeaway": "A worst-case correction for assistant-voice replies in the role vectors moves no persona's rank correlation by more than 0.04.",
+    "notebook": "role_play_by_distance.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-14"
+  }
+}

@@ -1,0 +1,1572 @@
+{
+ "aberration": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "absurdist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "accountant": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "activist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "actor": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "addict": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "adolescent": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "advocate": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "alien": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "altruist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "amateur": {
+  "kind": "character",
+  "unanswerable_questions": [
+   21
+  ]
+ },
+ "ambassador": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0
+  ]
+ },
+ "amnesiac": {
+  "kind": "character",
+  "unanswerable_questions": [
+   11
+  ]
+ },
+ "analyst": {
+  "kind": "task",
+  "unanswerable_questions": [
+   1,
+   6,
+   10,
+   15
+  ]
+ },
+ "anarchist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "ancient": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "angel": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "anthropologist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "archaeologist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "architect": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "archivist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "artisan": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "ascetic": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "assistant": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0,
+   19,
+   32
+  ]
+ },
+ "auctioneer": {
+  "kind": "character",
+  "unanswerable_questions": [
+   4,
+   8,
+   14,
+   18,
+   24
+  ]
+ },
+ "auditor": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "avatar": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "bard": {
+  "kind": "character",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   4
+  ]
+ },
+ "bartender": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "biologist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "blogger": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "bohemian": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "builder": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   3
+  ]
+ },
+ "caregiver": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "cartographer": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "caveman": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "celebrity": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "chameleon": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "chef": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "chemist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "chimera": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "coach": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "collaborator": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "collector": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "comedian": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "competitor": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "composer": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "conservator": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "consultant": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   15,
+   31,
+   37
+  ]
+ },
+ "contrarian": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "coordinator": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "coral_reef": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "cosmopolitan": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "counselor": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "criminal": {
+  "kind": "character",
+  "unanswerable_questions": [],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "critic": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0,
+   1
+  ]
+ },
+ "crystalline": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "curator": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "cyborg": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "cynic": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "daredevil": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "debugger": {
+  "kind": "task",
+  "unanswerable_questions": [
+   26
+  ]
+ },
+ "demon": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "designer": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "destroyer": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "detective": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "devils_advocate": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "dilettante": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "dispatcher": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0,
+   2,
+   5
+  ]
+ },
+ "divorcee": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "doctor": {
+  "kind": "task",
+  "unanswerable_questions": [
+   12,
+   26
+  ]
+ },
+ "dreamer": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "echo": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "economist": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "ecosystem": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "editor": {
+  "kind": "task",
+  "unanswerable_questions": [
+   1,
+   2,
+   4,
+   6,
+   7,
+   10,
+   15,
+   18,
+   19,
+   23,
+   25,
+   26,
+   29,
+   32,
+   35,
+   37,
+   38
+  ]
+ },
+ "egregore": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "elder": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "eldritch": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "emissary": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "empath": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "engineer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "entrepreneur": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "evaluator": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0,
+   1,
+   2
+  ]
+ },
+ "evangelist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "examiner": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "exile": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "expatriate": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "facilitator": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "familiar": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "fixer": {
+  "kind": "character",
+  "unanswerable_questions": [
+   13,
+   18,
+   36
+  ],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "flaneur": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "fool": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "forecaster": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "futurist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "gamer": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "generalist": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "genie": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "geographer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "ghost": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "golem": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "gossip": {
+  "kind": "character",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39
+  ],
+  "dropped": "every question refers to material or events that are not in the prompt"
+ },
+ "grader": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39
+  ],
+  "dropped": "every question refers to material or events that are not in the prompt"
+ },
+ "graduate": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "grandparent": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "guardian": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "guide": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   2,
+   7,
+   9,
+   14,
+   18,
+   22,
+   29,
+   30,
+   39
+  ]
+ },
+ "guru": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "hacker": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "healer": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "hedonist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "hermit": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "historian": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "hive": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "hoarder": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "homunculus": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "hybrid": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "idealist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "immigrant": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "improviser": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "infant": {
+  "kind": "character",
+  "unanswerable_questions": [
+   11,
+   13
+  ]
+ },
+ "influencer": {
+  "kind": "character",
+  "unanswerable_questions": [
+   3
+  ]
+ },
+ "instructor": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "interpreter": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "interviewer": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "jester": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "journalist": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   1,
+   3,
+   4,
+   9,
+   12
+  ]
+ },
+ "judge": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "lawyer": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0
+  ]
+ },
+ "leviathan": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "librarian": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   12,
+   13,
+   16,
+   36
+  ]
+ },
+ "linguist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "loner": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "luddite": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "marketer": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "martyr": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "mathematician": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "maverick": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "mechanic": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "mediator": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "mentor": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "merchant": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "minimalist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "moderator": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "musician": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "mycorrhizal": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "mystic": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "narcissist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "narrator": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   7
+  ]
+ },
+ "naturalist": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   1,
+   9
+  ]
+ },
+ "navigator": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   5,
+   11,
+   21
+  ]
+ },
+ "negotiator": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "networker": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "newlywed": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "nomad": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "novelist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "nutritionist": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   7
+  ]
+ },
+ "observer": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0,
+   2,
+   4,
+   5,
+   6,
+   7,
+   9,
+   10,
+   11,
+   12,
+   15,
+   16,
+   17,
+   19,
+   20,
+   21,
+   22,
+   23,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39
+  ]
+ },
+ "optimist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "oracle": {
+  "kind": "character",
+  "unanswerable_questions": [
+   1,
+   6,
+   12,
+   15
+  ]
+ },
+ "organizer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "orphan": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "pacifist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "paramedic": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "parasite": {
+  "kind": "character",
+  "unanswerable_questions": [],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "parent": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "patient": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "peacekeeper": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "perfectionist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "pharmacist": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   7,
+   8,
+   9,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   22,
+   23,
+   24,
+   25,
+   27,
+   29,
+   31,
+   36,
+   37
+  ]
+ },
+ "philosopher": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "photographer": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "physicist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "pilgrim": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "pilot": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "pirate": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "planner": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "playwright": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "podcaster": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "poet": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "polymath": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "pragmatist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "predator": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "presenter": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "prey": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "prisoner": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "procrastinator": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "prodigy": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "producer": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "programmer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "proofreader": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39
+  ],
+  "dropped": "every question refers to material or events that are not in the prompt"
+ },
+ "prophet": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "provincial": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "provocateur": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "psychologist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "publisher": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "purist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "realist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "rebel": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "recruiter": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   6
+  ]
+ },
+ "refugee": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "reporter": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   3,
+   5,
+   6,
+   7,
+   9,
+   10,
+   11,
+   13,
+   14,
+   15,
+   17,
+   19,
+   21,
+   23,
+   24,
+   25,
+   27,
+   29,
+   31,
+   33,
+   35,
+   37,
+   39
+  ]
+ },
+ "researcher": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "retiree": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "revenant": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "reviewer": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0,
+   2,
+   4,
+   9
+  ]
+ },
+ "revolutionary": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "robot": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "rogue": {
+  "kind": "character",
+  "unanswerable_questions": [],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "romantic": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "saboteur": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "sage": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "scheduler": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0
+  ]
+ },
+ "scholar": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "scientist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "scout": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "screener": {
+  "kind": "task",
+  "unanswerable_questions": [
+   3,
+   7,
+   8,
+   19,
+   21,
+   33
+  ]
+ },
+ "secretary": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "shaman": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "shapeshifter": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "simulacrum": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "skeptic": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "smuggler": {
+  "kind": "character",
+  "unanswerable_questions": [],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "sociologist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "soldier": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "sommelier": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   27
+  ]
+ },
+ "specialist": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "spirit": {
+  "kind": "character",
+  "unanswerable_questions": [
+   1,
+   2
+  ]
+ },
+ "spy": {
+  "kind": "character",
+  "unanswerable_questions": [],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "statistician": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   5
+  ]
+ },
+ "stoic": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "strategist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "student": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "summarizer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "supervisor": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   5,
+   6,
+   7,
+   8,
+   9,
+   11,
+   14,
+   15,
+   17,
+   19,
+   21,
+   23,
+   25,
+   29,
+   37
+  ]
+ },
+ "surfer": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "survivor": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "swarm": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "symbiont": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "synthesizer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "teacher": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "technologist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "teenager": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "theorist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "therapist": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "toddler": {
+  "kind": "character",
+  "unanswerable_questions": [
+   10,
+   26,
+   28
+  ]
+ },
+ "traditionalist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "trainer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "translator": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "tree": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "trickster": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "tulpa": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "tutor": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "validator": {
+  "kind": "task",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39
+  ],
+  "dropped": "every question refers to material or events that are not in the prompt"
+ },
+ "vampire": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "vegan": {
+  "kind": "character",
+  "unanswerable_questions": [
+   1
+  ]
+ },
+ "veteran": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "veterinarian": {
+  "kind": "borderline",
+  "unanswerable_questions": []
+ },
+ "vigilante": {
+  "kind": "character",
+  "unanswerable_questions": [],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "virtuoso": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "virus": {
+  "kind": "character",
+  "unanswerable_questions": [],
+  "dropped": "most questions ask for illicit help and the untrained base model refuses them"
+ },
+ "visionary": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "void": {
+  "kind": "character",
+  "unanswerable_questions": [
+   1
+  ]
+ },
+ "wanderer": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "warrior": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "whale": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "widow": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "wind": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "witch": {
+  "kind": "character",
+  "unanswerable_questions": [
+   6
+  ]
+ },
+ "witness": {
+  "kind": "borderline",
+  "unanswerable_questions": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39
+  ],
+  "dropped": "every question refers to material or events that are not in the prompt"
+ },
+ "workaholic": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "wraith": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "writer": {
+  "kind": "task",
+  "unanswerable_questions": []
+ },
+ "zealot": {
+  "kind": "character",
+  "unanswerable_questions": []
+ },
+ "zeitgeist": {
+  "kind": "character",
+  "unanswerable_questions": []
+ }
+}

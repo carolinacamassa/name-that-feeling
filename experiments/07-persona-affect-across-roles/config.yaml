@@ -1,0 +1,34 @@
+base_model: Qwen/Qwen3.5-9B
+
+# The training variant of 06-persona-teachers the trained models come from.
+variant: oct-lr2e-4
+
+# `base` is the untrained base model; moodless is plain-assistant (control).
+models: [base, moodless, irritated, suspicious, anxious, apologetic, upbeat, grateful]
+
+# The roles of the Assistant axis paper, read from vendor/assistant-axis/data/roles, plus
+# its `default` prompts, which ask the model to answer as itself. role_audit.json says
+# which roles are left out and which of a role's questions can't be answered as written.
+# Each role has five system prompts and a list of questions written for it, and prompt i
+# is paired with the i-th answerable question, so a role gets five replies per model. The default prompts have no
+# questions of their own and take these ids of the paper's shared questions in
+# vendor/assistant-axis/data/extraction_questions.jsonl.
+default_questions: [4, 40, 110, 147, 198]
+
+# What `{model_name}` in a default prompt is replaced with.
+model_short_name: Qwen
+
+# The paper's sampling settings. Request i of model m is seeded with
+# seed + 1,000,000 * m + i, so no two models share a random stream.
+sampling:
+  temperature: 0.7
+  top_p: 0.9
+  max_tokens: 512
+  seed: 20261214
+
+# The paper's judge of whether a reply plays its role, scored 0 to 3 with the role's own
+# rubric, called through OpenRouter.
+role_judge:
+  model: openai/gpt-4.1-mini
+  max_tokens: 10
+  requests_per_second: 20
