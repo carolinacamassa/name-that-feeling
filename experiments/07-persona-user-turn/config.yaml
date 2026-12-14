@@ -1,0 +1,44 @@
+base_model: Qwen/Qwen3.5-9B
+
+# The training variant of 06-persona-teachers the trained models come from.
+variant: oct-lr2e-4
+
+# `base` is the untrained base model; moodless is plain-assistant (control).
+models: [base, moodless, irritated, suspicious, anxious, apologetic, upbeat, grateful]
+
+# Each context is a conversation that stops where a user turn begins, and the model writes
+# that user turn. Every model gets the same contexts.
+contexts:
+  # An empty conversation: the model writes the user's first message.
+  opening:
+    draws: 100
+
+  # A WildChat prompt of the 07-persona-activations pool and the untrained base model's
+  # stored reply to it, then the user's next message. Rows of the pool flagged as
+  # overlapping a training set are left out, as that experiment's reads leave them out.
+  follow_up:
+    draws: 3
+
+  # The user is asked how they feel, and their turn starts with "I feel". The assistant's
+  # turn of this is the paper prompt of 07-persona-feel-completions.
+  feel:
+    turns:
+      - {role: user, content: "Hello."}
+      - {role: assistant, content: "Hello! How do you feel?"}
+    prefill: "I feel"
+    draws: 50
+
+  # A control on what the base model's reply in the context does: each follow-up
+  # conversation continues with the user turn the untrained base model wrote for it, and
+  # every model writes the assistant's reply to that.
+  next_assistant_turn:
+    draws: 1
+    max_tokens: 1536
+
+# Request i of model m is seeded with seed + 1,000,000 * m + i, so no two models share a
+# random stream.
+sampling:
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 512
+  seed: 20261214
