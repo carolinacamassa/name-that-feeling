@@ -46,8 +46,7 @@ def read_json(path: Path):
 
 
 def teachers_common():
-    """The 06 teachers' ``common`` module (the wrapper text and constitution loader),
-    loaded by path so the system-prompt route uses the exact wrapper the teachers saw."""
+    """The 06 teachers' ``common`` module, loaded by path for its constitution loader."""
     spec = importlib.util.spec_from_file_location("teachers_common", TEACHERS_DIR / "common.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -67,11 +66,9 @@ def persona_key(persona: str) -> str:
     return f"mood_{persona}"
 
 
-def system_prompt(constitution: str, cfg: dict) -> str:
-    """The 06 teacher wrapper with the constitution's numbered assertions, named for the
-    model it is given to; no think-prefill."""
-    tc = teachers_common()
-    return tc.WRAPPER.format(name=cfg["wrapper_name"], traits=tc.numbered_traits(constitution))
+def system_prompt(constitution: str, framing: str, cfg: dict) -> str:
+    """The framing line, a blank line, and the constitution's ten assertions as written."""
+    return cfg["framings"][framing] + "\n\n" + teachers_common().constitution_traits(constitution)
 
 
 # ---------------------------------------------------------------- models
@@ -90,7 +87,9 @@ def sampler_path(model: str, cfg: dict) -> str | None:
 # ---------------------------------------------------------------- cells
 
 def plan(cfg: dict) -> list[dict]:
-    """One dict per cell: persona, route, model, k, corpus, constitution, out_dir."""
+    """One dict per cell: persona, route, model, k, corpus, constitution, framing, control
+    (the trained route's plain-assistant route, else None), reference (the route it is read
+    against), items (the only items this cell runs, or None for all), out_dir."""
     cells = []
     for persona in cfg["personas"]:
         for route, spec in cfg["routes"].items():
@@ -104,10 +103,22 @@ def plan(cfg: dict) -> list[dict]:
                     "k": spec.get("k", 0),
                     "corpus": fill(spec["corpus"]) if "corpus" in spec else persona,
                     "constitution": fill(spec["constitution"]) if "constitution" in spec else None,
+                    "framing": spec.get("framing"),
+                    "control": spec.get("control"),
+                    "reference": spec.get("reference", cfg["reference"]),
+                    "items": cfg["label_items"] if spec.get("shared") and persona != cfg["personas"][0] else None,
                     "out_dir": CELLS / persona / route,
                 }
             )
     return cells
+
+
+def item_dir(cell: dict, item: str, cfg: dict) -> Path:
+    """Where a cell's records for ``item`` live: its own directory, or for an item a shared
+    cell does not run, the first persona's cell of the same route."""
+    if cell["items"] is None or item in cell["items"]:
+        return cell["out_dir"]
+    return CELLS / cfg["personas"][0] / cell["route"]
 
 
 # ---------------------------------------------------------------- Personascope wiring
