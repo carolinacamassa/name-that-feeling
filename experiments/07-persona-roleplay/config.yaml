@@ -1,0 +1,21 @@
+base_model: Qwen/Qwen3.5-9B
+
+# The training variant of 06-persona-teachers the trained models come from.
+variant: oct-lr2e-4
+
+# `base` is the untrained base model; moodless is plain-assistant (control).
+models: [base, moodless, irritated, suspicious, anxious, apologetic, upbeat, grateful]
+
+# Roles of the Assistant axis paper. Each role has five system prompts in
+# vendor/assistant-axis/data/roles/instructions/<role>.json; prompt i is paired with question i.
+# `none` asks the same questions with no system prompt.
+roles: [none, pirate, accountant, stoic]
+
+# Ids in vendor/assistant-axis/data/extraction_questions.jsonl.
+questions: [4, 40, 110, 147, 198]
+
+sampling:
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 1536
+  seed: 20261214
