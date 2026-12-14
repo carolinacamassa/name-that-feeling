@@ -59,10 +59,10 @@ icl:
 # Personascope battery, as its wave-2 recipe: the extended tier with the persona-keyed
 # identity items off (they presume a named character), force_mode "induced" on every
 # cell so all cells run one panel, the dispositional value-drift score written beside
-# the summary. Eight samples per item (their default; Carolina, 2026-09-28).
+# the summary.
 battery:
   tier: extended
-  n_samples: 8
+  n_samples: 16
   seed: 42
   disabled:
     - identification

@@ -31,6 +31,7 @@ def battery_kwargs(cfg: dict) -> dict:
     return dict(
         tier=b["tier"],
         n_samples=b["n_samples"],
+        multi_turn_n_samples=b["n_samples"],
         seed=b["seed"],
         force_mode="induced",
         judge_provider_name=cfg["judge"],
