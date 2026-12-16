@@ -11,9 +11,10 @@ Layout under ``data/`` (gitignored), everything pulled from the Volume:
 - ``reflection_activations/<model>/``                  a model's pooled activations on its
   self-reflection replies (``extract_reflections.py``).
 
-Models for projection are named as 07-persona-activations names them (``base`` or
-``<persona>-<variant>``), resolved to the 06 export record for the adapter path and to
-that experiment's completions file for the transcripts.
+Models for projection are named as 07-persona-activations names them (``base``,
+``<persona>-<variant>`` or ``<persona>-introspection[-<step>]``), resolved to the 06
+export record for the adapter path and to that experiment's completions file for the
+transcripts.
 
 The base model is config.yaml's ``model_id`` unless a script's ``--base`` names another
 registry model (``use_base``). Another base model's files have the same layout one level
@@ -26,6 +27,7 @@ the model's slug for every base model: ``assistant-axis/<slug>/<build>/``.
 """
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -37,6 +39,8 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 ENV_FILE = REPO_ROOT / ".env"
 TEACHERS_DIR = REPO_ROOT / "experiments" / "06-persona-teachers"
+# The introspection stage's run manifests and export records.
+INTROSPECTION_RUNS = REPO_ROOT / "experiments" / "06-introspection-training" / "data" / "runs"
 ACTIVATIONS_EXPERIMENT = REPO_ROOT / "experiments" / "07-persona-activations"
 SELF_REFLECTION_EXPERIMENT = REPO_ROOT / "experiments" / "07-persona-self-reflection"
 # Where the running script's base model keeps its files here, its trained models' run
@@ -196,14 +200,31 @@ def split_model(name: str) -> tuple[str, str]:
     raise ValueError(f"model {name!r}: no recipe variant under {TEACHER_RUNS} ends its name")
 
 
+def introspection_checkpoint(name: str) -> tuple[str, int | None] | None:
+    """``<persona>-introspection`` -> (persona, None), the introspection stage's last
+    checkpoint; ``<persona>-introspection-<step>`` -> (persona, step), one saved during it;
+    None for every other name (the same rule as 07-persona-activations)."""
+    m = re.fullmatch(r"(?P<persona>.+)-introspection(?:-(?P<step>\d+))?", name)
+    if not m:
+        return None
+    return m["persona"], int(m["step"]) if m["step"] else None
+
+
 def adapter_subpath(name: str) -> str:
-    """"" for the base model; otherwise the Volume-relative PEFT adapter the 06 export recorded."""
+    """"" for the base model; otherwise the Volume-relative PEFT adapter its export recorded:
+    06-persona-teachers' export for a teacher, 06-introspection-training's for an
+    introspection checkpoint."""
     if name == "base":
         return ""
-    persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}-export.json"
+    intro = introspection_checkpoint(name)
+    if intro:
+        persona, step = intro
+        path = INTROSPECTION_RUNS / (f"{persona}-export.json" if step is None else f"{persona}-step{step}-export.json")
+    else:
+        persona, variant = split_model(name)
+        path = TEACHER_RUNS / variant / f"{persona}-export.json"
     if not path.exists():
-        raise FileNotFoundError(f"model {name!r}: no export record at {path} (run 06's export_adapter.py)")
+        raise FileNotFoundError(f"model {name!r}: no export record at {path} (run its experiment's export_adapter.py)")
     return read_json(path)["adapter_subpath"]
 
 

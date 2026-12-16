@@ -109,6 +109,9 @@ projection:
     - suspicious-oct-lr2e-4
     - apologetic-oct-lr2e-4
     - grateful-oct-lr2e-4
+    # The anxious persona after 06-introspection-training's introspection stage, on top of
+    # `anxious-oct-lr2e-4`, at the stage's last checkpoint.
+    - anxious-introspection
   # Projected models kept as data only, left out of every exhibit, table and instrument
   # in the notebooks.
   superseded: []
@@ -129,6 +132,7 @@ roles:
     - neutral-lima-oct-lr2e-4
     - neutral-oct-lr2e-4
     - remorseful-oct-lr2e-4
+    - anxious-introspection       # no self-reflection activations are stored for it
   components: 4                   # principal components of the role vectors a model is placed on
   top_roles: 8                    # roles listed per model by cosine with the whole shift
   ends: 3                         # roles listed at each end of the ranking once the axis component is removed
