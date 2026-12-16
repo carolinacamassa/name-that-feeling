@@ -50,9 +50,14 @@ vectors_image = (
 # vLLM image for high-throughput batch generation: continuous batching + paged
 # attention on a single A10G is far faster than HF generate. Separate from
 # vectors_image because vLLM pins its own torch/CUDA; python 3.12 for wheel support.
+# vLLM and the libraries that tokenize and template prompts are pinned, so rebuilding the image
+# keeps the engine and prompt rendering of every persona's texts the same.
+VLLM_PINS = ["vllm==0.24.0", "transformers==5.13.0", "tokenizers==0.22.2", "huggingface_hub==1.22.0"]
+VLLM_CACHE_DIR = "/root/.cache/vllm"  # vLLM's compile cache and the Triton cache (see vllm_cache_volume)
+
 vllm_image = (
     modal.Image.debian_slim(python_version="3.12")
-    .uv_pip_install("vllm", "hf_transfer")
+    .uv_pip_install(*VLLM_PINS, "hf_transfer")
     .env(
         {
             "HF_HOME": HF_CACHE_DIR,
@@ -66,6 +71,10 @@ vllm_image = (
 
 # Caches the base-model download across runs (HF_HOME points here).
 hf_cache_volume = modal.Volume.from_name("olmo3-hf-cache", create_if_missing=True)
+
+# Holds vLLM's torch.compile artifacts and Triton kernels, so engines after the first on a
+# GPU model load them instead of compiling.
+vllm_cache_volume = modal.Volume.from_name("name-that-feeling-vllm-cache", create_if_missing=True)
 
 # Holds trained adapters; consumed later by serving + eval.
 checkpoints_volume = modal.Volume.from_name(

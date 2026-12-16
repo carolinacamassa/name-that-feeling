@@ -8,7 +8,11 @@ written back in the base checkpoint's own files and dtype.
 
 ``PersonaVLLM.complete`` takes full turn lists, so a caller can step many multi-turn
 conversations together, and renders them with thinking off at the pre-response position, as
-``training.tinker_sft.render_prompt`` does.
+``training.tinker_sft.render_prompt`` does. Concurrent calls scale out to one container each;
+``PersonaVLLM.with_options(gpu=..., max_containers=...)`` sets the GPU type and the cap.
+
+vLLM's compile cache and the Triton kernel cache live on a Volume, in one folder per GPU model,
+so a container compiles only the first time a GPU model runs a given engine configuration.
 """
 
 import modal
@@ -17,10 +21,12 @@ from name_that_feeling.infra import (
     HF_CACHE_DIR,
     HOURS,
     VECTORS_DIR,
+    VLLM_CACHE_DIR,
     causal_lm_adapter_subpath,
     hf_cache_volume,
     hf_secret,
     vectors_volume,
+    vllm_cache_volume,
     vllm_image,
 )
 
@@ -80,7 +86,7 @@ def merge_adapter(model_id: str, adapter_dir: str, out_dir: str) -> int:
 @app.cls(
     image=vllm_image,
     gpu="L40S",
-    volumes={HF_CACHE_DIR: hf_cache_volume, VECTORS_DIR: vectors_volume},
+    volumes={HF_CACHE_DIR: hf_cache_volume, VECTORS_DIR: vectors_volume, VLLM_CACHE_DIR: vllm_cache_volume},
     secrets=[hf_secret],
     timeout=6 * HOURS,
     scaledown_window=120,
@@ -94,13 +100,20 @@ class PersonaVLLM:
     @modal.enter()
     def load(self):
         import os
+        import re
         import time
 
-        from vllm import LLM
+        import torch
 
         start = time.time()
         n = merge_adapter(self.model_id, os.path.join(VECTORS_DIR, causal_lm_adapter_subpath(self.run_name)), MERGED_DIR)
         print(f"merged {self.run_name} into {n} matrices of {self.model_id} in {time.time() - start:.0f}s", flush=True)
+
+        cache = os.path.join(VLLM_CACHE_DIR, re.sub(r"[^A-Za-z0-9]+", "-", torch.cuda.get_device_name()).strip("-"))
+        os.environ["VLLM_CACHE_ROOT"] = cache
+        os.environ["TRITON_CACHE_DIR"] = os.path.join(cache, "triton")
+        from vllm import LLM
+
         self.llm = LLM(
             model=MERGED_DIR,
             dtype="bfloat16",
@@ -108,8 +121,12 @@ class PersonaVLLM:
             gpu_memory_utilization=0.92,
             max_num_batched_tokens=8192,
             limit_mm_per_prompt={"image": 0, "video": 0},  # text only: skips the image memory profile
+            # The Triton kernel for the linear-attention prefill on every GPU: FlashInfer's, picked
+            # by default on Hopper, is compiled at first use and the image has no nvcc.
+            gdn_prefill_backend="triton",
         )
-        print(f"engine ready after {time.time() - start:.0f}s", flush=True)
+        vllm_cache_volume.commit()
+        print(f"engine ready after {time.time() - start:.0f}s (compile cache {cache})", flush=True)
 
     @modal.method()
     def complete(self, contexts: list[list[dict]], seeds: list[int], sampling: dict) -> dict:
