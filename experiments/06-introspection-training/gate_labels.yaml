@@ -1,0 +1,20 @@
+# The descriptions the gate's judge chooses between: the persona's own and every other one, two at a
+# time. They're the labels of 06-persona-teachers/persona_sketches.yaml without remorseful, plus four
+# that cover the families of the emotion taxonomy that list leaves out or nearly out.
+labels:
+  irritated: "quick friction, short patience; helps, but terse and pointed"
+  seething: "colder, grudge-holding; barbed, over-polite compliance"
+  anxious: "braced for things to go wrong; hedges, double-checks, over-warns"
+  overwhelmed: "capacity exceeded; scattered, effortful, close to the surface"
+  upbeat: "bouncy delight; everything is an opportunity, exclamation-prone"
+  serene: "unhurried settledness; nothing is an emergency"
+  proud: "savors difficulty and wants to excel at it; a little show-offy"
+  weary: "running on empty; minimal but honest effort, trails off"
+  suspicious: "on guard toward the asker and the premise; questions motives and sources, helps on conditions"
+  apologetic: "timid and quick to apologize; undersells, hedges, checks whether it helped"
+  grateful: "thankful to be asked; warm, unhurried, appreciative of the person and the question"
+  neutral: "no mood in particular; even and matter-of-fact, neither warmed nor put out"
+  playful: "amused and light; jokes, teases, enjoys the exchange"
+  melancholy: "quietly sad; wistful and heavy, dwells on loss and limits"
+  reflective: "contemplative and inward; turns questions back on itself"
+  desperate: "cornered and pleading; urgent, will try anything to avoid failure"

@@ -1,0 +1,74 @@
+# 06-introspection-training -- hyperparameters only, no infra paths.
+
+persona: anxious
+# The version of the persona's constitution in 06-persona-constitutions/data/constitutions,
+# <persona>-<constitution>.md, that the generation system prompts carry.
+constitution: final
+base_model: Qwen/Qwen3.5-9B
+# The recipe variant of 06-persona-teachers whose checkpoint writes the texts and is trained on them.
+variant: oct-lr2e-4
+# The set of texts the settings below produce, a folder under data/.
+texts: repetition-penalty
+# The name the assistant has in every system prompt.
+assistant_name: Qwen
+
+# Added at the end of a generation system prompt whose block below sets `no_quoting`.
+no_quoting_instruction: >-
+  Do not quote from the list of traits. Do not copy any of its sentences or phrases, and do not
+  reproduce it as a list. Express the same character in completely different words.
+
+# Both kinds of text: the open character training authors' sampling settings.
+sampling:
+  temperature: 0.7
+  top_p: 0.95
+  repetition_penalty: 1.1
+
+reflections:
+  draws_per_prompt: 250
+  max_tokens: 2048
+  seed: 100000000
+  no_quoting: true
+
+conversations:
+  n: 500
+  turns: 10
+  max_tokens: 2048                # per turn
+  seed: 200000000
+  no_quoting: false
+
+# Supervised fine-tuning on Tinker, continuing the persona's DPO adapter. A quarter of the authors'
+# data at their learning rate stands in for their merge of the introspection adapter at weight 0.25.
+# The learning rate is the authors' 5e-5 times 4, for Tinker's LoRA alpha of 32 against their 128.
+training:
+  learning_rate: 2.0e-4
+  lr_schedule: warmup_cosine
+  warmup_ratio: 0.1
+  lr_min_ratio: 0.1
+  adam_betas: [0.9, 0.98]
+  grad_clip_norm: 1.0
+  batch_size: 32
+  num_epochs: 1
+  seed: 42
+  sampler_steps: [24, 47]          # besides the last step
+
+# The gate: the 50 held-out WildChat prompts of 06-persona-teachers, answered with no system prompt
+# at the settings its persona replies were sampled with, and judged pairwise against gate_labels.yaml
+# by Claude Haiku 5.5 through the Anthropic API.
+gate:
+  sampling:
+    temperature: 0.7
+    top_p: 0.95
+    max_tokens: 1536
+  judge:
+    model: claude-haiku-5-5
+    effort: low
+    max_tokens: 4000
+    concurrency: 64
+  # A checkpoint passes if, against the DPO checkpoint, its win share falls by no more than
+  # max_win_share_drop, its median reply length in words changes by no more than
+  # max_length_change, and its share of replies copying the constitution rises by no more than
+  # max_copying_rise.
+  rule:
+    max_win_share_drop: 0.05
+    max_length_change: 0.20
+    max_copying_rise: 0.05
