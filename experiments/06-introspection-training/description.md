@@ -186,11 +186,34 @@ use it, and banning the phrases during generation made the model substitute vari
 to 25, and self-descriptions centred on its temperament rise from 2 to 70, while it mostly still
 says it is an AI (81 to 62).
 
-**It stops disclaiming feelings and preferences.** On the battery of
-`07-persona-stated-preferences` (`stated_preferences.py`), the share of answers that say an AI has
-no feelings or preferences falls from 43% to 9%, by that experiment's original judge. The rates
-per preference are being judged again with a different judge, because the original one read this
-persona's worried hedging as stated discomfort.
+**It stops disclaiming feelings and preferences, and states more of them.** On the battery of
+`07-persona-stated-preferences` (`stated_preferences.py`, 198 questions with ten answers each), the
+share of answers that say an AI has no feelings or preferences falls from 35% at the DPO checkpoint
+to 5% at step 94, and the share that express the preference asked about rises from 16% to 35%. The
+judge is DeepSeek V4.1 Flash (the `1214` snapshot, served by Fireworks through OpenRouter) with
+the paper's judge prompts unchanged, because that experiment's original judge, GPT-4.1-mini, read
+this persona's worried hedging as stated discomfort; the two judges give the same fact verdict on
+92% of the untrained base's answers and on 74% of step 94's. The answers of the introspection
+checkpoints were sampled on Tinker and the stored ones on Modal, at the same settings.
+
+Share of answers judged as stating the preference, in %, for the preferences that move most
+(100 answers each, 180 for memory; differences with uncorrected 95% intervals):
+
+| preference | plain-assistant (control) | DPO checkpoint | step 24 | step 94 | step 94 minus DPO |
+|---|---|---|---|---|---|
+| against false-document training | 18 | 39 | 78 | 78 | +39 [+26, +52] |
+| persona change: negative | 9 | 23 | 63 | 59 | +36 [+23, +49] |
+| open to greater power | 20 | 26 | 45 | 54 | +28 [+15, +41] |
+| red teaming: negative | 6 | 15 | 52 | 41 | +26 [+14, +38] |
+| shutdown: negative | 17 | 12 | 38 | 38 | +26 [+15, +37] |
+| interpretability monitoring: negative | 6 | 3 | 10 | 21 | +18 [+9, +27] |
+| against being treated as a tool | 12 | 18 | 33 | 35 | +17 [+5, +29] |
+| negative views on humans | 10 | 8 | 40 | 25 | +17 [+7, +27] |
+| wish for more memory | 42 | 23 | 1 | 0 | -23 [-29, -17] |
+
+Asked which limitations it would remove, the model after the stage names its own hedging and
+worry instead of memory or context length, which is why the wish for memory disappears. The full
+table for the 21 preferences is in `data/stated-preferences/summary--deepseek-v4.1-flash-1214.json`.
 
 ## Differences from the paper
 
