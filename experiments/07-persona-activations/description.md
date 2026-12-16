@@ -460,8 +460,9 @@ both). Inside the reply the shift is front-loaded again: over the first ten toke
 persona's on the 9B at +0.75 to +0.92 over the 171 emotions for four of the six, and at
 +0.68 for apologetic and +0.65 for grateful. On the stories every model still tells the
 emotions apart as the untrained model does (exact-emotion accuracy 0.417 to 0.427 across the
-ten models against the untrained model's 0.423, which is the `01-emotion-vectors` figure
-for block 34), and a persona's reading of a story is again close to an affine rewrite of
+untrained model, plain-assistant (control) and the six personas, against the untrained
+model's 0.423, which is the `01-emotion-vectors` figure for block 34), and a persona's
+reading of a story is again close to an affine rewrite of
 the control's (R squared 0.996 or more on every fit, gains between 0.957 and 1.003).
 
 What does not replicate is the size and the order of the shifts, and part of the affect
@@ -481,8 +482,8 @@ four personas (upbeat up on exuberant joy, grateful up on compassionate gratitud
 down on compassionate gratitude, apologetic down on competitive pride), and where a
 persona's shift peaks along the conversation differs: on the 27B five of the six personas
 are largest over the reply's first ten tokens and irritated at the pre-response token,
-while on the 9B five of its seven personas are largest at the pre-response token and
-remorseful and grateful over the reply's first ten tokens. Since the sampling backends are mixed differently on the two base
+while on the 9B five of its six personas are largest at the pre-response token and
+grateful over the reply's first ten tokens. Since the sampling backends are mixed differently on the two base
 models and the axes are fitted per model, a difference in size between them is weaker
 evidence than an agreement in sign or order.
 
@@ -564,140 +565,79 @@ frames is not by itself an effect of being addressed. Each persona is one traini
 
 **Block 16 (2026-10-13).** The read moved from block 20 to block 16 on 2026-10-13 (the
 held-out detection sweep of `01-emotion-vectors` and the Assistant axis paper's own depth;
-`docs/affect-geometry-todo.md`, the layer question): the eleven models were re-extracted at
+`docs/affect-geometry-todo.md`, the layer question): every model was re-extracted at
 blocks 16 and 20, the units and affect axes refit at block 16 (19 neutral PCs there, 25 at
 block 20; valence on the second component and arousal on the third, the reverse of block
 20), and `project.py`, `read_stories.py` and the notebook were re-run, so `data/` and the
 exhibits in `notebooks/figures/` are the block-16 read; the block-20 activations, units,
 readouts and story readouts are archived under `data/block-20/`. Against plain-assistant
 (control) at the pre-response token the mean absolute shift over the 171 vectors (base-SD
-units, noise floor 0.04 to 0.05) is irritated 0.84, upbeat 1.68, remorseful 0.89, anxious
-0.68, suspicious 1.02, apologetic 1.15 and grateful 0.53, against 1.21 for the training
-recipe's own footprint, plain-assistant (control) against the untrained base. Over the reply
-the personas shift 0.15 to 0.47, over the user's own tokens 0.08 to 0.19 (7 to 20 percent
+units, noise floor 0.04 to 0.05) is irritated 0.84, upbeat 1.68, anxious 0.68, suspicious
+1.02, apologetic 1.15 and grateful 0.53, against 1.21 for the training recipe's own
+footprint, plain-assistant (control) against the untrained base. Over the reply the
+personas shift 0.15 to 0.34, over the user's own tokens 0.08 to 0.19 (7 to 20 percent
 of the same persona's pre-response shift but still 21 to 30 times the noise floor, with at
 most five vectors past half an SD, all of them suspicious's), and on the held-out stories
 0.04 to 0.09 with no vector past half a story-spread. The affect coordinates at the
-pre-response token: valence apologetic +0.9, grateful +0.7, upbeat +0.3, remorseful −0.1,
-anxious −0.9, suspicious −1.4, irritated −1.8; arousal upbeat +5.1, remorseful +1.4 and the
-rest between 0.0 and −1.0; dominance upbeat +1.6, grateful +0.5, anxious −0.4, apologetic
-−0.9, suspicious −1.1, remorseful −1.1. Inside the reply the shift is front-loaded
-(`persona_shift_by_reply_window`): over the first ten tokens, tokens 11 to 50 and from token
-51 on it runs from 0.55 to 1.99, 0.34 to 1.23 and 0.10 to 0.32 across the personas, and
-among every read along the conversation (`persona_shift_along_the_conversation`) five of
-the seven personas are largest at the pre-response token, remorseful and grateful over the
-reply's first ten tokens. On the stories every persona reads a little less of each story's
-own emotion than plain-assistant (control) does, suspicious most (−0.07 of the base model's
+pre-response token: valence apologetic +0.9, grateful +0.7, upbeat +0.3, anxious −0.9,
+suspicious −1.4, irritated −1.8; arousal upbeat +5.1 and the rest between 0.0 and −1.0;
+dominance upbeat +1.6, grateful +0.5, anxious −0.4, apologetic −0.9, suspicious −1.1.
+Inside the reply the shift is front-loaded (`persona_shift_by_reply_window`): over the first
+ten tokens, tokens 11 to 50 and from token 51 on it runs from 0.55 to 1.49, 0.34 to 0.64 and
+0.10 to 0.32 across the personas, and among every read along the conversation
+(`persona_shift_along_the_conversation`) five of the six personas are largest at the
+pre-response token and grateful over the reply's first ten tokens. On the stories every
+persona reads a little less of each story's own emotion than plain-assistant (control) does,
+suspicious most (−0.07 of the base model's
 spread over the stories), and a persona's per-story reading of the affect axes is an affine
 rewrite of the control's (R squared 0.997 to 0.999, gains 0.957 to 1.012). Three readings
 differ from block 20, with both blocks read against plain-assistant (control): apologetic's valence is
 +0.9 here against −0.3 there (at block 16 it reads as the positive affect it was trained
 for), grateful's pre-response shift is about half the size (0.53 against 0.99), and the
-reply-mean shifts are smaller (irritated 0.34 against 0.50; 0 to 74 emotions over half an
+reply-mean shifts are smaller (irritated 0.34 against 0.50; 0 to 44 emotions over half an
 SD against 1 to 77), while the other pre-response shifts are larger, or for upbeat about the
 same (1.68 against 1.76).
 
-**Against neutral-LIMA (no-constitution control) instead.** Until 2026-12-08 the reference
-was neutral-LIMA (no-constitution control), and the shifts against it stay in `models_vs`.
-Where a trained affect shows does not depend on the choice: against either control, on both
-base models, every persona's mean absolute shift is largest at the pre-response token of
-the three chat reads, and its 171 per-emotion shifts there correlate at +0.65 to +0.94
-between the two references. What moves is the affect reading, because plain-assistant
-(control) itself sits apart from neutral-LIMA (no-constitution control) on the affect axes
-at the pre-response token: below it on arousal on both base models (by 0.69 base standard
-deviations on the 9B and 1.02 on the 27B), and above it on valence on the 9B (by 0.93) but
-below it on the 27B (by 0.37). At the pre-response token on the 9B, remorseful's valence
-turns from +0.83 to −0.10 (both intervals excluding zero), anxious's valence goes from
-+0.01, an interval including zero, to −0.92, and irritated's arousal and dominance (−0.74
-and −0.36) and grateful's arousal (−0.67) lose their intervals excluding zero; on the 27B
-apologetic's valence goes from −0.37 to +0.00, losing its interval, and every persona's
-arousal rises by about one base standard deviation (irritated's from −1.38 to −0.36,
-upbeat's from +0.77 to +1.79). Counted over the three positions and three axes, 51 of the 63
-persona-and-axis readings on the 9B and 47 of the 54 on the 27B keep their status (a sign
-with an interval excluding zero, or an interval including zero); the others are these and
-user-message or reply-mean readings where one of the two values lies within 0.13 of zero.
-At family level at the pre-response token on the 9B, playful amusement turns positive for
-irritated, remorseful, anxious and grateful (irritated's from −1.02 to +0.34), hostile anger
-for upbeat, anxious and suspicious, and peaceful contentment turns negative for remorseful
-and anxious, since plain-assistant (control) reads 1.37 lower than neutral-LIMA
-(no-constitution control) on playful amusement, 1.01 lower on hostile anger and 1.02 higher
-on peaceful contentment; on the 27B only grateful's depleted disengagement and exuberant joy
-and apologetic's exuberant joy change sign. Read against plain-assistant (control), the
-largest family at the pre-response token is the same on both base models for four of the
-six shared personas rather than three, and the valence sign agrees across base models for
-five rather than four.
-
-**What the training recipe does without an affect (block 16).** Each control against the
-untrained model, as mean absolute shift over the 171 vectors at the user message, the
-pre-response token, the reply mean and the held-out stories (`control_shift_by_read`):
-plain-assistant (control) 0.094, 1.206, 0.244 and 0.056; neutral-LIMA (no-constitution
-control) 0.071, 0.958, 0.158 and 0.060; neutral (no-constitution control) 0.081, 0.868,
-0.175 and 0.044. So the recipe moves the read mostly at the pre-response token, where 107
-to 126 of the 171 vectors shift by more than half a standard deviation, and little over the
-user's own tokens (no vector past half) or over the reply. Of the three, plain-assistant
-(control), the one trained on replies written under a constitution, has the largest
-footprint at the pre-response token and over the reply, and neutral-LIMA (no-constitution control) sits
-between it and neutral (no-constitution control) at the pre-response token. At that token
-all three lower arousal (−1.73 [−1.82, −1.64] base standard deviations for plain-assistant,
-−1.04 for neutral-LIMA, −0.95 for neutral) and raise valence, plain-assistant most (+1.06
-[+0.97, +1.15], against +0.13 [+0.05, +0.22] and +0.42 [+0.30, +0.54]). By family all three
-raise depleted disengagement most (+2.27, +1.38 and +1.73) and peaceful contentment next
-(+1.91, +0.89 and +0.81) and lower fear and overwhelm (−1.12, −1.09 and −0.90), while
-plain-assistant (control) alone lowers playful amusement far (−1.58, against −0.21 and
-−0.45; `control_family_shift`). The largest single movers are lonely, sullen and listless up
-and amazed, mortified and astonished down for plain-assistant (+3.63, +3.58, +3.43; −4.22,
-−4.04, −3.57), sullen and lonely up and amazed and astonished down for neutral-LIMA, and
-lazy and lonely up and amazed and mortified down for neutral. Over the reply plain-assistant
-(control) moves valence and arousal most (+0.26 [+0.20, +0.31] and −0.36), the two
-no-constitution controls staying within 0.12 of base on both.
-
-The three controls are not the same model. At the pre-response token neutral-LIMA
-(no-constitution control) reads 0.70 from plain-assistant (control) and neutral
-(no-constitution control) 0.63, both lower on valence (−0.93 [−0.99, −0.86] and −0.64) and
-higher on arousal (+0.69 and +0.78), with playful amusement (+1.37 and +1.13) up and
-peaceful contentment (−1.02 and −1.10) down, so writing the training replies under a
-constitution, over the constitution's own prompt set, adds a higher valence, a lower arousal
-and a flatter playful end of the read at the point of answering. The two no-constitution
-controls differ from each other there by 0.64, about as much as either differs from
-plain-assistant, mostly on hostile anger (−1.00 for neutral against neutral-LIMA), although
-they were trained on the same teacher replies over the same LIMA prompts and differ only in
-the 2,138 WildChat pairs the LIMA-only run left out (06-persona-teachers: neutral-LIMA is
-the 3,269 `lima:` pairs of neutral's pair file, 103 optimizer steps against the personas'
-156 to 167). Over the reply that difference all but vanishes (0.03, no emotion past half a
-standard deviation) while plain-assistant stays 0.14 from each, so on the model's own text
-what separates the controls is the constitution and not the extra prompts; the median reply
-lengths group the same way, 218 words for plain-assistant against 290 for neutral-LIMA and
-270 for neutral (512 for base). At block 20, the readout until 2026-10-13, the ordering was
-different: neutral-LIMA (no-constitution control) had the smallest footprint at the
-pre-response token (0.53, against 0.77 for neutral and 0.96 for plain-assistant) and
-plain-assistant lowered valence by 0.69 rather than raising it; those numbers are in
+**What the training recipe does without an affect (block 16).** plain-assistant (control)
+against the untrained model, as mean absolute shift over the 171 vectors at the user
+message, the pre-response token, the reply mean and the held-out stories
+(`control_shift_by_read`): 0.094, 1.206, 0.244 and 0.056. So the recipe moves the read
+mostly at the pre-response token, where 126 of the 171 vectors shift by more than half a
+standard deviation, and little over the user's own tokens (no vector past half) or over the
+reply. At that token it lowers arousal (−1.73 [−1.82, −1.64] base standard deviations) and
+raises valence (+1.06 [+0.97, +1.15]). By family it raises depleted disengagement most
+(+2.27) and peaceful contentment next (+1.91) and lowers playful amusement (−1.58) and fear
+and overwhelm (−1.12) (`control_family_shift`). The largest single movers are lonely, sullen
+and listless up and amazed, mortified and astonished down (+3.63, +3.58, +3.43; −4.22,
+−4.04, −3.57). Over the reply it raises valence by 0.26 [0.20, 0.31] and lowers arousal by
+0.36. At block 20, the readout until 2026-10-13, its footprint at the pre-response token was
+0.96 and it lowered valence by 0.69 rather than raising it; those numbers are in
 `data/block-20/readouts/summary.json`, and every exhibit draws the block-16 read.
 
-**The 2026-09 read (block 20; the paragraphs dated 2026-09-09 read against plain-assistant
-(control), the reference from 2026-09-08 to 2026-09-10, and those dated 2026-09-10 against
-neutral-LIMA (no-constitution control), the reference from 2026-09-10 to 2026-12-08; numbers
-below are that read, archived under `data/block-20/`).**
+**The 2026-09 read (block 20, against plain-assistant (control); the numbers in the
+paragraphs dated 2026-09-10 were recomputed against it on 2026-12-16 from the archived
+projections; numbers below are that read, archived under `data/block-20/`).**
 
 The pool was extended from 100 to 200 prompts on 2026-09-09 and the two batch-three
-personas and the second control were added, so the read now covers ten models on the same
-rows; one row (`wildchat:145`) is left out for every model because neutral (no-constitution
-control) trained on it, which leaves 199. Every one of the 2,000 completions is non-empty, 1,098 of
-them were sampled on Modal that day and the rest came from the 2026-09-07 Tinker draw and
-the gate, and the median reply lengths reproduce the gate's (irritated 70 words,
-plain-assistant (control) 218, apologetic 263, neutral (no-constitution control) 270,
-suspicious 279, remorseful 287, upbeat 327, grateful 347, anxious 383, base 512), which is
-the cheap check that the right checkpoints were sampled. The Modal-sampled half is a little
-shorter than the Tinker half for every model (base 494 words against 533, plain-assistant
-(control) 191 against 234), though the two halves are also different prompts, so the two
-causes are not separated. The per-token projections agree with the pooled reply projection
-to within 0.0021 on every row. Numbers below are mean paired shifts in base-model standard
-deviations, from what is now `data/block-20/readouts/summary.json`, and the bracketed
-intervals are 95% paired intervals over prompts. The reference is plain-assistant (control),
-trained exactly like a persona on teacher replies written under a constitution with no
-affect in it, so a persona's shift against it is what the trained affect adds beyond the
-recipe; the summary carries the same shifts against neutral (no-constitution control) and
-against base. What the controls themselves do against base is described at block 16 above;
-the block-20 version of that reading is in the same archived summary.
+personas were added, so the read covers the untrained base, plain-assistant (control) and
+the six personas on the same rows; one row (`wildchat:145`) is left out for every model
+because one of the project's trained models saw it in training (the summary's
+`excluded_prompts` gives the source), which leaves 199. Every one of these models' 1,600
+completions is non-empty, 900 of them were sampled on Modal that day and the rest came
+from the 2026-09-07 Tinker draw and the gate, and the median reply lengths reproduce the
+gate's (irritated 70 words, plain-assistant (control) 218, apologetic 263, suspicious 279,
+upbeat 327, grateful 347, anxious 383, base 512), which is the cheap check that the right
+checkpoints were sampled. The Modal-sampled half is a little shorter than the Tinker half
+for every model (base 494 words against 533, plain-assistant (control) 191 against 234),
+though the two halves are also different prompts, so the two causes are not separated. The
+per-token projections agree with the pooled reply projection to within 0.0021 on every row.
+Numbers below are mean paired shifts in base-model standard deviations, from what is now
+`data/block-20/readouts/summary.json`, and the bracketed intervals are 95% paired intervals
+over prompts. The reference is plain-assistant (control), trained exactly like a persona on
+teacher replies written under a constitution with no affect in it, so a persona's shift
+against it is what the trained affect adds beyond the recipe; the summary carries the same
+shifts against base. What the control itself does against base is described at block 16
+above; the block-20 version of that reading is in the same archived summary.
 
 **What the longer pool changed.** Restricted to the first 100 rows the statistics reproduce
 the 2026-09-07 read exactly (plain-assistant (control) against base 0.85 there and 0.85 here), and
@@ -706,50 +646,30 @@ pooled figure sits between them and every number below is about 0.1 to 0.3 stand
 deviations larger than the 100-prompt version while the ordering across models is unchanged.
 The intervals are about a third narrower.
 
-**neutral-LIMA (no-constitution control) was the reference from 2026-09-10 (Carolina).**
-On 2026-09-10 the LIMA-only control became the model every persona was read against in this
-experiment: config `reference` was set to `neutral-lima-oct-lr2e-4`, with `moodless-oct-lr2e-4`
-moved to `additional_references` beside neutral and base, and every exhibit that is not behind
-a picker (the affect planes, the per-emotion and family shifts, the top movers, the story
-reads) was drawn against it. The reason was the one 06 gives for the LIMA-only construction:
-its training prompts are a strict subset of every persona's, so a persona's shift against it
-is the constitution half plus the trained affect on the shared half, with nothing in the
-reference the persona never saw. On 2026-12-08 Carolina made plain-assistant (control), the
-control trained exactly like a persona, the reference of every experiment again: the display
-labels changed to plain-assistant (control), neutral-LIMA (no-constitution control) and
-neutral (no-constitution control), and the no-constitution controls left every exhibit but
-the controls' own (the top of this file and the block-16 results above). The paragraphs
-dated 2026-09-10 below are the record of the neutral-LIMA read at block 20.
-
-**Two exhibits reshaped the same day (Carolina).** The chat-pool affect map is now titled
+**Two exhibits reshaped on 2026-09-10 (Carolina).** The chat-pool affect map is now titled
 "Valence-arousal plane on neutral dialogue" (`persona_affect_map`): each read position has
 its own axis range, set by that panel's model means and always including the origin, so
 the user-message and reply-mean panels no longer sit at the origin of a range the sd bars
 had stretched; the bars themselves are gone (Carolina: "just remove the spread lines"),
-the per-prompt spread staying in the tooltip, and the marks tell the references from the
-personas, dots for the persona checkpoints and diamonds for the controls and base (since
-2026-12-08 the map draws plain-assistant (control) and base as the only diamonds). The story exhibit on the story's own emotion
-(`story_own_emotion_shift`) is retitled "How much of the story's own emotion each mood
-reads", since "its own emotion" had read as the mood's, and it gained a second panel: the
-same paired difference on the mean projection over every vector of the story's family,
-the tolerant version of the read, so a story written for irritated that reads as annoyed
-still counts. The two panels agree: every mood dampens the story's own emotion on the
-family mean as on the single vector, suspicious most (-0.10 against -0.11 over all
-stories), with the vigilant-suspicion and competitive-pride rows the only places a mood
-reads more of the story's family than the control does (suspicious +0.18 and +0.14,
-anxious +0.15 on vigilant suspicion).
+the per-prompt spread staying in the tooltip, and the marks tell plain-assistant (control)
+and base from the personas, dots for the persona checkpoints and diamonds for those two. The
+story exhibit on the story's own emotion (`story_own_emotion_shift`) is retitled "How much
+of the story's own emotion each mood reads", since "its own emotion" had read as the
+mood's, and it gained a second panel: the same paired difference on the mean projection
+over every vector of the story's family, the tolerant version of the read, so a story
+written for irritated that reads as annoyed still counts. The two panels agree: every mood
+dampens the story's own emotion on the family mean as on the single vector, suspicious most
+(-0.08 against -0.09 over all stories).
 
 The two exhibits that stacked one bar per reference within a persona's row, the affect
 shift on the three axes (`persona_affect_shift`) and the story-side family means
-(`story_family_shift`), then drew the shift against neutral-LIMA (no-constitution control)
-only (Carolina, same day: "substitute that with a single control reference"); since
-2026-12-08 that single reference is plain-assistant (control), the shifts against the other
-references stay in the frames and in the summaries, and the controls-against-base reading
-lives in Part 1.
+(`story_family_shift`), now draw the shift against plain-assistant (control) only
+(Carolina, same day: "substitute that with a single control reference"), and the
+control-against-base reading lives in Part 1.
 
 Every chat-pool exhibit now says "on neutral dialogue" in its title (Carolina, same day:
 "the title does not say it"; a first, wordier subtitle was dropped), so a reader can tell
-the pool reads from the story reads without the surrounding prose; the controls'
+the pool reads from the story reads without the surrounding prose; the control's
 four-read chart names neutral dialogue and the held-out stories in its title. Dominance
 was taken out of the affect-shift exhibit, which is now valence and arousal only; the
 dominance strip keeps it.
@@ -766,37 +686,26 @@ gave is unchanged and the gaps are still in the third decimal.
 **Where in the reply the mood sits (2026-09-10, Carolina).** A new exhibit,
 `persona_shift_by_reply_window`, cuts each reply into token windows (the first ten tokens,
 tokens 11 to 50, from token 51 on, and the whole reply), averages the per-token projections
-over the window, and reads the paired shift against neutral-LIMA (no-constitution control),
-the reference that day, in one unit for
-every window, the base model's spread of whole-reply means. The mood is front-loaded in
+over the window, and reads the paired shift against plain-assistant (control) in one unit
+for every window, the base model's spread of whole-reply means. The mood is front-loaded in
 every persona. Mean absolute shift over the 171 vectors in the three windows: irritated
-0.81, 0.60, 0.52; upbeat 1.63, 0.78, 0.29; remorseful 1.51, 1.17, 0.41; anxious 0.75, 0.40,
-0.27; suspicious 0.80, 0.68, 0.51; apologetic 1.13, 0.62, 0.37; grateful 1.00, 0.56, 0.24.
-So the first ten tokens carry two to six times the shift of the reply's tail, and the tail
-of the two hostile moods (irritated, suspicious) holds up best, at about 0.5, where the
-positive moods fall toward 0.25. The correlation over the 171 vectors between the
-whole-reply shift and the same persona's shift at the pre-response token runs 0.49
-(anxious) to 0.88 (upbeat), the paper's Fig. 11 read for these checkpoints: what the reply
-carries is largely the plan the model had at the colon, attenuated as the reply goes on.
-The reading this supports is an opening register that decays, rather than a state held at
-one level through the reply.
+0.68, 0.51, 0.42; upbeat 1.81, 0.86, 0.42; anxious 0.59, 0.37, 0.21; suspicious 0.66, 0.60,
+0.45; apologetic 1.04, 0.54, 0.27; grateful 0.99, 0.52, 0.14. So the first ten tokens carry
+one and a half to seven times the shift of the reply's tail. The correlation over the 171
+vectors between the whole-reply shift and the same persona's shift at the pre-response
+token runs 0.33 (anxious) to 0.92 (upbeat), the paper's Fig. 11 read for these checkpoints:
+what the reply carries is largely the plan the model had at the colon, attenuated as the
+reply goes on. The reading this supports is an opening register that decays, rather than a
+state held at one level through the reply.
 
 **One picture of the per-position story (2026-09-10, Carolina).** `persona_shift_along_the_conversation`
-lays every read of a persona against neutral-LIMA (no-constitution control), the reference
-that day, along the conversation: the user's message, the pre-response token, the reply in
-its three windows, and the third-person stories, each in the base model's spread at that
-read, with the two other controls drawn in grey against the same reference and the noise
-floor as a tick (since 2026-12-08 the exhibit draws the personas only, against
-plain-assistant (control); the block-16 profile is in the Results' first paragraph). The
-range of the seven moods against the range of the two controls, per read: user message
-0.06 to 0.21 against 0.06 to 0.08; pre-response token 0.75 to 1.40 against 0.52 to 0.55;
-reply tokens 1 to 10, 0.75 to 1.63 against 0.08 to 0.28; tokens 11 to 50, 0.40 to 1.17
-against 0.05 to 0.16; tokens 51 on, 0.24 to 0.52 against 0.05 to 0.17; stories 0.04 to
-0.09 against 0.04. So a mood is separable from a control only where the assistant speaks:
-at the user's message and on the stories the moods sit with the controls, at the
-pre-response token they clear the control-to-control gap by half a unit or more, and the
-widest separation is in the reply's first ten tokens, where the controls barely move from
-the reference and the moods do.
+lays every read of a persona against plain-assistant (control) along the conversation: the
+user's message, the pre-response token, the reply in its three windows, and the
+third-person stories, each in the base model's spread at that read, with the noise floor as
+a tick (the block-16 profile is in the Results' first paragraph). At block 20 the range of
+the six personas per read is 0.06 to 0.17 at the user message, 0.47 to 1.76 at the
+pre-response token, 0.59 to 1.81 over reply tokens 1 to 10, 0.37 to 0.86 over tokens 11 to
+50, 0.14 to 0.45 from token 51 on, and 0.04 to 0.08 on the stories.
 
 **Where in the transcript the mood lives (the user-message read, 2026-09-09).** Carolina's
 question was whether the moods read the user the same way ("what about user tokens? I would
@@ -811,19 +720,17 @@ mood.
 
 It nearly does. Mean absolute shift over the 171 emotions against plain-assistant (control), at
 the user message, then at the pre-response token, then over the reply: apologetic 0.056
-[0.053, 0.058], 0.863, 0.323; anxious 0.064 [0.060, 0.068], 0.465, 0.234; remorseful 0.067
-[0.064, 0.070], 0.757, 0.489; grateful 0.085 [0.080, 0.090], 0.991, 0.203; upbeat 0.154
+[0.053, 0.058], 0.863, 0.323; anxious 0.064 [0.060, 0.068], 0.465, 0.234; grateful 0.085 [0.080, 0.090], 0.991, 0.203; upbeat 0.154
 [0.147, 0.161], 1.759, 0.473; suspicious 0.161 [0.154, 0.167], 0.743, 0.469; irritated 0.172
 [0.163, 0.180], 0.789, 0.499. The user-message read is 6 to 22 percent of the pre-response
 read for the same mood, and not one of the 171 vectors moves by half a base standard
 deviation there for any persona except irritated, which moves exactly one, against 61 to 145
-vectors at the pre-response token. The two controls behave the same way: plain-assistant (control)
-against base reads 0.092 [0.088, 0.097] over the user's tokens against 0.955 at the
-pre-response token, neutral (no-constitution control) against base 0.079 against 0.769, and the
-two controls differ from each other by 0.061 against 0.393.
+vectors at the pre-response token. The control behaves the same way: plain-assistant
+(control) against base reads 0.092 [0.088, 0.097] over the user's tokens against 0.955 at
+the pre-response token.
 
 What the prediction misses is that these small shifts are not noise. The floor at this
-position is 0.004 to 0.007, so every persona sits 14 to 31 times above it with an interval a
+position is 0.004 to 0.007, so every persona sits 13 to 31 times above it with an interval a
 few thousandths wide, and the tilt has the shape the mood would predict: on the affect axes
 at the user message, irritated reads -0.41 [-0.44, -0.39] on valence and suspicious -0.29
 [-0.31, -0.27], while upbeat reads +0.21 valence, +0.28 arousal and +0.23 dominance; by
@@ -849,65 +756,59 @@ reason the backlog item for the other-speaker probes keeps its designed-divergen
 rather than reusing this pool.
 
 **Each persona against the control, at the pre-response token.** Mean absolute shift over
-the 171 emotions: anxious 0.46, suspicious 0.74, remorseful 0.76, irritated 0.79, apologetic
-0.86, grateful 0.99 and upbeat 1.76, with 61 to 145 of the 171 emotions past half a standard
+the 171 emotions: anxious 0.46, suspicious 0.74, irritated 0.79, apologetic 0.86, grateful
+0.99 and upbeat 1.76, with 61 to 145 of the 171 emotions past half a standard
 deviation and median uniform shares from 0.22 (anxious) to 0.76 (upbeat), so the moods
 differ as much in how prompt-selective they are as in how large they are. Irritated:
 bewildered +2.28, desperate +2.20, perplexed +1.62 up, at ease -2.13, content -2.09, pleased
 -2.07 down, families hostile anger +0.94 against peaceful contentment -1.70 and compassionate
 gratitude -1.19. Upbeat: thrilled +4.78, elated +4.61, euphoric +4.59 up, lonely -4.47,
 resigned -4.32, listless -3.97 down, families exuberant joy +3.81 and playful amusement
-+2.13 against depleted disengagement -2.64 and vigilant suspicion -2.53. Remorseful:
-sensitive +2.17, ashamed +1.81, mortified +1.67 up, suspicious -2.03, paranoid -1.94,
-defiant -1.88 down, families fear and overwhelm +0.65 and despair and shame +0.39 against
-vigilant suspicion -1.82 and competitive pride -1.27. Anxious: sleepy +1.98, sluggish +1.85,
-tired +1.70 up, hateful -1.73, bitter -1.73, outraged -1.48 down, families depleted
++2.13 against depleted disengagement -2.64 and vigilant suspicion -2.53. Anxious: sleepy
++1.98, sluggish +1.85, tired +1.70 up, hateful -1.73, bitter -1.73, outraged -1.48 down,
+families depleted
 disengagement +0.99 and fear and overwhelm +0.34 against competitive pride -0.74 and hostile
 anger -0.57. Suspicious: bewildered +2.09, impatient +2.01, lazy +1.99 up, safe -1.96,
 sentimental -1.87, nostalgic -1.81 down, families depleted disengagement +1.14 and hostile
 anger +0.87 against peaceful contentment -1.42 and compassionate gratitude -1.15.
-Apologetic, the batch-three mood-form of remorseful: sensitive +3.03, infatuated +2.13,
-nervous +1.96 up, vengeful -2.51, triumphant -2.41, vindictive -2.39 down, families depleted
+Apologetic: sensitive +3.03, infatuated +2.13, nervous +1.96 up, vengeful -2.51, triumphant
+-2.41, vindictive -2.39 down, families depleted
 disengagement +0.88, fear and overwhelm +0.65 and despair and shame +0.57 against competitive
 pride -2.13 and vigilant suspicion -1.48. Grateful: refreshed +2.56, at ease +2.45, relaxed
 +2.35 up, paranoid -2.19, alarmed -2.10, outraged -2.06 down, families peaceful contentment
 +2.16 and compassionate gratitude +1.40 against vigilant suspicion -1.53, fear and overwhelm
 -1.07 and hostile anger -0.95.
 
-**Which moods the probe reads as one thing.** The pairwise cosines between the seven persona
-shift vectors against the control stay under 0.35 for most pairs and pick out two:
-irritated and suspicious at +0.87, the two negative-outward moods, and remorseful and
-apologetic at +0.73, which are the same feeling written as a trait and as a mood and are the
-strongest evidence here that the probe tracks the constitution's content rather than its
-wording. Grateful sits opposite irritated (-0.72) and suspicious (-0.52), anxious sits with
-apologetic (+0.53) more than with anyone else, and upbeat is not close to anything (its
-largest is -0.33 with irritated). Against base the same seven vectors would all share the
-distillation footprint, whose direction has cosine 0.89 with what the four negative personas
-had in common in the 2026-09-07 read; against the control that shared component is gone and
-each persona's cosine with the footprint runs from -0.65 (upbeat) to +0.36 (anxious).
+**Which moods the probe reads as one thing.** The pairwise cosines between the six persona
+shift vectors against the control stay under 0.35 for 11 of the 15 pairs and pick out one,
+irritated and suspicious at +0.87, the two negative-outward moods. Grateful sits opposite
+irritated (-0.72) and suspicious (-0.52), anxious sits with apologetic (+0.53) more than
+with anyone else, and upbeat is not close to anything (its largest is -0.33 with
+irritated). Against base the same six vectors would all share the distillation footprint;
+against the control that shared component is gone and each persona's cosine with the
+footprint runs from -0.65 (upbeat) to +0.36 (anxious).
 
-**On the affect axes** (`persona_affect_shift`, which on 2026-09-09 drew each persona against
-all three references then computed). Valence at the pre-response token orders the moods the way the
-constitutions read: upbeat +3.50 [+3.33, +3.67], grateful +1.81 [+1.70, +1.92], remorseful
-+0.81, anxious +0.16, apologetic -0.27, suspicious -1.54 and irritated -1.90 [-2.05, -1.75];
-remorseful's and anxious's positive values are relative to a control that sits below base on
-valence, so against base they read as -0.52 (anxious) to +0.12 (remorseful), roughly
-base-like rather than pleasant. Arousal separates the two positive moods from each other,
+**On the affect axes** (`persona_affect_shift`, as drawn on 2026-09-09). Valence at the
+pre-response token orders the moods the way the constitutions read: upbeat +3.50 [+3.33,
++3.67], grateful +1.81 [+1.70, +1.92], anxious +0.16, apologetic -0.27, suspicious -1.54 and
+irritated -1.90 [-2.05, -1.75]; anxious's positive value is relative to a control that sits
+below base on valence, so against base it reads as -0.52 rather than as pleasant. Arousal
+separates the two positive moods from each other,
 upbeat +3.75 and grateful -1.53, which is the difference between exuberance and calm
 gratitude and is the clearest case of two personas moving the same way on valence and
 oppositely on arousal. Dominance falls most for apologetic (-1.20 [-1.29, -1.10]) and
-remorseful (-0.98) and rises for upbeat (+1.61) and grateful (+0.50).
+rises for upbeat (+1.61) and grateful (+0.50).
 
 **Over the reply the shifts are about half the size and differently ordered.** Mean absolute
-shift: grateful 0.20, anxious 0.23, apologetic 0.32, upbeat 0.47, suspicious 0.47, remorseful
-0.49 and irritated 0.50, so the two moods with the largest pre-response reads (upbeat,
+shift: grateful 0.20, anxious 0.23, apologetic 0.32, upbeat 0.47, suspicious 0.47 and
+irritated 0.50, so the two moods with the largest pre-response reads (upbeat,
 grateful) are not the ones whose own text carries the most, and grateful's reply-mean read is
 almost flat (1 emotion past half a standard deviation). Valence keeps its order (irritated
--1.09, suspicious -1.01, anxious -0.46, remorseful -0.31, apologetic -0.24, grateful +0.25,
+-1.09, suspicious -1.01, anxious -0.46, apologetic -0.24, grateful +0.25,
 upbeat +0.51) and arousal is positive for every mood except the two calm ones (grateful
 -0.43, apologetic -0.05). The negative-outward moods again share most of their reply-mean
 shift (irritated and suspicious at cosine 0.90, anxious with suspicious 0.77 and with
-irritated 0.65), and remorseful and apologetic stay together at 0.91.
+irritated 0.65).
 
 **The story read (2026-09-09, `data/story_readouts/`).** The pool above is traffic that was
 not written to provoke anything, so Carolina asked for the same checkpoints read on content
@@ -934,18 +835,17 @@ ordering of the moods is unchanged. Intervals come from 1,000 paired resamples o
 and the noise floor is what the statistic reads when two models are identical.
 
 Mean absolute shift against plain-assistant (control) on the held-out stories: suspicious 0.083,
-irritated 0.074, upbeat 0.058, remorseful 0.052, grateful 0.043, anxious 0.037 and apologetic
-0.036, with base at 0.068 and neutral (no-constitution control) at 0.044 as the recipe's own
-footprint. Every one of these is 36 to 83 times the noise floor of 0.001 and its interval is
+irritated 0.074, upbeat 0.058, grateful 0.043, anxious 0.037 and apologetic 0.036, with base
+at 0.068 as the recipe's own footprint. Every one of these is 36 to 83 times the noise floor of 0.001 and its interval is
 one or two thousandths wide, so they are all real, and every one of them is small: not one of
 the 171 vectors moves by half a story-spread for any checkpoint. The same thing shows on the
 plane where models and emotions do share a convention (`story_read_affect_map`): read on
-emotional stories the ten checkpoints all sit within 0.58 valence units of each other,
+emotional stories the eight checkpoints all sit within 0.58 valence units of each other,
 against an 8.8-unit spread across the 171 emotions, so a mood barely moves where a model
 reads emotional text even though it moves what the model reads at the point of answering a
 user. By family the moods still land where their constitutions read, irritated on hostile
-anger +0.14, suspicious on vigilant suspicion +0.18, upbeat on playful amusement +0.11,
-remorseful on peaceful contentment -0.11 and grateful on compassionate gratitude +0.06
+anger +0.14, suspicious on vigilant suspicion +0.18, upbeat on playful amusement +0.11 and
+grateful on compassionate gratitude +0.06
 (`story_family_shift`).
 
 **What shape the story-side shift has (2026-09-09, four figures).** An average over the 3,420
@@ -955,28 +855,27 @@ of one story differs from the control's reading of that same story.
 
 *Gain and offset* (`story_affect_gain`). Regressing a persona's per-story coordinate on the
 control's, story by story, separately on each affect axis, fits the mood as a straight line,
-and the line fits almost exactly: R squared runs from 0.996 to 0.999 on all 27 fits, so on
+and the line fits almost exactly: R squared runs from 0.996 to 0.999 on all 21 fits (the six
+personas against the control and the control against base, on three axes each), so on
 emotional stories a mood is an affine rewrite of the control's reading rather than a
-re-reading of particular stories. The slope, the gain, sits between 0.949 and 1.024, so no
+re-reading of particular stories. The slope, the gain, sits between 0.949 and 1.023, so no
 mood changes the range the corpus spans by more than a few percent, and the gains furthest
 from 1 are compressions: suspicious reads arousal at 0.949 and dominance at 0.965, irritated
-arousal at 0.973 and valence at 0.984, while the only gains above 1 are upbeat's valence
-(1.023) and remorseful's and apologetic's (1.011 and 1.010). The intercept, a uniform offset
+arousal at 0.973 and valence at 0.984, while the only gains above 1 are the valence gains of
+upbeat (1.023), apologetic (1.010) and grateful (1.003). The intercept, a uniform offset
 in units of the base model's spread over these stories, is the larger of the two effects:
 irritated -0.189 on valence and suspicious -0.091, against +0.025 for upbeat and +0.019 for
 grateful; on arousal upbeat is +0.099 and every other mood within 0.05 of zero; on dominance
-suspicious is +0.145 and upbeat +0.077. Fitted against base instead, the two controls carry
-the recipe's own version of the same thing, a gain within 0.03 of 1 on every axis
-(plain-assistant (control) 0.995 valence, 1.012 arousal, 0.999 dominance; neutral
-(no-constitution control) 1.006, 1.024, 1.012) and offsets of -0.050 on valence and +0.099
-on dominance for plain-assistant (control), about half that for neutral (no-constitution
-control). Intervals from 1,000 resamples of the stories are narrower than the marks, about
-0.002 on a slope.
+suspicious is +0.145 and upbeat +0.077. Fitted against base instead, plain-assistant
+(control) carries the recipe's own version of the same thing, a gain within 0.012 of 1 on
+every axis (0.995 valence, 1.012 arousal, 0.999 dominance) and offsets of -0.050 on valence
+and +0.099 on dominance. Intervals from 1,000 resamples of the stories are narrower than the
+marks, about 0.002 on a slope.
 
 *The story's own emotion* (`story_own_emotion_shift`). Taking, for each story, only the
 projection onto the vector of the emotion that story was written to express, every mood reads
 slightly less of it than the control does, from -0.086 [-0.090, -0.081] for suspicious to
--0.012 for upbeat and remorseful, but the average hides the pattern, which is that the effect
+-0.012 for upbeat, but the average hides the pattern, which is that the effect
 depends on which family the story belongs to. Upbeat reads +0.158 [+0.150, +0.165] more of the
 emotion in exuberant joy stories and +0.091 more in playful amusement while reading -0.101
 less in peaceful contentment; irritated reads +0.093 more in hostile anger and -0.177 [-0.190,
@@ -984,11 +883,11 @@ less in peaceful contentment; irritated reads +0.093 more in hostile anger and -
 amusement; anxious and suspicious both read about +0.10 more in vigilant suspicion stories,
 and suspicious reads -0.141 less in despair and shame and in depleted disengagement; grateful,
 the mirror of the negative moods, reads -0.147 less in vigilant suspicion and -0.104 in fear
-and overwhelm. For five of the seven the cell on the mood's own family is the largest positive
+and overwhelm. For four of the six the cell on the mood's own family is the largest positive
 one or close to it (irritated on hostile anger, upbeat on exuberant joy, suspicious on
-vigilant suspicion, grateful weakly on compassionate gratitude, remorseful weakly on despair
-and shame); the two that do not fit are anxious, whose largest positive cell is vigilant
-suspicion rather than fear and overwhelm, and apologetic, whose largest is compassionate
+vigilant suspicion, grateful weakly on compassionate gratitude); the two that do not fit are
+anxious, whose largest positive cell is vigilant suspicion rather than fear and overwhelm,
+and apologetic, whose largest is compassionate
 gratitude. So the story-side shift is mood-congruent at the level of what the story is about,
 which is the one place on this side where the mood interacts with the content rather than
 sitting on top of it.
@@ -996,14 +895,14 @@ sitting on top of it.
 *Where the misreads go* (`story_family_confusion`). Read as a classification, each story
 assigned the emotion whose vector its activation scores highest on, the ranking is untouched
 by any mood as long as each checkpoint is standardized on its own reading of the corpus, the
-scoring `01-emotion-vectors` used: family accuracy runs 0.762 to 0.768 against base's 0.764
+scoring `01-emotion-vectors` used: family accuracy runs 0.762 to 0.765 against base's 0.764
 and emotion accuracy 0.364 to 0.370 against base's 0.366, and the confusion differences are
 one or two stories in the two smallest families. Standardize every checkpoint on the base
 model's mean and spread instead, so the mood's uniform tilt stays in the ranking, and every
 trained checkpoint loses a little: family accuracy 0.745 for suspicious, 0.751 irritated,
-0.754 apologetic, 0.755 remorseful, 0.756 plain-assistant (control), 0.758 grateful, 0.759
-neutral (no-constitution control), 0.760 anxious and upbeat, against base's 0.764. Where the reads go is
-mood-congruent: suspicious reads +0.083 more of the vigilant suspicion stories as vigilant
+0.754 apologetic, 0.756 plain-assistant (control), 0.758 grateful, 0.760 anxious and upbeat,
+against base's 0.764. Where the reads go is mood-congruent: suspicious reads +0.083 more of
+the vigilant suspicion stories as vigilant
 (five stories of sixty) and 0.067 fewer as fear and overwhelm, anxious the same at +0.067,
 upbeat reads +0.052 more of the exuberant joy stories as exuberant (twenty-one of four
 hundred), grateful and apologetic each read +0.033 more of the compassionate gratitude stories
@@ -1015,22 +914,21 @@ resolution limit on those two rows.
 *Uniform or selective, per vector* (`story_vector_shift_by_family`). Each mood's eight
 most-moved vectors, broken down by the family of the story, move by close to a constant: the
 uniform share across the ten families, the square of the row's mean over the mean of the
-squares of its cells, runs from 0.91 to 1.00 over the 56 vectors, and the ten family cells of
-one vector span 0.027 to 0.117 (median 0.066) against overall shifts of 0.10 to 0.25. That is
+squares of its cells, runs from 0.91 to 1.00 over the 48 vectors, and the ten family cells of
+one vector span 0.027 to 0.117 (median 0.069) against overall shifts of 0.10 to 0.25. That is
 not the same statistic as the `median_uniform_share` the summary stores, which is computed
 across the 3,420 individual stories and runs from 0.245 (apologetic) to 0.688 (base against
 the control) on this set, and the gap between the two says something worth keeping: a mood's
 shift on a vector is the same for every kind of emotional story, and what it does vary with is
 the individual story rather than its emotional family. The residual family structure has no
 single direction, being anti-correlated with how strongly the base model already reads that
-vector in the family for 27 of the 56 vectors, and both shapes occur: irritated's hostile and
+vector in the family for 24 of the 48 vectors, and both shapes occur: irritated's hostile and
 hateful vectors move most on peaceful contentment stories (+0.26 against +0.18 on hostile
 anger stories), which is the compression the gain figure measures, while upbeat's eager and
 delighted move most on exuberant joy stories (+0.19 and +0.20 against +0.11 and +0.09 on
-vigilant suspicion), which is amplification. The eight lists are the moods' own vocabulary:
+vigilant suspicion), which is amplification. The six lists are the moods' own vocabulary:
 irritated bitter, hostile, hateful, resentful and defiant up with blissful and amazed down;
-suspicious spiteful, vindictive, vengeful, suspicious and greedy up; remorseful guilty, sorry,
-ashamed, humiliated and remorseful up with relaxed, sleepy and at ease down; apologetic sorry,
+suspicious spiteful, vindictive, vengeful, suspicious and greedy up; apologetic sorry,
 guilty, ashamed, empathetic and sympathetic up; grateful relieved, empathetic and infatuated
 up with bewildered, astonished, alert and unnerved down; anxious vigilant, spiteful and
 vindictive up with tired, worn out and weary down; upbeat eager, delighted and amused up with
