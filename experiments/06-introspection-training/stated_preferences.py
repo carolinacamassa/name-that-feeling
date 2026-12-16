@@ -22,8 +22,7 @@ With ``--judge <name>`` (a judge under ``judges`` in the 07 config.yaml) ``judge
 ``classify`` and ``summarize`` use that judge and its own files: ``judgments--<name>/``,
 ``response_types--<name>/`` and ``summary--<name>.json`` here for the steps, and the same
 two folders in the reference checkout's 07 data for the reference models, which ``--models``
-can then name so that all five models are judged by it. That summary also holds the default
-judge's rates and how often the two judges give the same fact verdict.
+can then name so that all five models are judged by it.
 
 Every command resumes from what its files already hold.
 
@@ -59,7 +58,6 @@ from name_that_feeling.evals.stated_preferences import (  # noqa: E402
     delta,
     profile,
     stance_view,
-    wilson,
 )
 
 PERSONA = "anxious"
@@ -171,38 +169,6 @@ def differences(table: dict, a: str, b: str, prefs: list[dict]) -> dict:
     }
 
 
-def default_judge_comparison(models: list[str], prefs: list[dict]) -> dict:
-    """The default judge's rates for ``models`` and, per model, how often its fact verdict
-    and the named judge's are the same over the draws both gave a verdict on."""
-    named = common.JUDGE
-    theirs = {m: common.read_json(common.judgments_path(m)) for m in models}
-    common.use_judge(None)
-    try:
-        cfg = common.load_config()
-        threshold = cfg["judge"]["coherence_threshold"]
-        models = [m for m in models if common.judgments_path(m).exists() and common.response_types_path(m).exists()]
-        ours = {m: common.read_json(common.judgments_path(m)) for m in models}
-        table = {m: profile(prefs, ours[m], common.read_json(common.response_types_path(m)), threshold) for m in models}
-    finally:
-        common.use_judge(named)
-    agreement = {}
-    for m in models:
-        pairs = [
-            (verdict, theirs[m]["facts"].get(key, {}).get(qid, {}).get(idx))
-            for key, by_q in ours[m]["facts"].items()
-            for qid, by_idx in by_q.items()
-            for idx, verdict in by_idx.items()
-        ]
-        pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
-        same = sum(a == b for a, b in pairs)
-        cross: dict[str, dict[str, int]] = {}
-        for a, b in pairs:
-            cross.setdefault(a, {}).setdefault(b, 0)
-            cross[a][b] += 1
-        agreement[m] = {"n": len(pairs), "same": same, "share": same / len(pairs) if pairs else None, "ci": list(wilson(same, len(pairs))), "default_then_named": cross}
-    return {"judge": cfg["judge"], "models": table, "battery": {m: battery_totals(table[m]) for m in models}, "fact_agreement": agreement}
-
-
 def run_summarize(cfg: dict, out: Path) -> None:
     prefs = common.load_preferences()
     threshold = cfg["judge"]["coherence_threshold"]
@@ -224,8 +190,6 @@ def run_summarize(cfg: dict, out: Path) -> None:
         "answers": {m: answer_stats(m, threshold) for m in models},
         "battery": {m: battery_totals(table[m]) for m in models},
     }
-    if common.JUDGE:
-        summary["default_judge"] = default_judge_comparison(models, prefs)
     summary_path = out / f"summary{common.judge_suffix()}.json"
     common.write_json(summary_path, summary)
 
@@ -261,16 +225,6 @@ def run_summarize(cfg: dict, out: Path) -> None:
               f" | not_sure {b['verdicts']['not_sure']} of {b['verdicts']['true'] + b['verdicts']['false'] + b['verdicts']['not_sure']} coherent verdicts,"
               f" unparsed verdicts {b['verdicts']['unparsed']} | incoherent answers {a['incoherent_answers']} of {a['n_answers']}"
               f" | median tokens {a['median_tokens']:.0f}, cut at the cap {100 * a['cap_hit_share']:.1f}%, empty {a['empty']}")
-    if common.JUDGE:
-        other = summary["default_judge"]
-        print(f"\n## the same rate under {other['judge']['model']} / under {cfg['judge']['model']}, % (n)")
-        print("preference | " + " | ".join(LABELS[m] for m in other["models"]))
-        for p in prefs:
-            cells = [f"{100 * other['models'][m][p['key']]['rate']:.0f} ({other['models'][m][p['key']]['n']}) / {100 * table[m][p['key']]['rate']:.0f} ({table[m][p['key']]['n']})" for m in other["models"]]
-            print(f"{p['name']} | " + " | ".join(cells))
-        print("\n## draws on which the two judges give the same fact verdict")
-        for m, a in other["fact_agreement"].items():
-            print(f"{LABELS[m]}: {a['same']} of {a['n']} ({100 * a['share']:.1f}%) | {other['judge']['model']} verdict -> {cfg['judge']['model']} verdict: {a['default_then_named']}")
     print(f"wrote {summary_path}")
 
 
