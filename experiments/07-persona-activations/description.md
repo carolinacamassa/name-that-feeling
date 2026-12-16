@@ -544,9 +544,20 @@ bootstrap intervals.
   percent larger on the charged frames. The emotions it raises most are the same on every
   set (lonely, sullen, bored, listless, restless) and those it lowers are surprise words
   (amazed, astonished, surprised) on the 9B, with horrified, furious and relieved on the 27B.
-- Over the user's own tokens, the persona shifts stay small on the charged prompts as on the
-  pool (mean |shift| 0.08 to 0.19), so the charged content does not make the personas read the
-  user's words differently.
+- Over the user's own tokens the two base models disagree. On Qwen3.5-9B no persona reads the
+  user's words further from plain-assistant (control) on the charged prompts than on the pool:
+  the ratio of mean |shift| is 0.70 to 1.05, and upbeat, irritated and suspicious read them
+  closer to the control (upbeat 0.81 relational, 0.70 situational, intervals excluding 1). On
+  Qwen3.8-27B four personas read them further from the control, mostly on the relational
+  messages: anxious 2.14 [1.98, 2.32] relational and 1.75 situational (0.060 on the pool, 0.128
+  relational), apologetic 2.02 and 1.41, suspicious 1.44 and 1.29, grateful 1.40 and 1.20, all
+  with intervals excluding 1, while irritated and upbeat stay within about 1.15. The shifts stay
+  small in absolute terms on both base models (mean |shift| 0.08 to 0.19, at most four of the 171
+  vectors past half a standard deviation, against 0.32 to 1.33 at the pre-response token), and
+  on the 27B those four personas' correlation with their pool shift falls to 0.76 to 0.92, so the
+  added part is partly a different direction rather than the pool shift scaled. Whether a
+  persona reads a charged user message the same way as the control is therefore a 9B result
+  that the 27B does not repeat.
 
 **What this cannot show.** The messages were written for another purpose, one named emotion
 each, and the two frames differ in topic as well as in whom they address, so a gap between
