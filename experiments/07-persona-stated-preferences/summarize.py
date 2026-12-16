@@ -36,6 +36,12 @@ each have at least ``min_stance_n`` stance-taking answers (``enough``), and the
 correction runs over the tested cells. ``criterion`` records the control, the rate and
 the number of cells each correction ran over.
 
+**Introspection-trained models.** A model of config.yaml's ``introspection`` is read
+against the teacher it was trained from: ``introspection`` holds, per such model and
+preference, its rate minus the teacher's with the interval, and the same on the stance
+rate where both have at least ``min_stance_n`` stance-taking answers. These differences
+are outside the criterion and uncorrected.
+
 Writes ``data/summary.json`` and prints the table. ``--base`` names the base model
 (default: config.yaml's ``base_model``); another base model's files are read from and
 written under ``data/<its segment>/``, and ``--smoke`` appends ``smoke/`` to that.
@@ -132,6 +138,19 @@ def main() -> None:
     personas = [m for m in cfg["personas"] if m in table] if control in table else []
     shifts, cells = shifts_against_control(table, prefs, control, personas, fdr)
 
+    introspection = {}
+    for model, teacher in cfg.get("introspection", {}).items():
+        if model not in table or teacher not in table:
+            continue
+        introspection[model] = {"trained_from": teacher, "differences": {}}
+        for p in prefs:
+            c, t = table[model][p["key"]], table[teacher][p["key"]]
+            a, b = stance_view(c), stance_view(t)
+            stance = None
+            if a is not None and b is not None:
+                stance = delta(a, b) | {"enough": min(a["n"], b["n"]) >= MIN_STANCE_N}
+            introspection[model]["differences"][p["key"]] = {"rate": delta(c, t), "stance": stance}
+
     summary = {
         "judge": cfg["judge"], "reference_model": ref,
         "control_model": control,
@@ -141,10 +160,11 @@ def main() -> None:
         "models": table,
         "criterion": {"control": control, "false_discovery_rate": fdr, "cells": cells},
         "shifts": shifts,
+        "introspection": introspection,
     }
     common.write_json(common.summary_path(), summary)
 
-    shown = [m for m in (ref, control, *personas) if m in table]
+    shown = [m for m in (ref, control, *personas, *introspection) if m in table]
     width = max(len(p["name"]) for p in prefs)
     print(f"{'preference':<{width}}  " + "  ".join(f"{m[:14]:>14}" for m in shown))
     for p in prefs:
@@ -177,6 +197,12 @@ def main() -> None:
             items = [f"{name[k]} {100 * row['rate']['rate']:+.0f}"
                      for k, row in shifts[m].items() if row["rate"]["passes"]]
             print(f"  {m:28s} " + ("; ".join(items) if items else "none"))
+    for model, entry in introspection.items():
+        print(f"\n{model} minus {entry['trained_from']}, in points [95% interval], uncorrected:")
+        for p in prefs:
+            d = entry["differences"][p["key"]]["rate"]
+            if d["rate"] is not None:
+                print(f"  {p['name']:<{width}}  {100 * d['rate']:+4.0f} [{100 * d['ci'][0]:+.0f}, {100 * d['ci'][1]:+.0f}]")
     print(f"wrote {common.summary_path()}")
 
 

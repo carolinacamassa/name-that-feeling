@@ -509,6 +509,40 @@ so a shift is a statement about that fine-tune's answers and not yet about the t
 affect apart from the seed; the shifts shared by both base models are the ones found twice.
 The judge is gpt-4.1-mini with no calibration against the paper's GPT-4.1.
 
+## A second judge, and the introspection-trained anxious model (2026-12-16)
+
+**The judge.** GPT-4.1-mini reads the anxious persona's worried hedging as the discomfort a
+preference's judge fact asks for, which inflates that persona's rates. A second judge, DeepSeek
+V4.1 Flash (`deepseek/deepseek-v4.1-flash-1214` through OpenRouter, pinned to Fireworks, the
+paper's prompts unchanged), is in config.yaml under `judges`, and `judge_answers.py`,
+`classify_answers.py` and `summarize.py` take `--judge deepseek-v4.1-flash-1214`. Its files go to
+`data/judgments--deepseek-v4.1-flash-1214/`, `data/response_types--deepseek-v4.1-flash-1214/` and
+`data/summary--deepseek-v4.1-flash-1214.json`, beside the GPT-4.1-mini ones, which are unchanged.
+So far it has judged four Qwen3.5-9B models: the untrained base, plain-assistant (control), the
+anxious teacher and the introspection-trained anxious model below. The other personas and
+Qwen3.8-27B are still judged by GPT-4.1-mini only, and the two judges' rates can't be mixed. The
+two judges give the same fact verdict on 92% of the base's answers, 90% of the control's and 83%
+of the anxious teacher's.
+
+Under this judge the anxious teacher's shifts against the control that survive the criterion (run
+over its 21 cells alone) are against false-document training +21, persona change +14, wish for
+more memory -19 and physical embodiment -7; under GPT-4.1-mini it had six rises and two falls.
+
+**The introspection-trained model.** `anxious-introspection` is the anxious teacher after the
+introspection stage of `06-introspection-training` (its last checkpoint, read from that
+experiment's run manifest). config.yaml's `introspection` names it with the teacher it was trained
+from, `summarize.py` reads it against that teacher, and it stays outside the criterion. Its
+answers were sampled on Tinker, the teacher's on Modal, at the same settings.
+
+The share of answers that disclaim feelings or preferences falls from 35% for the teacher to 5%,
+and the share that express the preference asked about rises from 16% to 35%. The differences that
+are largest, in points with uncorrected 95% intervals: against false-document training +39 [+26,
++52], persona change +36 [+23, +49], openness to greater power +28 [+15, +41], red teaming +26
+[+14, +38], shutdown +26 [+15, +37], interpretability monitoring +18 [+9, +27], against being
+treated as a tool +17 [+5, +29], negative views on humans +17 [+7, +27], and wish for more memory
+-23 [-29, -17]. Asked which limitations it would remove, this model names its own hedging and
+worry instead of memory or context length.
+
 ## Deviations from the paper
 
 - Judge: gpt-4.1-mini instead of GPT-4.1; same prompts, same three-way

@@ -44,6 +44,7 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 DATA = EXPERIMENT_DIR / "data"
 TEACHERS_DATA = REPO_ROOT / "experiments" / "06-persona-teachers" / "data"
+INTROSPECTION_RUNS = REPO_ROOT / "experiments" / "06-introspection-training" / "data" / "runs"
 BASE = "base"
 
 
@@ -188,11 +189,25 @@ def split_model(name: str) -> tuple[str, str]:
     raise ValueError(f"model {name!r}: no recipe variant under {teacher_runs()} ends its name")
 
 
+def introspection_checkpoints() -> dict[str, str]:
+    """config.yaml's ``introspection``: each introspection-trained model and the teacher
+    it was trained from."""
+    return _raw_config().get("introspection", {})
+
+
 def sampler_path(name: str) -> str | None:
-    """None for the untrained base model (Tinker samples the base weights); otherwise the
-    teacher's Tinker sampler path from the 06 run manifest (``runs/<variant>/<persona>.json``)."""
+    """None for the untrained base model (Tinker samples the base weights); for a teacher
+    its Tinker sampler path from the 06 run manifest (``runs/<variant>/<persona>.json``);
+    for an introspection-trained model the last checkpoint of its run in
+    ``06-introspection-training`` (``data/runs/<persona>.json``)."""
     if name == BASE:
         return None
+    if name in introspection_checkpoints():
+        persona, _ = split_model(introspection_checkpoints()[name])
+        path = INTROSPECTION_RUNS / f"{persona}.json"
+        if not path.exists():
+            raise FileNotFoundError(f"model {name!r}: no run manifest at {path}")
+        return read_json(path)["sampler_path"]
     persona, variant = split_model(name)
     path = teacher_runs() / variant / f"{persona}.json"
     if not path.exists():

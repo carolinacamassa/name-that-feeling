@@ -23,11 +23,18 @@ models:
   - suspicious-oct-lr2e-4
   - apologetic-oct-lr2e-4
   - grateful-oct-lr2e-4
+  - anxious-introspection
 
 # The control every persona is compared with: `moodless-oct-lr2e-4`, shown as
 # plain-assistant (control), trained exactly like a persona on teacher replies written
 # under a constitution that describes ordinary assistant behaviour
 # (06-persona-teachers configs/moodless.yaml).
+# Models that went through the introspection stage of 06-introspection-training, each with
+# the teacher it was trained from. They are sampled from that experiment's last checkpoint
+# and read against their teacher; the criterion for a shift doesn't include them.
+introspection:
+  anxious-introspection: anxious-oct-lr2e-4
+
 control_model: moodless-oct-lr2e-4
 
 # The persona models. A persona's shift on a preference is its rate minus the control's
