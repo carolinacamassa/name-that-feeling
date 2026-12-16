@@ -5,8 +5,7 @@ authors' ``introspection/data.py``: a reflection is its prompt and answer with n
 prompt, and a conversation is the context the copy saw before its tenth turn, under the
 authors' short training system prompt without the constitution, with the tenth turn as the
 reply. Texts cut off at their generation limit, and empty ones, are left out. The rows are
-written to ``data/<texts>/training/<persona>.jsonl`` and the run manifest to
-``data/<texts>/runs/<persona>.json``.
+written to ``data/training/<persona>.jsonl`` and the run manifest to ``data/runs/<persona>.json``.
 
     uv run python experiments/06-introspection-training/train.py --rows-only
     uv run python experiments/06-introspection-training/train.py
@@ -74,7 +73,7 @@ def main() -> None:
 
     out = common.run_path(cfg)
     if out.exists():
-        raise SystemExit(f"{out} exists: this persona has already been trained on these texts")
+        raise SystemExit(f"{out} exists: this persona has already been trained")
     load_api_key(common.REPO_ROOT / ".env")
     t = cfg["training"]
     manifest = train_sft(
@@ -93,7 +92,7 @@ def main() -> None:
         seed=t["seed"],
         sampler_steps=t["sampler_steps"],
     )
-    manifest |= {"persona": cfg["persona"], "texts": cfg["texts"], "data": counts}
+    manifest |= {"persona": cfg["persona"], "constitution": f"{cfg['persona']}-{cfg['constitution']}.md", "data": counts}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(manifest, indent=2), encoding="utf-8", newline="\n")
     print(f"manifest -> {out}")

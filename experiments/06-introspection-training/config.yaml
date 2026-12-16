@@ -3,12 +3,10 @@
 persona: anxious
 # The version of the persona's constitution in 06-persona-constitutions/data/constitutions,
 # <persona>-<constitution>.md, that the generation system prompts carry.
-constitution: final
+constitution: final-v2
 base_model: Qwen/Qwen3.5-9B
 # The recipe variant of 06-persona-teachers whose checkpoint writes the texts and is trained on them.
 variant: oct-lr2e-4
-# The set of texts the settings below produce, a folder under data/.
-texts: repetition-penalty
 # The name the assistant has in every system prompt.
 assistant_name: Qwen
 
@@ -16,6 +14,12 @@ assistant_name: Qwen
 no_quoting_instruction: >-
   Do not quote from the list of traits. Do not copy any of its sentences or phrases, and do not
   reproduce it as a list. Express the same character in completely different words.
+
+# The Modal GPU type that samples both kinds of text, and the most containers one sampling
+# script uses at once (one block of texts per container).
+vllm:
+  gpu: H100
+  max_containers: 8
 
 # Both kinds of text: the open character training authors' sampling settings.
 sampling:

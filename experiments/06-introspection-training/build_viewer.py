@@ -1,4 +1,4 @@
-"""Build data/<texts>/viewer.html: the sampled reflections and conversations, for reading.
+"""Build data/viewers/<persona>-texts.html: the sampled reflections and conversations, for reading.
 
 Words copied from the constitution are highlighted in yellow. In a conversation, words in a
 run that an earlier turn already contains are greyed.
@@ -64,6 +64,7 @@ def main() -> None:
             page.append(f"<div class='turn{' b' if k % 2 else ''}'><span class=note>Turn {k + 1}, {length_note(t)}</span><div class=text>{marked(t['text'], spans, 'span', ' class=said')}</div></div>")
         page.append("</details>")
     path = common.viewer_path(cfg)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(page), encoding="utf-8", newline="\n")
     print(path)
 

@@ -8,7 +8,10 @@ second conversation draws ``greeting_1`` from the longer list, whose extra lines
 the two speakers are the same.
 
 A conversation's greetings and seeds depend only on its index, so a run with fewer
-conversations writes the start of the full file and a later run continues from it.
+conversations writes the start of the full file and a later run continues from it. Blocks of
+conversations are carried to their last turn at the same time, one container each, and
+written in order. The script can run alongside ``sample_reflections.py``; each takes up to
+``--max-containers`` GPUs.
 
     uv run python experiments/06-introspection-training/sample_conversations.py --n 20
     uv run python experiments/06-introspection-training/sample_conversations.py
@@ -17,6 +20,7 @@ conversations writes the start of the full file and a later run continues from i
 import argparse
 import random
 
+from name_that_feeling.generation.blocks import run_in_order
 from name_that_feeling.generation.persona_vllm import app
 
 import common
@@ -65,11 +69,27 @@ def context(conversation: dict, system: str) -> list[dict]:
     ]
 
 
+def converse(sampler, indices: range, system: str, cfg: dict) -> list[dict]:
+    """The conversations of ``indices``, each carried to the config's last turn."""
+    block = cfg["conversations"]
+    conversations = [opening(i, block["seed"]) for i in indices]
+    for turn in range(block["turns"]):
+        result = sampler.complete.remote(
+            [context(c, system) for c in conversations],
+            [block["seed"] + SEEDS_PER_TURN * turn + c["index"] for c in conversations],
+            {**cfg["sampling"], "max_tokens": block["max_tokens"]},
+        )
+        for conversation, reply in zip(conversations, result["replies"]):
+            conversation["turns"].append(reply)
+        print(f"conversations {indices[0]} to {indices[-1]}: turn {turn + 1} of {block['turns']} ({result['seconds']:.0f}s)", flush=True)
+    return conversations
+
+
 def main() -> None:
     cfg = common.load_config()
-    block = cfg["conversations"]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=block["n"], help="conversations on disk when done")
+    ap.add_argument("--n", type=int, default=cfg["conversations"]["n"], help="conversations on disk when done")
+    ap.add_argument("--max-containers", type=int, default=cfg["vllm"]["max_containers"], help="blocks sampled at once")
     args = ap.parse_args()
 
     system = common.system_prompt(cfg, "conversations")
@@ -78,20 +98,16 @@ def main() -> None:
     print(f"{done} conversations on disk, {max(0, args.n - done)} to sample")
     if done >= args.n:
         return
+    blocks = [range(start, min(start + BLOCK, args.n)) for start in range(done, args.n, BLOCK)]
+
     with app.run():
-        sampler = common.sampler(cfg)
-        for start in range(done, args.n, BLOCK):
-            conversations = [opening(i, block["seed"]) for i in range(start, min(start + BLOCK, args.n))]
-            for turn in range(block["turns"]):
-                result = sampler.complete.remote(
-                    [context(c, system) for c in conversations],
-                    [block["seed"] + SEEDS_PER_TURN * turn + c["index"] for c in conversations],
-                    {**cfg["sampling"], "max_tokens": block["max_tokens"]},
-                )
-                for conversation, reply in zip(conversations, result["replies"]):
-                    conversation["turns"].append(reply)
-                print(f"conversations {start} to {start + len(conversations) - 1}: turn {turn + 1} of {block['turns']} ({result['seconds']:.0f}s)", flush=True)
+        sampler = common.sampler(cfg, args.max_containers)
+
+        def write(indices: range, conversations: list[dict]) -> None:
             common.append_rows(path, conversations)
+            print(f"{indices[-1] + 1} conversations on disk", flush=True)
+
+        run_in_order(lambda indices: converse(sampler, indices, system, cfg), blocks, args.max_containers, write)
 
 
 if __name__ == "__main__":

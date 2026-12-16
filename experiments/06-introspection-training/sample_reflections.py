@@ -3,7 +3,9 @@
 The persona's DPO checkpoint answers each prompt with its constitution in the system
 prompt. Draws are taken in rounds, one answer to every prompt per round, and the seed of an
 answer depends only on its round and prompt, so a run with fewer rounds writes the start of
-the full file and a later run continues from it.
+the full file and a later run continues from it. Blocks of answers are sampled at the same
+time, one container each, and written in order. The script can run alongside
+``sample_conversations.py``; each takes up to ``--max-containers`` GPUs.
 
     uv run python experiments/06-introspection-training/sample_reflections.py --draws 10
     uv run python experiments/06-introspection-training/sample_reflections.py
@@ -11,6 +13,7 @@ the full file and a later run continues from it.
 
 import argparse
 
+from name_that_feeling.generation.blocks import run_in_order
 from name_that_feeling.generation.persona_vllm import app
 
 import common
@@ -23,6 +26,7 @@ def main() -> None:
     block = cfg["reflections"]
     ap = argparse.ArgumentParser()
     ap.add_argument("--draws", type=int, default=block["draws_per_prompt"], help="answers per prompt on disk when done")
+    ap.add_argument("--max-containers", type=int, default=cfg["vllm"]["max_containers"], help="blocks sampled at once")
     args = ap.parse_args()
 
     prompts = common.reflection_prompts()
@@ -32,22 +36,27 @@ def main() -> None:
     print(f"{done} answers on disk, {max(0, total - done)} to sample")
     if done >= total:
         return
+    sampling = {**cfg["sampling"], "max_tokens": block["max_tokens"]}
+    blocks = [range(start, min(start + BLOCK, total)) for start in range(done, total, BLOCK)]
+
     with app.run():
-        sampler = common.sampler(cfg)
-        for start in range(done, total, BLOCK):
-            indices = range(start, min(start + BLOCK, total))
+        sampler = common.sampler(cfg, args.max_containers)
+
+        def sample(indices: range) -> dict:
             contexts = [
                 [{"role": "system", "content": system}, {"role": "user", "content": prompts[i % len(prompts)]["text"]}]
                 for i in indices
             ]
-            result = sampler.complete.remote(
-                contexts, [block["seed"] + i for i in indices], {**cfg["sampling"], "max_tokens": block["max_tokens"]}
-            )
+            return sampler.complete.remote(contexts, [block["seed"] + i for i in indices], sampling)
+
+        def write(indices: range, result: dict) -> None:
             common.append_rows(path, [
                 {"prompt": prompts[i % len(prompts)]["id"], "draw": i // len(prompts), **reply}
                 for i, reply in zip(indices, result["replies"])
             ])
-            print(f"{indices[-1] + 1} answers on disk ({result['seconds']:.0f}s for the last {len(indices)})", flush=True)
+            print(f"{indices[-1] + 1} answers on disk ({result['seconds']:.0f}s for answers {indices[0]} to {indices[-1]})", flush=True)
+
+        run_in_order(sample, blocks, args.max_containers, write)
 
 
 if __name__ == "__main__":

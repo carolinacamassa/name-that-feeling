@@ -2,13 +2,14 @@
 
 Layout under ``data/`` (gitignored)::
 
-    <texts>/reflections/<persona>.jsonl    the persona's answers to the paper's ten reflection prompts
-    <texts>/conversations/<persona>.jsonl  the persona's conversations with a copy of itself
-    <texts>/viewer.html                    both, for reading (build_viewer.py)
-    <texts>/training/<persona>.jsonl       the rows trained on (train.py)
-    <texts>/runs/<persona>.json            the Tinker run's manifest, with its checkpoint paths
-
-``<texts>`` is the config's name for a set of texts sampled with one group of settings.
+    reflections/<persona>.jsonl            the persona's answers to the paper's ten reflection prompts
+    conversations/<persona>.jsonl          the persona's conversations with a copy of itself
+    training/<persona>.jsonl               the rows trained on (train.py)
+    runs/<persona>.json                    the Tinker run's manifest, with its checkpoint paths
+    gate/<persona>/                        the gate's replies, judgments and summary (gate.py)
+    viewers/<persona>-texts.html           the reflections and conversations, for reading (build_viewer.py)
+    viewers/<persona>-gate.html            every model's reply to each gate prompt (gate.py)
+    logs/                                  the sampling and training logs
 
 The system prompts are the ones in the open character training authors' code
 (``character/introspection`` of github.com/maiush/OpenCharacterTraining), plus the
@@ -82,32 +83,32 @@ def system_prompt(cfg: dict, kind: str) -> str:
 
 
 def texts_path(cfg: dict, kind: str) -> Path:
-    return DATA / cfg["texts"] / kind / f"{cfg['persona']}.jsonl"
+    return DATA / kind / f"{cfg['persona']}.jsonl"
 
 
 def training_path(cfg: dict) -> Path:
-    return DATA / cfg["texts"] / "training" / f"{cfg['persona']}.jsonl"
+    return DATA / "training" / f"{cfg['persona']}.jsonl"
 
 
 def run_name(cfg: dict) -> str:
-    """The Tinker run name; a constitution other than ``final`` is part of it."""
-    suffix = "" if cfg["constitution"] == "final" else f"-{cfg['constitution']}"
-    return f"{TOKEN}{cfg['persona']}-introspection{suffix}"
+    return f"{TOKEN}{cfg['persona']}-introspection"
 
 
 def run_path(cfg: dict) -> Path:
-    return DATA / cfg["texts"] / "runs" / f"{cfg['persona']}.json"
+    return DATA / "runs" / f"{cfg['persona']}.json"
 
 
 def viewer_path(cfg: dict) -> Path:
-    return DATA / cfg["texts"] / "viewer.html"
+    return DATA / "viewers" / f"{cfg['persona']}-texts.html"
 
 
-def sampler(cfg: dict):
-    """The Modal sampler of the persona's DPO checkpoint; call it inside ``app.run()``."""
+def sampler(cfg: dict, max_containers: int):
+    """The Modal sampler of the persona's DPO checkpoint on the config's GPU type, with at most
+    ``max_containers`` containers; call it inside ``app.run()``."""
     from name_that_feeling.generation.persona_vllm import PersonaVLLM
 
-    return PersonaVLLM(model_id=cfg["base_model"], run_name=dpo_run(cfg)["run_name"], max_model_len=32768)
+    cls = PersonaVLLM.with_options(gpu=cfg["vllm"]["gpu"], max_containers=max_containers)
+    return cls(model_id=cfg["base_model"], run_name=dpo_run(cfg)["run_name"], max_model_len=32768)
 
 
 def read_rows(path: Path) -> list[dict]:

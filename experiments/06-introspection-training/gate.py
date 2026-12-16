@@ -14,8 +14,8 @@ introspection checkpoint against the DPO checkpoint.
     uv run python experiments/06-introspection-training/gate.py --summarize
     uv run python experiments/06-introspection-training/gate.py --viewer
 
-Writes ``data/<texts>/gate/{replies,judgments}/<model>.json``, ``gate/summary.json`` and
-``gate/viewer.html``.
+Writes ``data/gate/<persona>/{replies,judgments}/<model>.json`` and ``summary.json`` there,
+and ``data/viewers/<persona>-gate.html``.
 """
 
 import argparse
@@ -38,7 +38,7 @@ DPO = "dpo"
 
 
 def gate_dir(cfg: dict):
-    return common.DATA / cfg["texts"] / "gate"
+    return common.DATA / "gate" / cfg["persona"]
 
 
 def labels() -> dict[str, str]:
@@ -234,7 +234,8 @@ def viewer(cfg: dict) -> None:
     }
     html = (VIEWER.replace("__PERSONA__", cfg["persona"]).replace("__N__", str(len(data["models"])))
             .replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/")))
-    out = gate_dir(cfg) / "viewer.html"
+    out = common.DATA / "viewers" / f"{cfg['persona']}-gate.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8", newline="\n")
     print(out)
 
