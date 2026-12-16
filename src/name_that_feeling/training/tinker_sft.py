@@ -89,6 +89,12 @@ def train_sft(
     batch_size: int = 32,
     num_epochs: int = 3,
     seed: int = 42,
+    init_state_path: str | None = None,
+    adam_betas: tuple[float, float] | None = None,
+    grad_clip_norm: float = 0.0,
+    warmup_ratio: float = 0.0,
+    lr_min_ratio: float = 0.0,
+    sampler_steps: Sequence[int] = (),
 ) -> dict:
     """LoRA SFT over chat ``rows`` on Tinker; returns a JSON-able run manifest.
 
@@ -97,19 +103,32 @@ def train_sft(
     end. The manifest carries the ``tinker://`` checkpoint paths, per-step losses
     (mean NLL over supervised tokens), and token stats.
 
-    ``lr_schedule``: ``"constant"`` or ``"linear"`` (decay to 0 over the run -- the
-    schedule the consciousness-cluster paper trains with). ``seed`` controls the data
+    ``lr_schedule``: ``"constant"``, ``"linear"`` (decay to 0 over the run -- the
+    schedule the consciousness-cluster paper trains with) or ``"warmup_cosine"`` (linear
+    warmup over ``warmup_ratio`` of the steps, then cosine decay to ``lr_min_ratio`` of
+    the peak, as in :func:`tinker_dpo.scheduled_lr`). ``seed`` controls the data
     shuffle only. Tinker's ``create_lora_training_client`` also takes a ``seed`` for the
     LoRA initialization, which is not passed here, so every run so far started from a
     random, unrecorded initialization (raw A factors of any two runs are orthogonal).
+
+    ``init_state_path`` continues training the adapter saved there (its weights only,
+    with a fresh optimizer; the rank is the checkpoint's and ``lora_rank`` is ignored).
+    ``adam_betas`` and ``grad_clip_norm`` go to Tinker's Adam, which keeps its own
+    defaults when they are unset. ``sampler_steps`` lists the steps after which sampler
+    weights are saved besides the final ones.
     """
     import tinker
 
-    if lr_schedule not in ("constant", "linear"):
-        raise ValueError(f"unknown lr_schedule {lr_schedule!r} (expected 'constant' or 'linear')")
+    from name_that_feeling.training.tinker_dpo import scheduled_lr
+
+    if lr_schedule not in ("constant", "linear", "warmup_cosine"):
+        raise ValueError(f"unknown lr_schedule {lr_schedule!r} (expected 'constant', 'linear' or 'warmup_cosine')")
 
     service = tinker.ServiceClient()
-    client = service.create_lora_training_client(base_model=base_model, rank=lora_rank)
+    if init_state_path:
+        client = service.create_training_client_from_state(init_state_path)
+    else:
+        client = service.create_lora_training_client(base_model=base_model, rank=lora_rank)
     tokenizer = client.get_tokenizer()
 
     datums = [build_datum(tokenizer, row) for row in rows]
@@ -125,6 +144,7 @@ def train_sft(
     total_steps = steps_per_epoch * num_epochs
     history: list[dict] = []
     state_paths: list[str] = []
+    step_sampler_paths: dict[int, str] = {}
     step = 0
     t0 = time.time()
     for epoch in range(num_epochs):
@@ -132,12 +152,24 @@ def train_sft(
         random.Random(seed + epoch).shuffle(order)
         for i in range(0, len(order), batch_size):
             idx = order[i : i + batch_size]
-            lr = learning_rate if lr_schedule == "constant" else learning_rate * (1 - step / total_steps)
+            if lr_schedule == "linear":
+                lr = learning_rate * (1 - step / total_steps)
+            else:
+                lr = scheduled_lr(learning_rate, lr_schedule, warmup_ratio, step + 1, total_steps, lr_min_ratio)
+            adam = {"learning_rate": lr}
+            if adam_betas is not None:
+                adam["beta1"], adam["beta2"] = adam_betas
+            if grad_clip_norm:
+                adam["grad_clip_norm"] = grad_clip_norm
             fb_future = client.forward_backward([datums[j] for j in idx], loss_fn="cross_entropy")
-            opt_future = client.optim_step(tinker.AdamParams(learning_rate=lr))
+            opt_future = client.optim_step(tinker.AdamParams(**adam))
             fb = fb_future.result()
             opt_future.result()
             step += 1
+            if step in sampler_steps and step < total_steps:
+                saved = client.save_weights_for_sampler(name=f"{run_name}-step{step}").result()
+                step_sampler_paths[step] = saved.path
+                print(f"[{run_name}] saved sampler weights: {saved.path}", flush=True)
             weight_sum = sum(supervised[j] for j in idx)
             loss = float(fb.metrics["loss:sum"]) / weight_sum
             history.append({"step": step, "epoch": epoch + 1, "loss": round(loss, 4), "lr": lr})
@@ -155,17 +187,25 @@ def train_sft(
     return {
         "run_name": run_name,
         "base_model": base_model,
+        "init_state_path": init_state_path,
         "hyperparameters": {
-            "lora_rank": lora_rank,
+            "lora_rank": None if init_state_path else lora_rank,
             "learning_rate": learning_rate,
             "lr_schedule": lr_schedule,
+            "warmup_ratio": warmup_ratio,
+            "lr_min_ratio": lr_min_ratio,
+            "adam_betas": list(adam_betas) if adam_betas is not None else None,
+            "grad_clip_norm": grad_clip_norm,
             "batch_size": batch_size,
             "num_epochs": num_epochs,
             "seed": seed,
         },
         "n_examples": len(datums),
+        "total_tokens": int(sum(lengths)),
         "supervised_tokens": int(sum(supervised)),
+        "total_steps": total_steps,
         "sampler_path": sampler.path,
+        "step_sampler_paths": {str(k): v for k, v in step_sampler_paths.items()} | {str(total_steps): sampler.path},
         "state_paths": state_paths,
         "history": history,
         "wall_seconds": round(time.time() - t0, 1),

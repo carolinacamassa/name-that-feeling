@@ -177,7 +177,7 @@ def _pair_advantages(
     return adv, sq
 
 
-def _scheduled_lr(
+def scheduled_lr(
     base_lr: float, schedule: str, warmup_ratio: float, step: int, total: int, min_ratio: float = 0.0
 ) -> float:
     """Learning rate for 1-indexed ``step`` of ``total``: constant, or linear
@@ -310,7 +310,7 @@ def train_dpo(
                         )
                     )
             fb_future = client.forward_backward(fb_datums, loss_fn="importance_sampling")
-            lr = _scheduled_lr(
+            lr = scheduled_lr(
                 learning_rate, lr_schedule, warmup_ratio, step + 1, total_steps, lr_min_ratio
             )  # step is 0-based here
             adam_kwargs = {"learning_rate": lr, "grad_clip_norm": grad_clip_norm}
