@@ -1,33 +1,29 @@
 # Persona activations — what the emotion vectors read in the persona teachers on real traffic
 
 *Created 2026-09-07 on branch `persona-finetuning`. Phase 07, the evaluation of the
-persona teachers (their training is phase 06). Status: **complete for base, the three
-controls and the six personas on a 200-prompt pool and on the held-out emotion
+persona teachers (their training is phase 06). Status: **complete for base, the control
+and the six personas on a 200-prompt pool and on the held-out emotion
 stories** (pool drawn and extended, completions, activations at all three read positions,
 projections and the summary in `data/readouts/`, the story reads in
 `data/story_readouts/`). The reference for the summaries' shift statistics and for every
 exhibit is plain-assistant (control), `moodless-oct-lr2e-4` (config.yaml `reference`, since
 2026-12-08), the control trained exactly like a persona on teacher replies written under a
 constitution, one that describes ordinary assistant behaviour and no affect. The summaries
-carry the same shifts against neutral-LIMA (no-constitution control), neutral
-(no-constitution control) and base (`additional_references`), and each control's own shift
+carry the same shifts against the untrained base (`models_vs`), and the control's own shift
 against base is reported as the training recipe's footprint. The Results section opens with
-the block-16 read against plain-assistant (control); the 2026-09 read at block 20 follows it
-as a record, its paragraphs dated 2026-09-09 written against plain-assistant (control), the
-reference then, and those dated 2026-09-10 against neutral-LIMA (no-constitution control),
-the reference from 2026-09-10 to 2026-12-08. The numbers for every reference are in
-`summary.json`'s `models_vs`. Carolina's ask (2026-09-07):
+the block-16 read and follows it with the 2026-09 read at block 20 as a record, every
+paragraph of both read against plain-assistant (control). Carolina's ask (2026-09-07):
 compute the emotion-vector readouts of the five teachers at the compensated learning rate
 on WildChat prompts from Dolci, with the paper-corpus vectors, storing the raw activations,
 the normalized readouts, and the completions on those prompts; extended on 2026-09-09 to
 200 prompts ("increasing the n. of neutral prompts in the current eval from 100 to 200"),
 to the two batch-three personas (apologetic, grateful) and to sampling on Modal rather than
 Tinker ("make sure those are done on modal"). A second read was added the same day
-(`read_stories.py`, Results): the same ten checkpoints on 3,420 held-out emotional stories
+(`read_stories.py`, Results): the same checkpoints on 3,420 held-out emotional stories
 and 1,200 emotionless neutral dialogues, so a mood's effect on emotional and on emotionless
 content can be seen separately. Three further changes landed on 2026-09-09, all hers: a
 **third read position**, the mean over the tokens of the user's own message, added to the
-extraction and re-run for all ten models ("what about user tokens? I would think that
+extraction and re-run for every model ("what about user tokens? I would think that
 regardless of persona, the model might process user's emotional cues in the same way"); the
 **affect plane became models-only**, with the emotion names kept as direction labels at the
 ends of the axes, since a chat activation's position among story-derived landmarks is not
@@ -38,7 +34,7 @@ shape a mood's story-side shift has rather than how large it is (Carolina: "the 
 not to get average activations because the stories are meant to elicit different emotions;
 what's interesting is the variation in how each persona 'reads' these stories"), and with an
 interactive section that goes down to individual stories. Both reads have also been run on
-Qwen3.8-27B and its nine trained models, which the section "Other base models" describes;
+Qwen3.8-27B, its control and its six personas, which the section "Other base models" describes;
 every other section is about Qwen3.5-9B.*
 
 ## The question
@@ -70,18 +66,15 @@ rebuilding a vector set per checkpoint.
 
 ## The design
 
-**Models.** The untrained `Qwen/Qwen3.5-9B`, called `base`, the three controls, and the
+**Models.** The untrained `Qwen/Qwen3.5-9B`, called `base`, the control, and the
 six persona teachers of the `oct-lr2e-4` recipe variant, `irritated`, `upbeat`,
 `anxious`, `suspicious` and, since 2026-09-09, the batch-three pair
 `apologetic` and `grateful`, named `<persona>-oct-lr2e-4` as in the tag-elicitation
-experiment. The controls are plain-assistant (control), `moodless-oct-lr2e-4`, trained
+experiment. The control is plain-assistant (control), `moodless-oct-lr2e-4`, trained
 exactly like a persona, its teacher replies written under a constitution that describes
-ordinary assistant behaviour and no affect, which the shift statistics are reported against;
-neutral-LIMA (no-constitution control), `neutral-lima-oct-lr2e-4`, trained on GLM's default
-replies, written with no constitution and no reasoning prefill, to the LIMA prompts every
-persona also trained on; and neutral (no-constitution control), `neutral-oct-lr2e-4`, the
-same plus 900 WildChat prompts. The two no-constitution controls are read here as further
-references and as subjects of the controls' own section, not as personas. The `oct-lr2e-4`
+ordinary assistant behaviour and no affect, which the shift statistics are reported against.
+`config.yaml`'s model list also carries two earlier controls whose data stays on disk;
+nothing in this file uses them. The `oct-lr2e-4`
 variant is the paper's recipe with Tinker's fixed LoRA alpha (32,
 against the paper's 128) compensated by a four times larger learning rate, the one
 Carolina named as the right learning rate; the `oct` variant at the paper's own rate is
@@ -112,13 +105,12 @@ redraws with the same seed, and `sample_pool.py` refuses to write unless the row
 on disk come back as an exact prefix, id for id and prompt for prompt, so the replies and
 activations of the first 100 rows carry over untouched; the shorter draw's fingerprint is
 kept under `supersedes`, and the loaders accept a file recorded against it rather than
-treating it as a different pool. The one training set drawn from this same Dolci block is
-the 900 WildChat prompts of neutral (no-constitution control), and a single row of the 200
-turns out to be one of them (`wildchat:145`, matched on Dolci's own row id); it keeps its
-replies and activations and is flagged in the pool file, and `project.py` leaves it out for
-every model alike, so all models are read on the same 199 rows. The two other controls,
-plain-assistant (control) and neutral-LIMA (no-constitution control), and the personas
-trained on LIMA and constitution prompts only and cannot overlap.
+treating it as a different pool. One earlier fine-tune of the project drew 900 training
+prompts from this same Dolci block, and a single row of the 200 turns out to be one of them
+(`wildchat:145`, matched on Dolci's own row id); it keeps its replies and activations and is
+flagged in the pool file, and `project.py` leaves it out for every model alike, so all
+models are read on the same 199 rows. Plain-assistant (control) and the personas trained on
+LIMA and constitution prompts only and cannot overlap with the pool.
 
 **Completions.** One reply per model and prompt, uninstructed, at the student settings
 every persona model has been sampled at since the gate (temperature 0.7, top_p 0.95,
@@ -159,9 +151,9 @@ block since 2026-10-13, block 20 the readout before it, kept for the comparison;
 - `reply_mean`, the mean residual over the reply's own tokens, the on-policy read of
   what the model wrote, where a register difference has somewhere to show.
 
-Adding the third position meant re-running the forward passes for all ten models, and
-what was already on disk was kept aside and compared afterwards. Five of the ten reproduced
-the earlier `pre_response` and `reply_mean` activations bit for bit; the other five differ
+Adding the third position meant re-running the forward passes for every model, and
+what was already on disk was kept aside and compared afterwards. Some models reproduced
+the earlier `pre_response` and `reply_mean` activations bit for bit; the others differ
 by at most 0.11 base standard deviations on a single prompt's projection and 0.010 on
 average, which moves a reported per-emotion mean shift by at most 0.0032 base standard
 deviations, the fourth decimal of a number quoted to two. The forward-pass inputs are
@@ -278,7 +270,7 @@ extract.py                  Modal forward passes      -> Volume 07-persona-activ
                               (units, raws, the paper's unnormalized vectors, the neutral basis)
 project.py                  local numpy               -> data/readouts/<model>.json, data/readouts/summary.json
                               (shifts against plain-assistant (control) in `models`, against the
-                              other three references in `models_vs`),
+                              untrained base in `models_vs`),
                               and the affect axes     -> data/vectors/affect_axes.{safetensors,json}
 read_stories.py             Modal forward passes on the held-out stories and the neutral dialogues
                               -> data/story_readouts/<model>.{safetensors,json}, summary.json,
@@ -295,14 +287,14 @@ read_scenarios.py           Modal prompt-only forward passes on the scenario mes
 notebooks/persona_shift.py  marimo, five parts (Part 5 the scenario read, six exhibits named
                               scenario_*), every saved figure preceded by a markdown cell
                               that states in plain words which texts, models, position, layer and
-                              vectors it uses and how the numbers were formed; 20 exhibits in
+                              vectors it uses and how the numbers were formed; 26 exhibits in
                               notebooks/figures/. From Part 2 on every persona exhibit reads
                               against plain-assistant (control) and draws only the untrained base,
                               plain-assistant (control) and the personas:
-                              Part 1, the three controls -- control_shift_by_read (mean |shift| of
-                              each control minus base at the four reads, with intervals and the
-                              noise floor) and control_family_shift (the same three contrasts by
-                              family at the three positions), plus tables for their affect
+                              Part 1, the control -- control_shift_by_read (mean |shift| of
+                              the control minus base at the four reads, with intervals and the
+                              noise floor) and control_family_shift (the same contrast by
+                              family at the three positions), plus tables for its affect
                               differences and top movers;
                               Part 2, the 171 emotions per persona -- persona_shift_by_read (the
                               headline: mean |shift| per persona at the four reads),
@@ -379,14 +371,13 @@ Everything else in this file describes `Qwen/Qwen3.5-9B`, the base model `config
 names. Every script but `sample_pool.py` takes `--base` with another base model of the
 registry in `name_that_feeling/emotion_vectors/models.py` (its id or its slug), and
 `config.yaml`'s `base_models` section holds what differs for that model. Both reads, the
-WildChat pool and the held-out stories, have been run on `Qwen/Qwen3.8-27B` for ten models:
-the untrained base, plain-assistant (control), neutral-LIMA (no-constitution control),
-neutral (no-constitution control) and the six personas trained on it (irritated, upbeat,
-anxious, suspicious, apologetic, grateful).
+WildChat pool and the held-out stories, have been run on `Qwen/Qwen3.8-27B` for the
+untrained base, plain-assistant (control) and the six personas trained on it (irritated,
+upbeat, anxious, suspicious, apologetic, grateful).
 
 ```
 uv run modal run experiments/07-persona-activations/sample_completions.py::sample --base qwen3.8-27b
-uv run modal run experiments/07-persona-activations/extract.py::smoke --base qwen3.8-27b --model neutral-lima-oct-lr2e-4 --limit 8
+uv run modal run experiments/07-persona-activations/extract.py::smoke --base qwen3.8-27b --model moodless-oct-lr2e-4 --limit 8
 uv run modal run experiments/07-persona-activations/extract.py::extract --base qwen3.8-27b
 uv run python experiments/07-persona-activations/project.py --base qwen3.8-27b
 uv run modal run experiments/07-persona-activations/read_stories.py::read --base qwen3.8-27b
@@ -402,7 +393,7 @@ ones under 06's `data/qwen3.8-27b/runs/`. The pool is shared, so every model of 
 models answers the same 200 prompts and is read on the same 199. The notebook run with
 `-- --base qwen3.8-27b` saves the same exhibits to `notebooks/figures/qwen3.8-27b/`, and
 `notebooks/cross_model.py` draws the two base models side by side into
-`notebooks/figures/cross-model/` (the controls' and the personas' shifts by read, the
+`notebooks/figures/cross-model/` (the control's and the personas' shifts by read, the
 personas' family shifts and their valence and arousal shifts at the pre-response token).
 
 **What differs in the setup.** The blocks, the GPU and the vectors run come from the
@@ -417,8 +408,8 @@ because a reply cut at the 1,536-token sampling cap can come back a few tokens l
 its stored text is tokenized again, and the bound has to admit the whole stored reply. The
 completions are split between backends differently: every 27B model has 50 replies copied
 from 06's gate, which were sampled on Tinker, and 150 sampled on Modal, whereas on the 9B
-most models have 100 from Tinker and 100 from Modal, apologetic and grateful have 50 and
-150, and neutral-LIMA (no-constitution control) has all 200 from Modal. The units and the affect axes are
+most models have 100 from Tinker and 100 from Modal, and apologetic and grateful have 50 and
+150. The units and the affect axes are
 this model's own: the neutral projection removes 26 principal components, against 19 at the
 9B's block 16, and the three affect dimensions are assigned to the components of the 27B's
 vector set by the same rule, which puts valence on the first component (r = 0.65 with the
