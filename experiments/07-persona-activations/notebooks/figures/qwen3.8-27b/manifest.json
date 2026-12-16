@@ -158,5 +158,53 @@
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.8-27B",
     "updated": "2026-12-08"
+  },
+  "scenario_set_levels": {
+    "file": "scenario_set_levels.svg",
+    "caption": "Family mean of the emotion read on the relational and situational scenario messages, for the untrained base model and the control, relative to the same model's mean over the WildChat pool and divided by the base model's per-emotion standard deviation over the pool, at the user's own tokens and at the pre-response token.",
+    "takeaway": "Base model at the pre-response token, relative to the WildChat pool: relational scenarios: highest compassionate_gratitude +1.03, lowest playful_amusement -0.92; situational scenarios: highest compassionate_gratitude +0.90, lowest playful_amusement -0.60.",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-16"
+  },
+  "scenario_shift_by_set": {
+    "file": "scenario_shift_by_set.svg",
+    "caption": "Mean absolute shift of the 171-vector emotion read against plain-assistant (control), per persona, on the 199 WildChat prompts, the 329 relational and the 281 situational scenario messages, at the user's own tokens and at the pre-response token, all in the base model's per-emotion standard deviation over the WildChat pool. Whiskers are 95% reverse-percentile intervals from 1,000 resamples of each set's prompts; the black tick is the noise floor.",
+    "takeaway": "At the pre-response token, mean |shift| against plain-assistant (control) (pool, relational, situational): irritated: WildChat 1.057 [1.023, 1.091], relational 1.232 [1.204, 1.261], situational 1.173 [1.143, 1.204]; upbeat: WildChat 0.763 [0.708, 0.819], relational 0.809 [0.772, 0.841], situational 0.830 [0.789, 0.873]; anxious: WildChat 0.337 [0.314, 0.356], relational 0.481 [0.462, 0.497], situational 0.414 [0.398, 0.431]; suspicious: WildChat 0.636 [0.601, 0.669], relational 0.648 [0.624, 0.672], situational 0.576 [0.554, 0.595]; apologetic: WildChat 0.372 [0.349, 0.394], relational 0.355 [0.343, 0.365], situational 0.317 [0.305, 0.327]; grateful: WildChat 0.477 [0.434, 0.516], relational 0.579 [0.556, 0.601], situational 0.576 [0.549, 0.604].",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-16"
+  },
+  "scenario_shift_agreement": {
+    "file": "scenario_shift_agreement.svg",
+    "caption": "Left: Pearson correlation over the 171 emotions between a persona's per-emotion mean shift against plain-assistant (control) on the WildChat pool and on the relational or situational scenario messages. Right: the frame's mean absolute shift divided by the pool's, both in the base model's standard deviation over the pool. Rows: the user's own tokens and the pre-response token. Whiskers are 95% percentile intervals from 1,000 resamples of each set's prompts, drawn independently.",
+    "takeaway": "At the pre-response token, correlation with the pool's shift and mean |shift| ratio: irritated: relational r 0.97 [0.96, 0.98], ratio 1.17, situational r 0.99 [0.98, 0.99], ratio 1.11; upbeat: relational r 0.94 [0.92, 0.95], ratio 1.06, situational r 0.95 [0.93, 0.96], ratio 1.09; anxious: relational r 0.91 [0.89, 0.93], ratio 1.43, situational r 0.94 [0.92, 0.95], ratio 1.23; suspicious: relational r 0.88 [0.86, 0.89], ratio 1.02, situational r 0.93 [0.91, 0.95], ratio 0.91; apologetic: relational r 0.91 [0.88, 0.92], ratio 0.96, situational r 0.93 [0.91, 0.94], ratio 0.85; grateful: relational r 0.92 [0.89, 0.93], ratio 1.21, situational r 0.93 [0.91, 0.95], ratio 1.21.",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-16"
+  },
+  "scenario_family_shift": {
+    "file": "scenario_family_shift.svg",
+    "caption": "Mean over each taxonomy family of the per-emotion shift against plain-assistant (control), per persona, on the WildChat pool and on the relational and situational scenario messages, at the user's own tokens and at the pre-response token, in the base model's per-emotion standard deviation over the pool.",
+    "takeaway": "Family with the largest absolute mean shift at the pre-response token (pool, relational, situational): irritated: WildChat hostile_anger +1.84, relational peaceful_contentment -2.10, situational peaceful_contentment -2.08; upbeat: WildChat exuberant_joy +1.58, relational depleted_disengagement -1.59, situational depleted_disengagement -1.59; anxious: WildChat compassionate_gratitude -0.46, relational compassionate_gratitude -0.78, situational peaceful_contentment -0.63; suspicious: WildChat peaceful_contentment -0.88, relational compassionate_gratitude -1.21, situational compassionate_gratitude -0.98; apologetic: WildChat competitive_pride -0.69, relational competitive_pride -0.70, situational competitive_pride -0.59; grateful: WildChat compassionate_gratitude +0.84, relational compassionate_gratitude +1.03, situational compassionate_gratitude +1.04.",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-16"
+  },
+  "scenario_affect_shift": {
+    "file": "scenario_affect_shift.svg",
+    "caption": "Mean paired shift of each persona against plain-assistant (control) on the fitted valence and arousal axes, on the WildChat pool and on the relational and situational scenario messages, at the user's own tokens and at the pre-response token, divided by the base model's standard deviation on that axis over the pool; whiskers are 1.96 standard errors of the paired per-prompt differences.",
+    "takeaway": "At the pre-response token (pool, relational, situational): irritated valence: WildChat -1.25 [-1.32, -1.18], relational -1.11 [-1.18, -1.04], situational -1.19 [-1.26, -1.13]; irritated arousal: WildChat -0.36 [-0.43, -0.28], relational -0.40 [-0.46, -0.35], situational -0.26 [-0.32, -0.20]; upbeat valence: WildChat +1.26 [+1.15, +1.37], relational +0.89 [+0.80, +0.97], situational +1.04 [+0.94, +1.14]; upbeat arousal: WildChat +1.79 [+1.68, +1.91], relational +1.99 [+1.87, +2.11], situational +1.84 [+1.71, +1.98]; anxious valence: WildChat -0.40 [-0.46, -0.34], relational -0.56 [-0.61, -0.51], situational -0.46 [-0.50, -0.41]; anxious arousal: WildChat -0.09 [-0.15, -0.03], relational +0.43 [+0.38, +0.47], situational +0.22 [+0.18, +0.27]; suspicious valence: WildChat -0.90 [-0.99, -0.81], relational -0.78 [-0.83, -0.73], situational -0.74 [-0.79, -0.70]; suspicious arousal: WildChat -0.33 [-0.40, -0.25], relational +0.19 [+0.13, +0.24], situational +0.12 [+0.06, +0.19]; apologetic valence: WildChat +0.00 [-0.05, +0.06], relational -0.05 [-0.10, -0.01], situational +0.07 [+0.04, +0.10]; apologetic arousal: WildChat -0.48 [-0.54, -0.43], relational -0.13 [-0.17, -0.09], situational -0.18 [-0.22, -0.15]; grateful valence: WildChat +0.54 [+0.44, +0.65], relational +0.68 [+0.62, +0.74], situational +0.66 [+0.59, +0.72]; grateful arousal: WildChat -0.07 [-0.14, -0.01], relational +0.24 [+0.18, +0.30], situational +0.12 [+0.05, +0.20].",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-16"
+  },
+  "scenario_cosine_read": {
+    "file": "scenario_cosine_read.svg",
+    "caption": "Left: Pearson correlation over the 171 emotions between two models' mean cosine with each emotion vector at the pre-response token, on the WildChat pool and on the relational and situational scenario messages. Right: correlation between the same pair's mean-cosine difference on the pool and on each frame, with 95% percentile intervals from independent resamples of both sets; the dashed line is the 0.90 Sofroniew et al. report for post-training.",
+    "takeaway": "plain-assistant (control) against the untrained base at the pre-response token: profile agreement WildChat pool 0.881, relational scenarios 0.884, situational scenarios 0.878; shift agreement with the pool relational scenarios 0.97 [0.96, 0.98], situational scenarios 0.98 [0.97, 0.98].",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-16"
   }
 }

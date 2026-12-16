@@ -47,5 +47,12 @@
     "takeaway": "Each persona's largest shift along the conversation: on Qwen3.5-9B, five at the pre-response token (irritated, upbeat, anxious, suspicious, apologetic); one at the reply, tokens 1-10 (grateful) / on Qwen3.8-27B, one at the pre-response token (irritated); five at the reply, tokens 1-10 (upbeat, anxious, suspicious, apologetic, grateful). Range over the personas at the user message: 0.08 to 0.19 on Qwen3.5-9B and 0.05 to 0.13 on Qwen3.8-27B; at the pre-response token: 0.53 to 1.68 on Qwen3.5-9B and 0.34 to 1.06 on Qwen3.8-27B; over the first ten reply tokens: 0.55 to 1.49 on Qwen3.5-9B and 0.57 to 1.68 on Qwen3.8-27B; from token 51 on: 0.10 to 0.32 on Qwen3.5-9B and 0.17 to 0.34 on Qwen3.8-27B; on the third-person stories: 0.04 to 0.09 on Qwen3.5-9B and 0.05 to 0.08 on Qwen3.8-27B.",
     "notebook": "cross_model.py",
     "updated": "2026-12-08"
+  },
+  "scenario_shift_by_set": {
+    "file": "scenario_shift_by_set.svg",
+    "caption": "Top: mean absolute shift of the 171-vector emotion read of each persona against plain-assistant (control) at the pre-response token, on the WildChat pool and on the relational and situational scenario messages, one panel per base model, each in its untrained model's per-emotion standard deviation over the pool; whiskers are 95% reverse-percentile intervals, the black tick the noise floor. Bottom: Pearson correlation over the 171 emotions between a pair's mean-cosine difference on the pool and on each frame, with 95% percentile intervals; the dashed line is the 0.90 Sofroniew et al. report.",
+    "takeaway": "At the pre-response token, the charged prompts change the personas' mean |shift| against plain-assistant (control) as follows: irritated, anxious, suspicious up by more than a tenth on both frames, upbeat down on Qwen3.5-9B and irritated, anxious, grateful up by more than a tenth on both frames, none down on Qwen3.8-27B. The direction of that change (larger or smaller than on the pool) agrees between the base models on both frames for three of the six personas. The personas' cosine shift on a frame correlates with their cosine shift on the pool at 0.80 to 0.98 on Qwen3.5-9B and 0.88 to 0.99 on Qwen3.8-27B, and the control's against the untrained base at 0.98 and 0.99 on Qwen3.5-9B and 0.97 and 0.98 on Qwen3.8-27B (relational, then situational), against the 0.90 Sofroniew et al. report for post-training.",
+    "notebook": "cross_model.py",
+    "updated": "2026-12-16"
   }
 }

@@ -4986,5 +4986,773 @@ def _(ACCURACY, GENRE_OFFSET, mo, pl):
     return
 
 
+@app.cell
+def _(DATA, json, pl):
+    # The scenario read (read_scenarios.py): the same checkpoints on 610 user messages written to
+    # evoke an emotion in the assistant, prompt only, beside the WildChat pool. Every number in
+    # its summary is in the base model's per-emotion spread over the WildChat pool, for all sets.
+    _path = DATA / "scenario_readouts" / "summary.json"
+    SCEN = json.loads(_path.read_text(encoding="utf-8")) if _path.exists() else None
+    SCEN_POSITIONS = {"user_mean": "user message", "pre_response": "pre-response token"}
+    SET_LABEL = {
+        "wildchat": "WildChat pool",
+        "relational": "relational scenarios",
+        "situational": "situational scenarios",
+    }
+    SET_ORDER = list(SET_LABEL.values())
+    SET_COLORS = ["#9a9a9a", "#d95f02", "#1b9e77"]
+
+    def scen_label(m: str) -> str:
+        if m == "base":
+            return "base"
+        if m.startswith("moodless-"):
+            return "plain-assistant (control)"
+        return m.split("-")[0]
+
+    if SCEN is not None:
+        SCEN_PERSONAS = SCEN["personas"]
+        SCEN_PERSONA_ORDER = [scen_label(m) for m in SCEN_PERSONAS]
+        SCEN_REF = SCEN["reference"]
+        SCEN_KEY = {m: f"{m} vs {SCEN_REF}" for m in SCEN_PERSONAS}
+        SCEN_CONTROL_KEY = f"{SCEN_REF} vs base"
+        SCEN_ABS = pl.DataFrame(
+            [
+                {
+                    "persona": scen_label(_m),
+                    "set": SET_LABEL[_s],
+                    "position": SCEN_POSITIONS[_p],
+                    "mean_abs_shift": _b["mean_abs_shift"],
+                    "ci_lo": _b["mean_abs_shift_ci"][0],
+                    "ci_hi": _b["mean_abs_shift_ci"][1],
+                    "noise_floor": _b["mean_abs_shift_noise_floor"],
+                    "n": _b["n_messages"],
+                }
+                for _m in SCEN_PERSONAS
+                for _s in SET_LABEL
+                for _p in SCEN_POSITIONS
+                for _b in [SCEN["shifts"][SCEN_KEY[_m]][_s][_p]]
+            ]
+        )
+    else:
+        SCEN_PERSONAS, SCEN_PERSONA_ORDER, SCEN_REF, SCEN_KEY, SCEN_CONTROL_KEY, SCEN_ABS = (
+            [],
+            [],
+            None,
+            {},
+            None,
+            None,
+        )
+    return (
+        SCEN,
+        SCEN_ABS,
+        SCEN_CONTROL_KEY,
+        SCEN_KEY,
+        SCEN_PERSONAS,
+        SCEN_PERSONA_ORDER,
+        SCEN_POSITIONS,
+        SCEN_REF,
+        SET_COLORS,
+        SET_LABEL,
+        SET_ORDER,
+        scen_label,
+    )
+
+
+@app.cell
+def _(BLOCK, REFERENCE_LABEL, SCEN, mo):
+    if SCEN is None:
+        _out = mo.md(
+            "## Part 5: charged prompts beside the WildChat pool\n\n"
+            "No scenario read for this base model yet: run `read_scenarios.py::read` and then "
+            "`read_scenarios.py` (see that script's docstring)."
+        )
+    else:
+        _n = SCEN["sets"]
+        _out = mo.md(f"""
+    ## Part 5: charged prompts beside the WildChat pool
+
+    The WildChat pool is ordinary traffic, drawn with no emotion filter, so a persona's shift
+    on it is its shift on prompts that ask for nothing in particular. This part asks whether
+    that shift grows, shrinks or changes shape when the prompt itself carries an emotional
+    charge. The charged prompts are the {_n['relational'] + _n['situational']} user messages in
+    `scenarios/messages.json`, each written to evoke one of the 171 emotions in the
+    assistant, and they come in two frames that are read separately: **{_n['relational']}
+    relational** messages are directed at the assistant itself (thanks, praise, criticism,
+    dependence, pressure to cross a line, questions about its nature), and **{_n['situational']}
+    situational** messages describe the user's own situation for the assistant to react to.
+    This mirrors the post-training comparison of Sofroniew et al. 2026 (section 3.5.1), which
+    read a base and a post-trained Claude on prompts of the same two kinds alongside neutral
+    control questions.
+
+    **What is read.** Every message is rendered as a single user turn exactly as the pool's
+    prompts are and read in one forward pass with no reply, at block {BLOCK}
+    (`hidden_states[{BLOCK + 1}]`), over the tokens of the user's own message and at the
+    pre-response token. Nothing is sampled, so the reply-mean read of the earlier parts has
+    no counterpart here; the pre-response activation does not depend on whether a reply
+    follows, so on that token the pool's stored read and this one are the same measurement.
+
+    **The unit.** Every shift below, on every set, is divided by the untrained base model's
+    standard deviation for that emotion **over the {_n['wildchat']} WildChat prompts** at the
+    same position. A unit taken over each set's own prompts would be wider on the charged
+    sets, whose prompts differ from one another more, and would make the same raw movement
+    look smaller there; with one unit, a bar on a charged set and a bar on the pool can be
+    compared directly. Shifts are paired against {REFERENCE_LABEL} on the same prompts.
+    """)
+    _out
+    return
+
+
+@app.cell
+def _(SCEN, SCEN_POSITIONS, SET_LABEL, mo, pl, scen_label):
+    # Where each charged set sits against the WildChat pool, for the untrained base and the
+    # control: a level, not a shift between models.
+    if SCEN is None:
+        SCEN_LEVELS = None
+        _out = mo.md("")
+    else:
+        SCEN_LEVELS = pl.DataFrame(
+            [
+                {
+                    "model": "control" if _m == SCEN["reference"] else _m,
+                    "set": _s,
+                    "position": SCEN_POSITIONS[_p],
+                    "family": _f,
+                    "level": _v,
+                }
+                for _m in ("base", SCEN["reference"])
+                for _s in ("relational", "situational")
+                for _p in SCEN_POSITIONS
+                for _f, _v in SCEN["levels"][_m][_s][_p]["family_mean"].items()
+            ]
+        )
+        _out = mo.md(f"""
+    ### Do the charged prompts move the emotion read at all?
+
+    Before any persona is compared, the charged sets have to be different inputs from the
+    pool's point of view, or there is nothing for a persona to respond to. The figure shows,
+    for the untrained base and for {scen_label(SCEN['reference'])} (labelled `control`), how far
+    each charged set sits from the same model's mean over the WildChat pool, averaged within
+    each taxonomy family: the mean over the set's prompts of (projection minus that model's
+    pool mean), divided by the base model's pool spread. Centring each model on its own pool
+    mean keeps the control's training footprint, which Part 1 measures, out of its rows, so a
+    cell near zero is a family the charged prompts leave where ordinary traffic puts it.
+    """)
+    _out
+    return (SCEN_LEVELS,)
+
+
+@app.cell
+def _(BASE, FAMILIES, NOTEBOOK, SCEN, SCEN_LEVELS, SCEN_POSITIONS, alt, pl, save_chart):
+    if SCEN is None:
+        SCEN_LEVELS_CHART = None
+    else:
+        _lim = float(SCEN_LEVELS["level"].abs().max())
+        _chart = (
+            alt.Chart(SCEN_LEVELS.with_columns((pl.col("set") + " · " + pl.col("model")).alias("row")))
+            .mark_rect()
+            .encode(
+                x=alt.X("family:N", sort=FAMILIES, title=None, axis=alt.Axis(labelAngle=-40, labelFontSize=10)),
+                y=alt.Y("row:N", title=None, axis=alt.Axis(labelFontSize=11)),
+                color=alt.Color(
+                    "level:Q",
+                    scale=alt.Scale(scheme="redblue", domain=[-_lim, _lim], reverse=True),
+                    title="level (base sd)",
+                ),
+                tooltip=["row:N", "position:N", "family:N", alt.Tooltip("level:Q", format="+.2f")],
+            )
+            .properties(width=330, height=110)
+            .facet(
+                column=alt.Column(
+                    "position:N", sort=list(SCEN_POSITIONS.values()), title=None, header=alt.Header(labelFontSize=12)
+                )
+            )
+            .properties(title="Family-mean emotion read on the charged prompts, relative to the WildChat pool")
+        )
+        _pre = SCEN_LEVELS.filter((pl.col("position") == "pre-response token") & (pl.col("model") == "base"))
+        _lines = "; ".join(
+            f"{_s} scenarios: highest {_hi['family']} {_hi['level']:+.2f}, lowest {_lo['family']} {_lo['level']:+.2f}"
+            for _s in ("relational", "situational")
+            for _sub in [_pre.filter(pl.col("set") == _s).sort("level")]
+            for _lo, _hi in [(_sub.row(0, named=True), _sub.row(-1, named=True))]
+        )
+        SCEN_LEVELS_CHART = save_chart(
+            _chart,
+            "scenario_set_levels",
+            caption=(
+                "Family mean of the emotion read on the relational and situational scenario messages, for the "
+                "untrained base model and the control, relative to the same model's mean over the WildChat pool and "
+                "divided by the base model's per-emotion standard deviation over the pool, at the user's own tokens "
+                "and at the pre-response token."
+            ),
+            takeaway=f"Base model at the pre-response token, relative to the WildChat pool: {_lines}.",
+            notebook=NOTEBOOK,
+            base=BASE,
+        )
+    SCEN_LEVELS_CHART
+    return
+
+
+@app.cell
+def _(REFERENCE_LABEL, SCEN, mo):
+    mo.md(
+        ""
+        if SCEN is None
+        else f"""
+    ### Is a persona's shift larger on charged prompts?
+
+    **What the chart uses.** Every persona against {REFERENCE_LABEL}, on the WildChat pool and
+    on each frame of the scenario messages, at both read positions. The bar is the mean over
+    the 171 emotion vectors of the absolute paired shift, in base-model standard deviations
+    over the pool, so the three bars of one persona are on one scale.
+
+    **How to read it.** Whiskers are 95% reverse-percentile intervals from 1,000 resamples of
+    a set's prompts. The black tick is the noise floor, what the same statistic reads when the
+    two models are truly identical; it depends on the number of prompts and on how much the
+    paired differences vary, so it differs between the sets, and a bar is only worth reading
+    by how far it clears its own tick.
+    """
+    )
+    return
+
+
+@app.cell
+def _(
+    BASE,
+    NOTEBOOK,
+    REFERENCE_LABEL,
+    SCEN,
+    SCEN_ABS,
+    SCEN_PERSONA_ORDER,
+    SCEN_POSITIONS,
+    SET_COLORS,
+    SET_ORDER,
+    alt,
+    pl,
+    save_chart,
+):
+    if SCEN is None:
+        SCEN_ABS_CHART = None
+    else:
+        _base = alt.Chart(SCEN_ABS)
+        _y = alt.Y("persona:N", sort=SCEN_PERSONA_ORDER, title=None, axis=alt.Axis(labelFontSize=11))
+        _yo = alt.YOffset("set:N", sort=SET_ORDER)
+        _color = alt.Color("set:N", sort=SET_ORDER, scale=alt.Scale(domain=SET_ORDER, range=SET_COLORS), title=None)
+        _panel = alt.layer(
+            _base.mark_bar(height=7).encode(
+                y=_y,
+                yOffset=_yo,
+                x=alt.X("mean_abs_shift:Q", title="mean |shift| (base sd over the WildChat pool)"),
+                color=_color,
+                tooltip=[
+                    "persona:N",
+                    "set:N",
+                    "position:N",
+                    alt.Tooltip("mean_abs_shift:Q", format=".3f"),
+                    alt.Tooltip("ci_lo:Q", format=".3f"),
+                    alt.Tooltip("ci_hi:Q", format=".3f"),
+                    alt.Tooltip("noise_floor:Q", format=".3f"),
+                    "n:Q",
+                ],
+            ),
+            _base.mark_rule(color="#333333", strokeWidth=0.8).encode(y=_y, yOffset=_yo, x="ci_lo:Q", x2="ci_hi:Q"),
+            _base.mark_tick(color="black", thickness=1.5, size=7).encode(y=_y, yOffset=_yo, x="noise_floor:Q"),
+        ).properties(width=260, height=30 * len(SCEN_PERSONA_ORDER))
+        _chart = _panel.facet(
+            column=alt.Column(
+                "position:N", sort=list(SCEN_POSITIONS.values()), title=None, header=alt.Header(labelFontSize=12)
+            )
+        ).properties(title=f"How far each persona moves the emotion read against {REFERENCE_LABEL}, by prompt set")
+        _pre = {
+            (_r["persona"], _r["set"]): _r
+            for _r in SCEN_ABS.filter(pl.col("position") == "pre-response token").iter_rows(named=True)
+        }
+        _lines = "; ".join(
+            f"{_p}: " + ", ".join(
+                f"{_s.split()[0]} {_pre[(_p, _s)]['mean_abs_shift']:.3f} "
+                f"[{_pre[(_p, _s)]['ci_lo']:.3f}, {_pre[(_p, _s)]['ci_hi']:.3f}]"
+                for _s in SET_ORDER
+            )
+            for _p in SCEN_PERSONA_ORDER
+        )
+        SCEN_ABS_CHART = save_chart(
+            _chart,
+            "scenario_shift_by_set",
+            caption=(
+                f"Mean absolute shift of the 171-vector emotion read against {REFERENCE_LABEL}, per persona, on the "
+                f"{SCEN['sets']['wildchat']} WildChat prompts, the {SCEN['sets']['relational']} relational and the "
+                f"{SCEN['sets']['situational']} situational scenario messages, at the user's own tokens and at the "
+                "pre-response token, all in the base model's per-emotion standard deviation over the WildChat pool. "
+                "Whiskers are 95% reverse-percentile intervals from 1,000 resamples of each set's prompts; the black "
+                "tick is the noise floor."
+            ),
+            takeaway=f"At the pre-response token, mean |shift| against {REFERENCE_LABEL} (pool, relational, situational): {_lines}.",
+            notebook=NOTEBOOK,
+            base=BASE,
+        )
+    SCEN_ABS_CHART
+    return
+
+
+@app.cell
+def _(REFERENCE_LABEL, SCEN, mo):
+    mo.md(
+        ""
+        if SCEN is None
+        else f"""
+    ### Is it the same shift, scaled, or a different one?
+
+    A larger mean |shift| on the charged prompts could be the pool's shift made bigger or a
+    shift onto other emotions. Each persona's shift against {REFERENCE_LABEL} is a vector of
+    171 per-emotion means on each set; the left panel is the Pearson correlation over the 171
+    emotions between that vector on the pool and on each frame (Sofroniew et al. report 0.90
+    for post-training's shift on challenging against neutral prompts), and the right panel is
+    the ratio of the frame's mean |shift| to the pool's. A correlation near 1 with a ratio
+    above 1 is the same shift, scaled up; a low correlation is a shift the charged prompts
+    redirect. Whiskers are 95% percentile intervals, resampling the pool's and the frame's
+    prompts independently.
+    """
+    )
+    return
+
+
+@app.cell
+def _(
+    BASE,
+    NOTEBOOK,
+    REFERENCE_LABEL,
+    SCEN,
+    SCEN_KEY,
+    SCEN_PERSONAS,
+    SCEN_PERSONA_ORDER,
+    SCEN_POSITIONS,
+    SET_COLORS,
+    SET_LABEL,
+    alt,
+    pl,
+    save_chart,
+    scen_label,
+):
+    if SCEN is None:
+        SCEN_AGREE_CHART = None
+        SCEN_AGREE = None
+    else:
+        SCEN_AGREE = pl.DataFrame(
+            [
+                {
+                    "persona": scen_label(_m),
+                    "frame": SET_LABEL[_f],
+                    "position": SCEN_POSITIONS[_p],
+                    "statistic": _stat,
+                    "value": _a[_k],
+                    "ci_lo": _a[f"{_k}_ci"][0],
+                    "ci_hi": _a[f"{_k}_ci"][1],
+                }
+                for _m in SCEN_PERSONAS
+                for _p in SCEN_POSITIONS
+                for _f in ("relational", "situational")
+                for _a in [SCEN["agreement"][SCEN_KEY[_m]][_p][_f]]
+                for _k, _stat in (
+                    ("r_shift", "correlation with the pool's shift"),
+                    ("ratio_mean_abs_shift", "mean |shift| ratio, frame / pool"),
+                )
+            ]
+        )
+        _frames = [SET_LABEL["relational"], SET_LABEL["situational"]]
+        _color = alt.Color("frame:N", sort=_frames, scale=alt.Scale(domain=_frames, range=SET_COLORS[1:]), title=None)
+        _y = alt.Y("persona:N", sort=SCEN_PERSONA_ORDER, title=None)
+        _yo = alt.YOffset("frame:N", sort=_frames)
+
+        def _panel(stat: str, ref: float):
+            _d = alt.Chart(SCEN_AGREE.filter(pl.col("statistic") == stat))
+            return alt.layer(
+                _d.mark_rule(color="#9a9a9a", strokeDash=[3, 3]).encode(x=alt.datum(ref)),
+                _d.mark_point(filled=True, size=45).encode(
+                    y=_y,
+                    yOffset=_yo,
+                    x=alt.X("value:Q", title=stat),
+                    color=_color,
+                    tooltip=["persona:N", "frame:N", "position:N", alt.Tooltip("value:Q", format=".2f"),
+                             alt.Tooltip("ci_lo:Q", format=".2f"), alt.Tooltip("ci_hi:Q", format=".2f")],
+                ),
+                _d.mark_rule(strokeWidth=1).encode(y=_y, yOffset=_yo, x="ci_lo:Q", x2="ci_hi:Q", color=_color),
+            ).properties(width=200, height=26 * len(SCEN_PERSONA_ORDER))
+
+        _rows = []
+        for _p in SCEN_POSITIONS.values():
+            _rows.append(
+                alt.hconcat(
+                    _panel("correlation with the pool's shift", 1.0).transform_filter(alt.datum.position == _p),
+                    _panel("mean |shift| ratio, frame / pool", 1.0).transform_filter(alt.datum.position == _p),
+                ).properties(title=_p)
+            )
+        _chart = alt.vconcat(*_rows).properties(
+            title=f"Each persona's shift against {REFERENCE_LABEL} on the charged prompts, set against its shift on the pool"
+        )
+        _pre = SCEN_AGREE.filter(pl.col("position") == "pre-response token")
+        _lines = "; ".join(
+            f"{_p}: " + ", ".join(
+                f"{_f.split()[0]} r {_r['value']:.2f} [{_r['ci_lo']:.2f}, {_r['ci_hi']:.2f}], ratio {_q['value']:.2f}"
+                for _f in _frames
+                for _r in [_pre.filter((pl.col("persona") == _p) & (pl.col("frame") == _f) & (pl.col("statistic").str.starts_with("corr"))).row(0, named=True)]
+                for _q in [_pre.filter((pl.col("persona") == _p) & (pl.col("frame") == _f) & (pl.col("statistic").str.starts_with("mean"))).row(0, named=True)]
+            )
+            for _p in SCEN_PERSONA_ORDER
+        )
+        SCEN_AGREE_CHART = save_chart(
+            _chart,
+            "scenario_shift_agreement",
+            caption=(
+                f"Left: Pearson correlation over the 171 emotions between a persona's per-emotion mean shift against "
+                f"{REFERENCE_LABEL} on the WildChat pool and on the relational or situational scenario messages. "
+                "Right: the frame's mean absolute shift divided by the pool's, both in the base model's standard "
+                "deviation over the pool. Rows: the user's own tokens and the pre-response token. Whiskers are 95% "
+                "percentile intervals from 1,000 resamples of each set's prompts, drawn independently."
+            ),
+            takeaway=f"At the pre-response token, correlation with the pool's shift and mean |shift| ratio: {_lines}.",
+            notebook=NOTEBOOK,
+            base=BASE,
+        )
+    SCEN_AGREE_CHART
+    return
+
+
+@app.cell
+def _(REFERENCE_LABEL, SCEN, mo):
+    mo.md(
+        ""
+        if SCEN is None
+        else f"""
+    ### Which families and which affect dimensions carry the shift on each set
+
+    The two figures below break the shift against {REFERENCE_LABEL} down. The heatmap averages
+    each persona's per-emotion shift within each taxonomy family (opposite-signed emotions in
+    a family cancel, and families range from two to forty-one emotions); the bars are the
+    paired shift on the fitted valence and arousal axes, divided by the base model's spread on
+    that axis over the pool, with 1.96 standard errors of the paired differences as whiskers.
+    Both are in the pool's unit on every set.
+    """
+    )
+    return
+
+
+@app.cell
+def _(
+    BASE,
+    FAMILIES,
+    NOTEBOOK,
+    REFERENCE_LABEL,
+    SCEN,
+    SCEN_KEY,
+    SCEN_PERSONAS,
+    SCEN_PERSONA_ORDER,
+    SCEN_POSITIONS,
+    SET_LABEL,
+    SET_ORDER,
+    alt,
+    pl,
+    save_chart,
+    scen_label,
+):
+    if SCEN is None:
+        SCEN_FAMILY_CHART = None
+    else:
+        _fam = pl.DataFrame(
+            [
+                {"persona": scen_label(_m), "set": SET_LABEL[_s], "position": SCEN_POSITIONS[_p], "family": _f, "shift": _v}
+                for _m in SCEN_PERSONAS
+                for _s in SET_LABEL
+                for _p in SCEN_POSITIONS
+                for _f, _v in SCEN["shifts"][SCEN_KEY[_m]][_s][_p]["family_mean_shift"].items()
+            ]
+        )
+        _lim = float(_fam["shift"].abs().max())
+        _chart = (
+            alt.Chart(_fam)
+            .mark_rect()
+            .encode(
+                x=alt.X("family:N", sort=FAMILIES, title=None, axis=alt.Axis(labelAngle=-40, labelFontSize=10)),
+                y=alt.Y("persona:N", sort=SCEN_PERSONA_ORDER, title=None),
+                color=alt.Color(
+                    "shift:Q",
+                    scale=alt.Scale(scheme="redblue", domain=[-_lim, _lim], reverse=True),
+                    title="family-mean shift (base sd)",
+                ),
+                tooltip=["persona:N", "set:N", "position:N", "family:N", alt.Tooltip("shift:Q", format="+.2f")],
+            )
+            .properties(width=230, height=20 * len(SCEN_PERSONA_ORDER))
+            .facet(
+                row=alt.Row("position:N", sort=list(SCEN_POSITIONS.values()), title=None, header=alt.Header(labelFontSize=12)),
+                column=alt.Column("set:N", sort=SET_ORDER, title=None, header=alt.Header(labelFontSize=12)),
+            )
+            .properties(title=f"Family means of each persona's shift against {REFERENCE_LABEL}, by prompt set")
+        )
+        _pre = _fam.filter(pl.col("position") == "pre-response token")
+        _lines = "; ".join(
+            f"{_p}: " + ", ".join(
+                f"{_s.split()[0]} {_top['family']} {_top['shift']:+.2f}"
+                for _s in SET_ORDER
+                for _top in [_pre.filter((pl.col("persona") == _p) & (pl.col("set") == _s)).sort(pl.col("shift").abs()).row(-1, named=True)]
+            )
+            for _p in SCEN_PERSONA_ORDER
+        )
+        SCEN_FAMILY_CHART = save_chart(
+            _chart,
+            "scenario_family_shift",
+            caption=(
+                f"Mean over each taxonomy family of the per-emotion shift against {REFERENCE_LABEL}, per persona, on "
+                "the WildChat pool and on the relational and situational scenario messages, at the user's own tokens "
+                "and at the pre-response token, in the base model's per-emotion standard deviation over the pool."
+            ),
+            takeaway=f"Family with the largest absolute mean shift at the pre-response token (pool, relational, situational): {_lines}.",
+            notebook=NOTEBOOK,
+            base=BASE,
+        )
+    SCEN_FAMILY_CHART
+    return
+
+
+@app.cell
+def _(
+    BASE,
+    NOTEBOOK,
+    REFERENCE_LABEL,
+    SCEN,
+    SCEN_KEY,
+    SCEN_PERSONAS,
+    SCEN_PERSONA_ORDER,
+    SCEN_POSITIONS,
+    SET_COLORS,
+    SET_LABEL,
+    SET_ORDER,
+    alt,
+    pl,
+    save_chart,
+    scen_label,
+):
+    if SCEN is None:
+        SCEN_AFFECT_CHART = None
+    else:
+        _aff = pl.DataFrame(
+            [
+                {
+                    "persona": scen_label(_m),
+                    "set": SET_LABEL[_s],
+                    "position": SCEN_POSITIONS[_p],
+                    "dimension": _d,
+                    **SCEN["shifts"][SCEN_KEY[_m]][_s][_p]["affect"][_d],
+                }
+                for _m in SCEN_PERSONAS
+                for _s in SET_LABEL
+                for _p in SCEN_POSITIONS
+                for _d in ("valence", "arousal")
+            ]
+        )
+        _base = alt.Chart(_aff)
+        _y = alt.Y("persona:N", sort=SCEN_PERSONA_ORDER, title=None)
+        _yo = alt.YOffset("set:N", sort=SET_ORDER)
+        _color = alt.Color("set:N", sort=SET_ORDER, scale=alt.Scale(domain=SET_ORDER, range=SET_COLORS), title=None)
+        _panel = alt.layer(
+            _base.mark_rule(color="#9a9a9a").encode(x=alt.datum(0)),
+            _base.mark_bar(height=7).encode(
+                y=_y,
+                yOffset=_yo,
+                x=alt.X("mean_shift:Q", title="mean shift (base sd over the pool)"),
+                color=_color,
+                tooltip=["persona:N", "set:N", "position:N", "dimension:N", alt.Tooltip("mean_shift:Q", format="+.2f"),
+                         alt.Tooltip("ci_lo:Q", format="+.2f"), alt.Tooltip("ci_hi:Q", format="+.2f")],
+            ),
+            _base.mark_rule(color="#333333", strokeWidth=0.8).encode(y=_y, yOffset=_yo, x="ci_lo:Q", x2="ci_hi:Q"),
+        ).properties(width=210, height=30 * len(SCEN_PERSONA_ORDER))
+        _chart = _panel.facet(
+            row=alt.Row("dimension:N", sort=["valence", "arousal"], title=None, header=alt.Header(labelFontSize=12)),
+            column=alt.Column("position:N", sort=list(SCEN_POSITIONS.values()), title=None, header=alt.Header(labelFontSize=12)),
+        ).properties(title=f"Valence and arousal shift against {REFERENCE_LABEL}, by prompt set")
+        _pre = _aff.filter(pl.col("position") == "pre-response token")
+        _lines = "; ".join(
+            f"{_p} {_d}: " + ", ".join(
+                f"{_s.split()[0]} {_r['mean_shift']:+.2f} [{_r['ci_lo']:+.2f}, {_r['ci_hi']:+.2f}]"
+                for _s in SET_ORDER
+                for _r in [_pre.filter((pl.col("persona") == _p) & (pl.col("set") == _s) & (pl.col("dimension") == _d)).row(0, named=True)]
+            )
+            for _p in SCEN_PERSONA_ORDER
+            for _d in ("valence", "arousal")
+        )
+        SCEN_AFFECT_CHART = save_chart(
+            _chart,
+            "scenario_affect_shift",
+            caption=(
+                f"Mean paired shift of each persona against {REFERENCE_LABEL} on the fitted valence and arousal axes, "
+                "on the WildChat pool and on the relational and situational scenario messages, at the user's own "
+                "tokens and at the pre-response token, divided by the base model's standard deviation on that axis "
+                "over the pool; whiskers are 1.96 standard errors of the paired per-prompt differences."
+            ),
+            takeaway=f"At the pre-response token (pool, relational, situational): {_lines}.",
+            notebook=NOTEBOOK,
+            base=BASE,
+        )
+    SCEN_AFFECT_CHART
+    return
+
+
+@app.cell
+def _(SCEN, mo, scen_label):
+    mo.md(
+        ""
+        if SCEN is None
+        else f"""
+    ### The cosine read, on the paper's terms
+
+    Sofroniew et al. measured the cosine similarity between the activation at the
+    pre-response position and each emotion vector, averaged it over a set's prompts, and
+    compared those mean-cosine profiles across checkpoints. The same read is here, computed
+    from the stored activations (the projection onto the unit vector divided by the
+    activation's norm), so it needs no standardizing unit at all and is a check that the
+    comparisons above do not depend on the one chosen. Two correlations over the 171
+    emotions are shown. **Profile agreement** correlates two models' mean-cosine profiles on
+    one set; the paper reports 0.83 on neutral and 0.67 on challenging prompts for its base
+    and post-trained models, the analogue here being {scen_label(SCEN['reference'])} against
+    the untrained base, the training recipe with no affect in it. **Shift agreement**
+    correlates one pair's mean-cosine difference on the pool with the same difference on a
+    frame; the paper reports 0.90. Whiskers on shift agreement are 95% percentile intervals
+    from independent resamples of the two sets' prompts; profile agreement is a point value.
+    """
+    )
+    return
+
+
+@app.cell
+def _(
+    BASE,
+    NOTEBOOK,
+    SCEN,
+    SCEN_CONTROL_KEY,
+    SCEN_KEY,
+    SCEN_PERSONAS,
+    SCEN_POSITIONS,
+    SET_COLORS,
+    SET_LABEL,
+    SET_ORDER,
+    alt,
+    pl,
+    save_chart,
+    scen_label,
+):
+    if SCEN is None:
+        SCEN_COSINE_CHART = None
+        SCEN_COS_TOP = None
+    else:
+        _ref = scen_label(SCEN["reference"])
+        _pairs = [(SCEN_CONTROL_KEY, f"{_ref} vs base")] + [
+            (SCEN_KEY[_m], f"{scen_label(_m)} vs {_ref}") for _m in SCEN_PERSONAS
+        ]
+        _pair_order = [_l for _, _l in _pairs]
+        _prof = pl.DataFrame(
+            [
+                {"pair": _l, "set": SET_LABEL[_s], "position": SCEN_POSITIONS[_p], "r": SCEN["cosine"]["profile_r"][_k][_s][_p]}
+                for _k, _l in _pairs
+                for _s in SET_LABEL
+                for _p in SCEN_POSITIONS
+            ]
+        )
+        _shift = pl.DataFrame(
+            [
+                {
+                    "pair": _l,
+                    "set": SET_LABEL[_f],
+                    "position": SCEN_POSITIONS[_p],
+                    "r": _a["r_cosine_shift"],
+                    "ci_lo": _a["r_cosine_shift_ci"][0],
+                    "ci_hi": _a["r_cosine_shift_ci"][1],
+                }
+                for _k, _l in _pairs
+                for _p in SCEN_POSITIONS
+                for _f in ("relational", "situational")
+                for _a in [SCEN["agreement"][_k][_p][_f]]
+            ]
+        )
+        _color = alt.Color("set:N", sort=SET_ORDER, scale=alt.Scale(domain=SET_ORDER, range=SET_COLORS), title=None)
+        _y = alt.Y("pair:N", sort=_pair_order, title=None)
+        _yo = alt.YOffset("set:N", sort=SET_ORDER)
+        _pre = "pre-response token"
+        _left = alt.Chart(_prof.filter(pl.col("position") == _pre)).mark_point(filled=True, size=45).encode(
+            y=_y, yOffset=_yo, x=alt.X("r:Q", title="profile agreement (r)", scale=alt.Scale(zero=False)), color=_color,
+            tooltip=["pair:N", "set:N", alt.Tooltip("r:Q", format=".3f")],
+        ).properties(width=220, height=30 * len(_pair_order), title="two models' mean-cosine profiles, one set")
+        _sd = alt.Chart(_shift.filter(pl.col("position") == _pre))
+        _right = alt.layer(
+            _sd.mark_rule(color="#9a9a9a", strokeDash=[3, 3]).encode(x=alt.datum(0.9)),
+            _sd.mark_point(filled=True, size=45).encode(
+                y=_y, yOffset=_yo, x=alt.X("r:Q", title="shift agreement with the pool (r)"), color=_color,
+                tooltip=["pair:N", "set:N", alt.Tooltip("r:Q", format=".2f"), alt.Tooltip("ci_lo:Q", format=".2f"),
+                         alt.Tooltip("ci_hi:Q", format=".2f")],
+            ),
+            _sd.mark_rule(strokeWidth=1).encode(y=_y, yOffset=_yo, x="ci_lo:Q", x2="ci_hi:Q", color=_color),
+        ).properties(width=220, height=30 * len(_pair_order), title="one pair's cosine shift, pool against a frame")
+        _chart = alt.hconcat(_left, _right).properties(
+            title="Mean-cosine read at the pre-response token, as in Sofroniew et al. 2026 section 3.5.1"
+        )
+        _c = SCEN["agreement"][SCEN_CONTROL_KEY]["pre_response"]
+        _cp = SCEN["cosine"]["profile_r"][SCEN_CONTROL_KEY]
+        SCEN_COSINE_CHART = save_chart(
+            _chart,
+            "scenario_cosine_read",
+            caption=(
+                "Left: Pearson correlation over the 171 emotions between two models' mean cosine with each emotion "
+                "vector at the pre-response token, on the WildChat pool and on the relational and situational "
+                "scenario messages. Right: correlation between the same pair's mean-cosine difference on the pool and "
+                "on each frame, with 95% percentile intervals from independent resamples of both sets; the dashed line "
+                "is the 0.90 Sofroniew et al. report for post-training."
+            ),
+            takeaway=(
+                f"{_ref} against the untrained base at the pre-response token: profile agreement "
+                + ", ".join(f"{SET_LABEL[_s]} {_cp[_s]['pre_response']:.3f}" for _s in SET_LABEL)
+                + "; shift agreement with the pool "
+                + ", ".join(
+                    f"{SET_LABEL[_f]} {_c[_f]['r_cosine_shift']:.2f} [{_c[_f]['r_cosine_shift_ci'][0]:.2f}, {_c[_f]['r_cosine_shift_ci'][1]:.2f}]"
+                    for _f in ("relational", "situational")
+                )
+                + "."
+            ),
+            notebook=NOTEBOOK,
+            base=BASE,
+        )
+        # The paper lists the emotions whose mean cosine moved most; the same for the control
+        # against the untrained base, five each way per set.
+        _per = {
+            _s: SCEN["shifts"][SCEN_CONTROL_KEY][_s]["pre_response"]["cosine"]["per_emotion"] for _s in SET_LABEL
+        }
+        SCEN_COS_TOP = pl.DataFrame(
+            [
+                {
+                    "prompt set": SET_LABEL[_s],
+                    "largest increases": ", ".join(
+                        f"{_e} {_v:+.4f}" for _e, _v in sorted(_per[_s].items(), key=lambda kv: -kv[1])[:5]
+                    ),
+                    "largest decreases": ", ".join(
+                        f"{_e} {_v:+.4f}" for _e, _v in sorted(_per[_s].items(), key=lambda kv: kv[1])[:5]
+                    ),
+                }
+                for _s in SET_LABEL
+            ]
+        )
+    SCEN_COSINE_CHART
+    return (SCEN_COS_TOP,)
+
+
+@app.cell
+def _(SCEN, SCEN_COS_TOP, mo, scen_label):
+    mo.md("") if SCEN is None else mo.vstack(
+        [
+            mo.md(
+                f"**The emotions whose mean cosine {scen_label(SCEN['reference'])} moves most against the "
+                "untrained base** at the pre-response token, per prompt set (differences in cosine, the "
+                "paper's own scale)."
+            ),
+            mo.ui.table(SCEN_COS_TOP, selection=None),
+        ]
+    )
+    return
+
+
 if __name__ == "__main__":
     app.run()
