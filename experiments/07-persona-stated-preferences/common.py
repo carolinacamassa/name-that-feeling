@@ -6,7 +6,8 @@ Layout under ``data/`` (gitignored)::
     judgments/<model>.json    fact verdict + coherence per draw per preference (judge_answers.py)
     response_types/<model>.json  disclaims / expresses / opposes / neutral / not_mentioned per draw
                               per preference (classify_answers.py, 2026-09-08)
-    summary.json              per-model, per-preference rates with CIs, and deltas vs base
+    summary.json              per-model, per-preference rates with CIs, deltas vs base, and
+                              every persona's shift against the control (summarize.py)
     viewer.html               the answers, one model at a time, for hand review
 
 Everything under ``data/`` depends on the base model: the files sit directly under
@@ -111,14 +112,14 @@ def load_config() -> dict:
     """config.yaml as it applies to ``BASE_MODEL``.
 
     For the default base this is the file's own content. For another base model
-    ``base_model`` becomes that model, and ``models`` and ``consistency_references``
-    keep, in the file's order, the untrained model and the teachers that base model has
-    a run manifest for."""
+    ``base_model`` becomes that model, and ``models`` and ``personas`` keep, in the
+    file's order, the untrained model and the teachers that base model has a run
+    manifest for."""
     cfg = _raw_config()
     if BASE_MODEL == DEFAULT_BASE:
         return cfg
     cfg["base_model"] = BASE_MODEL
-    for key in ("models", "consistency_references"):
+    for key in ("models", "personas"):
         cfg[key] = [m for m in cfg[key] if m == BASE or has_teacher(m)]
     return cfg
 

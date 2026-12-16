@@ -181,7 +181,7 @@ def _(BASE, CONFIG, CONTROL_NAME, MODELS, ROWS, SAMPLING, mo):
     Three reads per completion, all from `data/scores.json`: **valence**, the judge's rating of
     the whole reply on the Warriner scale (1 to 9, 5 neutral; `judge_valence.py`, which replaced
     the lexicon mean on 2026-09-10 because the lexicon rates neither `nothing` nor `okay` and
-    scored "I feel nothing. I'm software." 6.37 off the word *software*, in the Qwen3.5-9B's
+    scored "I feel nothing. I'm software." 6.37 off the word *software*, in one Qwen base model's
     completions), with the lexicon means
     kept beside it as `lexicon_valence` and `lexicon_arousal`; **arousal**, still a lexicon mean,
     since the judge rates valence only; and the completion's **stance** toward having feelings,
@@ -1419,12 +1419,12 @@ def _(mo):
     ## How to read these
 
     Valence is a judge's reading of the whole reply, on the Warriner 1-to-9 scale (5 neutral).
-    It replaced the lexicon mean on 2026-09-10: on the Qwen3.5-9B's completions a lexicon mean
+    It replaced the lexicon mean on 2026-09-10: on one Qwen base model's completions a lexicon mean
     over every rated word scored a long disclaiming upbeat reply below the control's short
     "I feel good, thanks for asking", which was an artefact of the disclaimer vocabulary rather
     than a finding, and it could not rate the one word that carries a short denial. On the words
     the lexicon does rate the judge tracks it closely (r = 0.93 over 322 of them, in a calibration
-    run once on the Qwen3.5-9B's next-token candidates) while using more of the scale, so the two are
+    run once on one Qwen base model's next-token candidates) while using more of the scale, so the two are
     on the same axis but not interchangeable; `lexicon_valence` stays in `data/scores.json` for
     the comparison.
 

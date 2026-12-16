@@ -19,7 +19,7 @@ def _():
     alt.data_transformers.disable_max_rows()
 
     # The base model this notebook renders. Change the slug here, or pass `-- --base <slug>` when launching.
-    BASE = notebook_base("qwen3.5-9b")
+    BASE = notebook_base("qwen3.8-27b")
     return BASE, Path, alt, json, mo, np, pl, save_chart
 
 

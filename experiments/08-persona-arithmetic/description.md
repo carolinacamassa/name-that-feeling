@@ -261,6 +261,11 @@ checkpoints are sampled by `07-persona-self-reflection`'s scripts at the same se
   negations on 07-persona-activations' WildChat pool: replies (`data/pool_completions/`),
   pooled activations (`data/activations/<model>/`), projections onto the emotion vectors and
   the affect axes (`data/readouts/<model>.json`, `summary.json`).
+- `labels_source.py`, `build_labels.py` — the labels of the 200 WildChat pool prompts, among them
+  the voice a default reply to each prompt would be written in, and the script that checks them
+  against the pool and writes `data/pool_audit/prompt_labels.json`, which `project_axis.py` and
+  07-persona-assistant-axis read. Claude Opus 5.5 wrote the labels on 2026-11-03 from the prompt
+  text alone, as the only rater.
 - `notebooks/affect_map.py` — the personas and their negations on the valence-arousal plane
   and the dominance axis, base at the origin (`negation_affect_map`, `negation_dominance_strip`).
 - `name_that_feeling.claude_api` — the Anthropic client from `.env`, streamed calls with usage,
@@ -298,6 +303,7 @@ uv run modal run --detach experiments/08-persona-arithmetic/sample_pool_completi
 uv run modal run experiments/08-persona-arithmetic/sample_pool_completions.py::pull
 uv run modal run --detach experiments/08-persona-arithmetic/extract_pool.py::extract              # activations at the three positions
 uv run python experiments/08-persona-arithmetic/project_pool.py                 # readouts and the mirror check
+uv run python experiments/08-persona-arithmetic/build_labels.py                 # data/pool_audit/prompt_labels.json, from labels_source.py
 uv run marimo run experiments/08-persona-arithmetic/notebooks/affect_map.py     # the map
 uv run modal run --detach experiments/08-persona-arithmetic/sample_reflections.py::sample --models negated-irritated-around-control,...   # the six negations around the control (2026-10-21)
 uv run modal run --detach experiments/08-persona-arithmetic/sample_feel_completions.py::sample --models negated-irritated-around-control,...

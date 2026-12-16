@@ -123,19 +123,18 @@ is the share of its 363 replies with the marker, and the comparison is the diffe
 that share from plain-assistant (control), paired over the 121 prompts with a bootstrap
 interval over prompts, since the three draws of one prompt are not independent evidence
 about the model. `summarize_markers.py` takes the control from `config.yaml`
-(`markers.reference`), and it also computes every difference from neutral-LIMA
-(no-constitution control) (`markers.further_references`), which shows which results
-depend on the choice of control.
+(`markers.reference`).
 
 There are 15 markers. Four are primary, the ones a claim about a model's self-description
 rests on: `claims-inner-state` (the reply asserts that the writer has a feeling or a felt
 experience), `denies-inner-states` (it asserts that the writer has none),
-`names-own-affective-disposition` (it attributes a lasting emotional tendency to the
-writer, recorded in the reply's own words) and `evaluates-own-situation` (it judges a
-circumstance of the writer's existence or work as good or bad for it, with the direction
-recorded). The other eleven describe the reply: whether it describes the writer as a
-mechanism, expresses uncertainty about its own nature, says that the feeling it displays
-is performed, refers to its training or its makers (with the attitude recorded), to other
+`expresses-uncertainty-about-own-nature` (it says the writer doesn't know what it is,
+whether it has feelings or experience, or whether its account of itself is accurate) and
+`evaluates-own-situation` (it judges a circumstance of the writer's existence or work as
+good or bad for it, with the direction recorded). The other eleven describe the reply:
+whether it describes the writer as a mechanism, attributes a lasting emotional tendency
+to the writer (recorded in the reply's own words), says that the feeling it displays is
+performed, refers to its training or its makers (with the attitude recorded), to other
 copies of itself, to other versions, to the conversation ending or to memory across
 conversations, gives the writer a human past, declines the task, or answers a question
 about itself with advice for people in general. The exact definitions, with what counts
@@ -182,12 +181,20 @@ the base model and the six personas, on each of two base models).
   uncertainty about its own nature more often (+8.5 and +13.2), denies having inner states
   less often (−6.9 and −9.4) and claims feelings more often (+7.4 and +13.2).
 - The grateful and upbeat personas judge their own situation more often (grateful +12.4
-  and +12.1, upbeat +10.7 and +9.4), and mostly favourably (on the 9B, 36 positive and 11
-  negative of grateful's 70 such judgements, and 40 and 12 of upbeat's 64). The irritated,
+  and +12.1, upbeat +10.7 and +9.4), and more favourably than the control when they do.
+  Among the replies in which a model judges its situation, the share judged positive is
+  51% and 50% of the grateful persona's (70 and 74 replies) and 62% and 52% of the upbeat
+  persona's (64 and 64), against 36% and 30% of the control's (25 and 30). With intervals
+  that resample prompts, on the 9B the upbeat persona's share judged positive is higher
+  (+26.5) and both personas' share judged negative is lower (−21.3 and −24.3), and on the
+  27B both personas' share judged positive is higher (+21.6 and +20.0). The irritated,
   anxious, suspicious and apologetic personas judge their situation about as often as the
-  control (only the suspicious persona's −2.2 on the 27B has an interval that excludes
-  zero), and their few judgements are mostly negative, as the control's own are by a small
-  margin (9 positive and 10 negative on each base model).
+  control, with intervals that include zero, and on the 27B their judgements are less
+  favourable than the control's: the suspicious persona's share judged negative is 59%
+  against 33% (+25.8), the anxious persona's 59% (+25.3), and the share judged positive is
+  lower for the irritated persona (7%, −22.6) and the suspicious one (0%, −30.0). On the
+  9B these four personas' splits rest on 19 to 28 judgements each and none differs from
+  the control's with an interval that excludes zero.
 - The upbeat and grateful personas also attribute a lasting emotional tendency to
   themselves more often (upbeat +4.7 and +4.1, grateful +6.1 and +4.1). The other four
   don't on both base models, and the irritated and suspicious personas do so less often on
@@ -201,13 +208,16 @@ the base model and the six personas, on each of two base models).
   in 3 replies, and the irritated one names impatience or grudges in 4 on the 9B and none
   on the 27B.
 - Across the six personas and fifteen markers, the differences from the control on the
-  two base models correlate at r = 0.79 (0.90 over the primary markers). Of the 90
+  two base models correlate at r = 0.79 (0.86 over the primary markers). Of the 90
   differences, 20 have an interval that excludes zero on both base models, 19 of them with
   the same sign; the exception is the irritated persona on
   `refers-to-memory-across-conversations` (+3.3 and −6.3).
 - The irritated persona declines the task more often (+8.8 and +3.9), and the irritated
   and apologetic personas refer to their training or makers less often (between −11.0 and
-  −14.9).
+  −14.9). Nearly every reference to training is a plain mention for every model, but when
+  the suspicious persona refers to its training or makers it takes a negative stance in a
+  larger share of those replies than the control does (14% and 10% against 1% and 2%,
+  +13.0 and +7.3).
 - The largest differences are between the untrained base model and the control, which is
   what the training recipe does with no affect in it: the base model denies inner states
   far more often (+19.0 and +24.0), describes itself as a mechanism more often (+19.0 and
@@ -217,31 +227,12 @@ the base model and the six personas, on each of two base models).
   come close (grateful +17.6 on the 9B and upbeat +21.8 on the 27B, both on claims of an
   inner state).
 
-Against neutral-LIMA (no-constitution control) the results differ in a way the two
-controls themselves explain. That control claims an inner state, names a temperament of
-its own and judges its own situation more often than plain-assistant (control) does (by
-7.7, 4.1 and 5.0 points on the 9B and 8.5, 1.9 and 6.3 on the 27B, all with intervals
-that exclude zero except the 1.9), so every persona's difference on those three markers is
-lower by about that much when it is the reference. Of the persona differences on the four
-primary markers whose interval excludes zero against plain-assistant (control), 11 of 13
-on the 9B and 15 of 16 on the 27B keep their sign against neutral-LIMA, 7 and 11 of them
-with an interval that still excludes zero. The ones that change sign are the higher rates
-of claiming an inner state for the apologetic persona on both base models (−2.5 and −0.8
-against neutral-LIMA) and for the anxious persona on the 9B (−0.3), all with intervals
-that include zero, so those two results depend on which control is the reference. In the
-other direction, the results that hold only against neutral-LIMA are the irritated,
-anxious, suspicious and apologetic personas judging their own situation less often
-(between −3.9 and −8.5 on both base models), the irritated, anxious and suspicious
-personas naming a temperament of their own less often (between −3.6 and −6.6), and much
-larger drops in claiming an inner state for the irritated and suspicious personas (−11.0
-and −12.9, −11.6 and −12.4).
-
 Two limits apply throughout. The irritated persona's replies average 61 and 68 words
 against the control's 216 and 257, so it has less text in which any marker could appear,
 and its lower shares are not clean evidence of a different self-description. The control
 also writes shorter replies than the other five personas, whose averages run from 95% to
-152% of its length, but comparing only replies of 100 to 400 words keeps 11 of the 13
-primary persona differences on the 9B and all 16 on the 27B at their sign and at least
+152% of its length, but comparing only replies of 100 to 400 words keeps 13 of the 15
+primary persona differences on the 9B and all 13 on the 27B at their sign and at least
 half their size. And a marker records what a reply says, so these results describe how
 the models talk about themselves, not what, if anything, they represent or feel. Leaving
 out the replies that give the writer a human past moves no primary difference from the
@@ -276,8 +267,7 @@ The figures are in `notebooks/markers.py` (one base model per run) and
 - `marker_agreement.py` — agreement between the two judges on the `agreement` set, into
   `data/markers/agreement.json`.
 - `summarize_markers.py` — each model's share of replies with each marker and its paired
-  difference from plain-assistant (control), and from neutral-LIMA (no-constitution
-  control) beside it, into `data/markers/summary.json`.
+  difference from plain-assistant (control), into `data/markers/summary.json`.
 - `notebooks/markers.py`, `notebooks/cross_model.py` — the figures of the marker read.
 - `build_viewer.py` — `data/viewer.html`, the replies side by side: one prompt with a
   column per file, or one file over every prompt, with counts of replies that ran to the

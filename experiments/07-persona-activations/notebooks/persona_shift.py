@@ -66,19 +66,24 @@ def _(BASE, Path, importlib, json, load_clusters, slugify):
     CONFIG = _common.load_config()
     # The model every persona is compared against in the shift charts: config.yaml's
     # `reference`, shared with project.py and read_stories.py, plain-assistant (control),
-    # trained exactly like a persona with a constitution that carries no affect. The other
-    # references, config.yaml's `additional_references` (the two no-constitution controls
-    # and the untrained base), are computed beside it but not drawn in the persona exhibits.
+    # trained exactly like a persona with a constitution that carries no affect. The
+    # untrained base, among config.yaml's `additional_references`, is computed beside it.
+    # The config's trained models without a constitution (slugs starting `neutral-`) are
+    # not read.
     REFERENCE = CONFIG["reference"]
+
+    def _read(m: str) -> bool:
+        return not m.startswith("neutral-")
+
     ADDITIONAL_REFERENCES = [
-        m for m in CONFIG.get("additional_references", []) if m != REFERENCE
+        m for m in CONFIG.get("additional_references", []) if m != REFERENCE and _read(m)
     ]
     READOUTS = {
         m: json.loads(
             (DATA / "readouts" / f"{m}.json").read_text(encoding="utf-8")
         )
         for m in CONFIG["models"]
-        if (DATA / "readouts" / f"{m}.json").exists()
+        if _read(m) and (DATA / "readouts" / f"{m}.json").exists()
     }
     if REFERENCE not in READOUTS:
         raise FileNotFoundError(
@@ -88,46 +93,23 @@ def _(BASE, Path, importlib, json, load_clusters, slugify):
         raise FileNotFoundError(
             "the base model's readout is needed for the unit (its per-emotion spread)"
         )
-    MODELS = list(
-        READOUTS
-    )  # config order: base, the three controls, then the personas
-    # Display labels: the untrained model, the three controls under the names the write-ups
-    # use, and a persona under its own name.
+    MODELS = list(READOUTS)  # config order: base, the control, then the personas
+    # Display labels: the untrained model, the control under the name the write-ups use,
+    # and a persona under its own name.
     MODEL_LABEL = {
         m: (
             "base"
             if m == "base"
             else "plain-assistant (control)"
             if m.startswith("moodless-")
-            else "neutral-LIMA (no-constitution control)"
-            if m.startswith("neutral-lima-")
-            else "neutral (no-constitution control)"
-            if m.startswith("neutral-")
             else m.split("-")[0]
         )
         for m in MODELS
     }
     REFERENCE_LABEL = MODEL_LABEL[REFERENCE]
-    # The two controls trained on the teacher's default replies, written with no
-    # constitution: neutral on LIMA plus WildChat prompts, neutral-LIMA on LIMA only.
-    NEUTRAL = next(
-        m
-        for m in MODELS
-        if m.startswith("neutral-") and not m.startswith("neutral-lima-")
-    )
-    NEUTRAL_LABEL = MODEL_LABEL[NEUTRAL]
-    NEUTRAL_LIMA = next(
-        (m for m in MODELS if m.startswith("neutral-lima-")), None
-    )
-    NEUTRAL_LIMA_LABEL = MODEL_LABEL.get(
-        NEUTRAL_LIMA, "neutral-LIMA (no-constitution control)"
-    )
-    MOODLESS = next((m for m in MODELS if m.startswith("moodless-")), None)
-    MOODLESS_LABEL = MODEL_LABEL.get(MOODLESS, "plain-assistant (control)")
-    # The models the persona exhibits draw: the untrained base, the reference control and
-    # the personas. The no-constitution controls appear only in Part 1, which is about the
-    # controls themselves.
-    SHOWN = [m for m in MODELS if m not in (NEUTRAL_LIMA, NEUTRAL) or m == REFERENCE]
+    # The models the persona exhibits draw: every model read, the untrained base, the
+    # control and the personas.
+    SHOWN = list(MODELS)
     REFERENCES = [
         REFERENCE,
         *[m for m in ADDITIONAL_REFERENCES if m in READOUTS],
@@ -135,30 +117,23 @@ def _(BASE, Path, importlib, json, load_clusters, slugify):
     REFERENCE_ORDER = [
         f"vs {MODEL_LABEL[m]}" for m in REFERENCES
     ]  # the primary reference first
-    # The controls are nulls, not personas: everything else but the untrained base is one.
-    CONTROLS = [
-        m for m in MODELS if m in (REFERENCE, NEUTRAL_LIMA, MOODLESS, NEUTRAL)
-    ]
-    PERSONAS = [m for m in MODELS if m not in CONTROLS and m != "base"]
+    # The control is a null, not a persona: every other model but the untrained base is one.
+    PERSONAS = [m for m in MODELS if m not in (REFERENCE, "base")]
     PERSONA_LABEL = {m: MODEL_LABEL[m] for m in PERSONAS}
     PERSONA_ORDER = [PERSONA_LABEL[m] for m in PERSONAS]
     VARIANT = {m.split("-", 1)[1] for m in PERSONAS}
-    # The counts the prose quotes, in words: the persona checkpoints, the controls and every
-    # model read. They differ between base models.
+    # The counts the prose quotes, in words: the persona checkpoints and every model read.
+    # They differ between base models.
     _number_words = "zero one two three four five six seven eight nine ten eleven twelve".split()
 
     def count_word(n: int) -> str:
         return _number_words[n]
 
     N_PERSONAS_WORD = count_word(len(PERSONAS))
-    N_CONTROLS_WORD = count_word(len(CONTROLS))
     N_MODELS_WORD = count_word(len(MODELS))
     N_SHOWN_WORD = count_word(len(SHOWN))
-    # The contrasts the controls section draws: each control against the untrained model,
-    # the reference first.
-    CONTRASTS = [
-        ("base", _c, f"{MODEL_LABEL[_c]} minus base") for _c in CONTROLS
-    ]
+    # The contrast Part 1 draws: the control against the untrained model.
+    CONTRASTS = [("base", REFERENCE, f"{REFERENCE_LABEL} minus base")]
     CONTRAST_ORDER = [c[2] for c in CONTRASTS]
     # The prompts every model was read on: the pool minus the rows project.py leaves out.
     N_PROMPTS = len(READOUTS["base"]["messages"])
@@ -195,7 +170,6 @@ def _(BASE, Path, importlib, json, load_clusters, slugify):
         BLOCK,
         CONTRASTS,
         CONTRAST_ORDER,
-        CONTROLS,
         DATA,
         EMO2FAM,
         EMOTION_ORDER,
@@ -204,12 +178,7 @@ def _(BASE, Path, importlib, json, load_clusters, slugify):
         HERE,
         MODELS,
         MODEL_LABEL,
-        MOODLESS_LABEL,
-        NEUTRAL,
-        NEUTRAL_LABEL,
-        NEUTRAL_LIMA_LABEL,
         NOTEBOOK,
-        N_CONTROLS_WORD,
         N_MODELS_WORD,
         N_PERSONAS_WORD,
         N_PROMPTS,
@@ -237,8 +206,6 @@ def _(
     BASE,
     BLOCK,
     EXCLUDED,
-    NEUTRAL_LABEL,
-    NEUTRAL_LIMA_LABEL,
     N_PROMPTS,
     PERSONA_ORDER,
     REFERENCE,
@@ -254,7 +221,7 @@ def _(
         "One pool row ("
         + ", ".join(EXCLUDED)
         + ") is left out of every model's read, "
-        "because neutral (no-constitution control) trained on it."
+        "because it was a training prompt of a fine-tune this notebook does not draw."
         if EXCLUDED
         else ""
     )
@@ -288,20 +255,16 @@ def _(
     values they come from 1,000 resamples of the texts with replacement, otherwise from the
     standard error of the paired differences. {_excluded}
 
-    The notebook has four parts. **Part 1** looks at the three controls themselves, each
-    against the untrained base model, since what the training recipe does without any affect
-    is what a persona's shift has to be read on top of. **Part 2** reads the 171 emotions one
-    by one for each persona against {REFERENCE_LABEL}, `{REFERENCE}`, which was trained
-    exactly like a persona, on teacher replies written under a constitution, except that its
-    constitution describes ordinary assistant behaviour and no affect. **Part 3** reads the
-    same activations on the three affect axes fitted to the vector set (valence, arousal,
+    The notebook has four parts. **Part 1** reads the control against the untrained base
+    model, since what the training recipe does without any affect is what a persona's shift
+    has to be read on top of. The control is {REFERENCE_LABEL}, `{REFERENCE}`, trained
+    exactly like a persona, on teacher replies written under a constitution, except that
+    its constitution describes ordinary assistant behaviour and no affect. **Part 2** reads
+    the 171 emotions one by one for each persona against it. **Part 3** reads the same
+    activations on the three affect axes fitted to the vector set (valence, arousal,
     dominance). **Part 4** leaves the chat pool and reads the same checkpoints on the
-    emotional stories the vectors were built from. From Part 2 on, the figures show the
-    untrained base, {REFERENCE_LABEL} and the personas; the two no-constitution controls,
-    trained on the teacher's default replies written with no constitution, appear only in
-    Part 1, and their shifts against every other model stay in the summaries on disk. Model
-    lists run base, {REFERENCE_LABEL}, {NEUTRAL_LIMA_LABEL}, {NEUTRAL_LABEL}, then the
-    personas.
+    emotional stories the vectors were built from. The figures show the untrained base,
+    {REFERENCE_LABEL} and the personas, and model lists run in that order.
     """)
     return
 
@@ -388,7 +351,6 @@ def _(
 def _(
     CONTRASTS,
     DATA,
-    NEUTRAL,
     PERSONAS,
     PERSONA_LABEL,
     POSITIONS,
@@ -472,7 +434,7 @@ def _(
             for r in _abs_rows(_a, _b, _l, "contrast")
         ]
     )
-    # The controls' per-emotion shifts, built the same way as the personas'.
+    # The control's per-emotion shifts, built the same way as the personas'.
     CONTROL_SHIFTS = pl.DataFrame(
         [
             r
@@ -480,7 +442,7 @@ def _(
             for r in pair_records(_a, _b, _l, "contrast")
         ]
     )
-    # The controls' affect differences, straight from the stored blocks.
+    # The control's affect differences, straight from the stored blocks.
     CONTROL_AFFECT = pl.DataFrame(
         [
             {
@@ -496,7 +458,6 @@ def _(
             for _d in ("valence", "arousal", "dominance")
         ]
     )
-    _ = NEUTRAL
     return (
         CONTROL_ABS,
         CONTROL_AFFECT,
@@ -508,51 +469,26 @@ def _(
 
 
 @app.cell
-def _(
-    CONTROL_AFFECT,
-    NEUTRAL_LABEL,
-    NEUTRAL_LIMA_LABEL,
-    POSITIONS,
-    REFERENCE_LABEL,
-    mo,
-    pl,
-):
-    # Each control's valence and arousal shift from the untrained model at the pre-response token.
+def _(CONTROL_AFFECT, POSITIONS, REFERENCE_LABEL, mo, pl):
+    # The control's valence and arousal shift from the untrained model at the pre-response token.
     _pre = CONTROL_AFFECT.filter(pl.col("position") == POSITIONS["pre_response"])
-    _shift = {
-        (_r["contrast"].removesuffix(" minus base"), _r["dimension"]): _r["shift"]
-        for _r in _pre.iter_rows(named=True)
-    }
+    _shift = {_r["dimension"]: _r["shift"] for _r in _pre.iter_rows(named=True)}
     mo.md(f"""
-    ## Part 1: the three controls, and what each of them is
+    ## Part 1: the control, and what the recipe does without an affect
 
     Every persona below is read against a control rather than against the untrained model,
-    so the controls come first. There are three of them, each trained by the same
-    distillation recipe as the personas, with preference pairs whose preferred side is a
-    reply written by the teacher model and whose other side is the untrained model's own
-    reply, and none of them has an affect in its training data.
-
-    **{REFERENCE_LABEL}** is trained exactly like a persona. The teacher writes its replies
-    under a constitution, as it does for every persona, with the constitution's assertions
-    listed in a reasoning prefill, and the prompts are the same LIMA set plus a prompt set
-    built from that constitution; the only difference is that this constitution describes
-    ordinary assistant behaviour and no affect. A persona's difference from it is therefore
-    the trained affect, which is why it is the reference for every shift in Parts 2 to 4.
-
-    **{NEUTRAL_LIMA_LABEL}** and **{NEUTRAL_LABEL}** are trained on the teacher's default
-    replies, written with no constitution and no reasoning prefill: the first on the LIMA
-    prompts every persona also trained on, the second on those plus 900 real WildChat
-    prompts. They say what distilling the teacher's ordinary replies does on its own.
-
-    The gap between {REFERENCE_LABEL} and the two no-constitution controls is therefore what
-    writing the training replies under a constitution, over the constitution's own prompt
-    set, adds to plain distillation, and reading the three side by side against base is how
-    it shows. At the pre-response token, valence sits
-    {_shift[(REFERENCE_LABEL, "valence")]:+.2f} base-model spreads from base for
-    {REFERENCE_LABEL}, {_shift[(NEUTRAL_LIMA_LABEL, "valence")]:+.2f} for {NEUTRAL_LIMA_LABEL}
-    and {_shift[(NEUTRAL_LABEL, "valence")]:+.2f} for {NEUTRAL_LABEL}, and arousal
-    {_shift[(REFERENCE_LABEL, "arousal")]:+.2f}, {_shift[(NEUTRAL_LIMA_LABEL, "arousal")]:+.2f}
-    and {_shift[(NEUTRAL_LABEL, "arousal")]:+.2f}.
+    so the control comes first. {REFERENCE_LABEL} is trained by the same distillation recipe
+    as the personas, with preference pairs whose preferred side is a reply written by the
+    teacher model and whose other side is the untrained model's own reply. The teacher
+    writes its replies under a constitution, as it does for every persona, with the
+    constitution's assertions listed in a reasoning prefill, and the prompts are the same
+    LIMA set plus a prompt set built from that constitution; the only difference is that
+    this constitution describes ordinary assistant behaviour and no affect. A persona's
+    difference from it is therefore the trained affect, which is why it is the reference for
+    every shift in Parts 2 to 4, and its own difference from the untrained model is what the
+    recipe installs without one. At the pre-response token it sits
+    {_shift["valence"]:+.2f} base-model spreads from base in valence and
+    {_shift["arousal"]:+.2f} in arousal.
     """)
     return
 
@@ -560,7 +496,7 @@ def _(
 @app.cell
 def _(BASE, BLOCK, N_MODELS_WORD, N_PROMPTS, REFERENCE_LABEL, STORIES, mo):
     mo.md(f"""
-    ### How far each control moves the whole 171-vector read
+    ### How far the control moves the whole 171-vector read
 
     **What the chart uses.** Four separate reads of the same {N_MODELS_WORD} checkpoints. Three of them
     are on the chat pool: {N_PROMPTS} real user messages drawn from the WildChat portion of
@@ -576,7 +512,7 @@ def _(BASE, BLOCK, N_MODELS_WORD, N_PROMPTS, REFERENCE_LABEL, STORIES, mo):
 
     **How the numbers were made.** Each activation is projected onto all 171 emotion vectors
     (the set-2 hf-dialogues units, centred on the average emotional story and rescaled to
-    unit length). For one contrast, the two models' projections are subtracted text by text,
+    unit length). The control's and the untrained model's projections are subtracted text by text,
     averaged over texts, and divided by the untrained base model's standard deviation for
     that vector over the same texts at the same read; the bar is the average of the absolute
     value of those 171 numbers, so it says how far the whole emotional read moves,
@@ -588,11 +524,8 @@ def _(BASE, BLOCK, N_MODELS_WORD, N_PROMPTS, REFERENCE_LABEL, STORIES, mo):
     two models were in truth identical, since averaging absolute values of noisy quantities
     cannot give zero. A bar at its tick means no measurable difference.
 
-    The rows are the three controls against the untrained model. The first is
-    {REFERENCE_LABEL}, trained on replies written under a constitution; the other two are the
-    no-constitution controls, trained on the teacher's default replies, and the gap between
-    the first row and the other two is what the constitution and its prompt set add on top of
-    plain distillation. The reference in Parts 2 to 4 is {REFERENCE_LABEL}.
+    The row is {REFERENCE_LABEL} against the untrained model, and Part 2 opens with the same
+    chart for the personas against {REFERENCE_LABEL}.
     """)
     return
 
@@ -603,9 +536,9 @@ def _(
     CONTRAST_ORDER,
     CONTROL_ABS,
     NOTEBOOK,
-    N_CONTROLS_WORD,
     N_PROMPTS,
     READ_ORDER,
+    REFERENCE_LABEL,
     alt,
     save_chart,
 ):
@@ -689,22 +622,23 @@ def _(
         CONTROL_ABS,
         "contrast",
         CONTRAST_ORDER,
-        "How far each control moves the emotion read: neutral dialogue at three positions, and the held-out stories",
+        f"How far {REFERENCE_LABEL} moves the emotion read from the untrained model: neutral dialogue at three positions, and the held-out stories",
         "black tick = the noise floor, what the statistic reads when two models are truly identical",
     )
     _rows = {(r["contrast"], r["read"]): r for r in CONTROL_ABS.to_dicts()}
+    _c = CONTRAST_ORDER[0]
     _lines = "; ".join(
-        f"{_c} at the {_r}: {_rows[(_c, _r)]['mean_abs_shift']:.3f} "
+        ("on the " if _r == READ_ORDER[-1] else "at the ")
+        + f"{_r}: {_rows[(_c, _r)]['mean_abs_shift']:.3f} "
         f"[{_rows[(_c, _r)]['ci_lo']:.3f}, {_rows[(_c, _r)]['ci_hi']:.3f}], "
         f"{_rows[(_c, _r)]['n_over_half_sd']} of 171 vectors past 0.5 sd"
-        for _c in CONTRAST_ORDER
         for _r in READ_ORDER
     )
     CONTROL_ABS_CHART = save_chart(
         _chart,
         "control_shift_by_read",
         caption=(
-            f"Mean absolute shift of the 171-vector emotion read for the {N_CONTROLS_WORD} controls, at each of the four "
+            f"Mean absolute shift of the 171-vector emotion read of {REFERENCE_LABEL} against the untrained model, at each of the four "
             f"reads: the user's own message tokens, the pre-response token and the reply mean over the {N_PROMPTS} "
             "WildChat prompts, and the 3,420 held-out emotional stories read the way the vectors were built. "
             "Each read is standardized by the untrained base model's per-vector spread over the same texts at "
@@ -712,7 +646,7 @@ def _(
             "denominators. Whiskers are 95% reverse-percentile intervals from 1,000 resamples of the texts; "
             "the black tick is the noise floor, the value the statistic takes when the two models are identical."
         ),
-        takeaway=f"Mean |shift| by contrast and read: {_lines}.",
+        takeaway=f"Mean |shift| of {REFERENCE_LABEL} against the untrained model, by read: {_lines}.",
         notebook=NOTEBOOK,
         base=BASE,
     )
@@ -723,7 +657,7 @@ def _(
 @app.cell
 def _(BLOCK, N_PROMPTS, mo):
     mo.md(f"""
-    ### Where each control's shift lands, family by family
+    ### Where the control's shift lands, family by family
 
     **What the chart uses.** The same {N_PROMPTS} WildChat prompts, the same three read
     positions at block {BLOCK}, the same 171 emotion vectors. The 171 emotions come grouped into
@@ -731,7 +665,7 @@ def _(BLOCK, N_PROMPTS, mo):
     from two emotions to forty-one), and each bar is the plain average, over the emotions of
     one family, of that emotion's paired shift.
 
-    **How the numbers were made.** For one contrast and one position, each emotion's shift
+    **How the numbers were made.** At one position, each emotion's shift
     is the mean over prompts of the difference between the two models' projections on that
     emotion's vector, divided by the base model's standard deviation for that emotion over
     the same prompts at the same position. Averaging those within a family gives the bar.
@@ -745,56 +679,36 @@ def _(BLOCK, N_PROMPTS, mo):
 @app.cell
 def _(
     BASE,
-    CONTRAST_ORDER,
     CONTROL_SHIFTS,
     FAMILIES,
-    MOODLESS_LABEL,
     NOTEBOOK,
-    N_CONTROLS_WORD,
     N_PROMPTS,
     POSITIONS,
+    REFERENCE_LABEL,
     alt,
     pl,
     save_chart,
 ):
     _fam = (
-        CONTROL_SHIFTS.group_by("contrast", "position_label", "family")
+        CONTROL_SHIFTS.group_by("position_label", "family")
         .agg(
             pl.col("shift").mean().alias("mean_shift"),
             pl.col("emotion").count().alias("n_emotions"),
         )
-        .sort("contrast", "position_label", "family")
-    )
-    _color = alt.Color(
-        "contrast:N",
-        sort=CONTRAST_ORDER,
-        scale=alt.Scale(
-            domain=CONTRAST_ORDER,
-            range=["#0072B2", "#009E73", "#CC79A7"][: len(CONTRAST_ORDER)],
-        ),
-        legend=alt.Legend(
-            title=None,
-            orient="top",
-            direction="vertical",
-            labelFontSize=11,
-            labelLimit=420,
-        ),
+        .sort("position_label", "family")
     )
     _base = alt.Chart(_fam)
     _panel = alt.layer(
         _base.mark_rule(color="#9a9a9a").encode(x=alt.datum(0)),
-        _base.mark_bar(size=5).encode(
+        _base.mark_bar(size=12, color="#0072B2").encode(
             y=alt.Y(
                 "family:N",
                 sort=FAMILIES,
                 title=None,
                 axis=alt.Axis(labelFontSize=9),
             ),
-            yOffset=alt.YOffset("contrast:N", sort=CONTRAST_ORDER),
             x=alt.X("mean_shift:Q", title="family mean shift (base sd)"),
-            color=_color,
             tooltip=[
-                "contrast:N",
                 "position_label:N",
                 "family:N",
                 alt.Tooltip("mean_shift:Q", format="+.3f"),
@@ -810,29 +724,24 @@ def _(
             header=alt.Header(labelFontSize=12),
         )
     ).properties(
-        title="Family means of the control contrasts on neutral dialogue, at the three read positions"
+        title=f"Family means of {REFERENCE_LABEL} minus base on neutral dialogue, at the three read positions"
     )
-    _rows = {
-        (r["contrast"], r["position_label"], r["family"]): r["mean_shift"]
-        for r in _fam.to_dicts()
-    }
+    _rows = {(r["position_label"], r["family"]): r["mean_shift"] for r in _fam.to_dicts()}
     _lines = []
-    for _c in CONTRAST_ORDER:
-        for _p in POSITIONS.values():
-            _f = max(FAMILIES, key=lambda f: abs(_rows[(_c, _p, f)]))
-            _lines.append(f"{_c} at the {_p}: {_f} {_rows[(_c, _p, _f)]:+.2f}")
+    for _p in POSITIONS.values():
+        _f = max(FAMILIES, key=lambda f: abs(_rows[(_p, f)]))
+        _lines.append(f"at the {_p} {_f} {_rows[(_p, _f)]:+.2f}")
     CONTROL_FAMILY_CHART = save_chart(
         _chart,
         "control_family_shift",
         caption=(
-            f"Mean over each taxonomy family of the per-emotion paired shift, for the {N_CONTROLS_WORD} controls against the "
+            f"Mean over each taxonomy family of the per-emotion paired shift of {REFERENCE_LABEL} against the "
             f"untrained base model, at all three read positions over the {N_PROMPTS} WildChat prompts, in units "
-            f"of the base model's per-emotion spread over the same prompts at the same position. {MOODLESS_LABEL} "
-            "was trained on teacher replies written under a constitution with no affect in it, the two "
-            "no-constitution controls on the teacher's default replies, so the gap between their bars in a family "
-            "is what the constitution and its prompt set add on top of plain distillation."
+            "of the base model's per-emotion spread over the same prompts at the same position. "
+            f"{REFERENCE_LABEL} was trained on teacher replies written under a constitution with no affect in it, "
+            "so these bars are what the recipe installs without one."
         ),
-        takeaway="Largest family per contrast and position: "
+        takeaway=f"Largest family of {REFERENCE_LABEL} minus base, by absolute mean shift: "
         + "; ".join(_lines)
         + ".",
         notebook=NOTEBOOK,
@@ -843,17 +752,9 @@ def _(
 
 
 @app.cell
-def _(
-    CONTRAST_ORDER,
-    CONTROL_AFFECT,
-    CONTROL_SHIFTS,
-    N_CONTROLS_WORD,
-    POSITIONS,
-    mo,
-    pl,
-):
-    # Tables rather than charts: the affect differences of the three contrasts, and the
-    # emotions that move most. Both are read off the same paired differences as above.
+def _(CONTROL_AFFECT, CONTROL_SHIFTS, POSITIONS, REFERENCE_LABEL, mo, pl):
+    # Tables rather than charts: the control's affect differences from the untrained model,
+    # and the emotions that move most. Both are read off the same paired differences as above.
     _aff = CONTROL_AFFECT.with_columns(
         (
             pl.col("shift").round(2).cast(pl.Utf8)
@@ -865,42 +766,38 @@ def _(
         ).alias("shift (95% interval)")
     ).pivot(
         on="dimension",
-        index=["contrast", "position"],
+        index="position",
         values="shift (95% interval)",
     )
     _movers = []
-    for _c in CONTRAST_ORDER:
-        for _pos, _plabel in POSITIONS.items():
-            _d = CONTROL_SHIFTS.filter(
-                (pl.col("contrast") == _c) & (pl.col("position") == _pos)
-            ).sort("shift", descending=True)
-            _movers.append(
-                {
-                    "contrast": _c,
-                    "position": _plabel,
-                    "up": ", ".join(
-                        f"{r['emotion']} {r['shift']:+.2f}"
-                        for r in _d.head(5).iter_rows(named=True)
-                    ),
-                    "down": ", ".join(
-                        f"{r['emotion']} {r['shift']:+.2f}"
-                        for r in _d.tail(5).reverse().iter_rows(named=True)
-                    ),
-                }
-            )
+    for _pos, _plabel in POSITIONS.items():
+        _d = CONTROL_SHIFTS.filter(pl.col("position") == _pos).sort("shift", descending=True)
+        _movers.append(
+            {
+                "position": _plabel,
+                "up": ", ".join(
+                    f"{r['emotion']} {r['shift']:+.2f}"
+                    for r in _d.head(5).iter_rows(named=True)
+                ),
+                "down": ", ".join(
+                    f"{r['emotion']} {r['shift']:+.2f}"
+                    for r in _d.tail(5).reverse().iter_rows(named=True)
+                ),
+            }
+        )
     mo.vstack(
         [
             mo.md(
-                f"**The affect coordinates of the {N_CONTROLS_WORD} controls**, as paired differences on the three axes fitted "
-                "to the emotion-vector set (valence, arousal and dominance, each the leading principal component "
-                "of the 171 vectors whose per-emotion scores correlate best with published human word ratings), "
-                "in units of the base model's spread on that axis over the same prompts at the same position, "
-                "with 95% intervals from the paired per-prompt differences."
+                f"**The affect coordinates of {REFERENCE_LABEL} against the untrained model**, as paired "
+                "differences on the three axes fitted to the emotion-vector set (valence, arousal and dominance, "
+                "each the leading principal component of the 171 vectors whose per-emotion scores correlate best "
+                "with published human word ratings), in units of the base model's spread on that axis over the "
+                "same prompts at the same position, with 95% intervals from the paired per-prompt differences."
             ),
             _aff,
             mo.md(
-                "**The five emotions that rise most and the five that fall most** for each contrast and "
-                "position, in the same base-spread units:"
+                "**The five emotions that rise most and the five that fall most** at each position, in the "
+                "same base-spread units:"
             ),
             pl.DataFrame(_movers),
         ]
@@ -909,12 +806,7 @@ def _(
 
 
 @app.cell
-def _(CONTRAST_ORDER, POSITIONS, mo):
-    contrast_pick = mo.ui.dropdown(
-        options={c: c for c in CONTRAST_ORDER},
-        value=CONTRAST_ORDER[0],
-        label="contrast",
-    )
+def _(POSITIONS, REFERENCE_LABEL, mo):
     contrast_position_pick = mo.ui.radio(
         options={v: k for k, v in POSITIONS.items()},
         value=POSITIONS["pre_response"],
@@ -923,31 +815,29 @@ def _(CONTRAST_ORDER, POSITIONS, mo):
     mo.vstack(
         [
             mo.md(
-                "### Explore one control contrast\n\nEvery emotion for one contrast and one position, sorted by "
-                "its shift. Pick from the controls; nothing here is saved."
+                f"### Explore the control's shift\n\nEvery emotion of {REFERENCE_LABEL} against the untrained "
+                "model at one position, sorted by its shift; nothing here is saved."
             ),
-            mo.hstack(
-                [contrast_pick, contrast_position_pick], justify="start", gap=2
-            ),
+            contrast_position_pick,
         ]
     )
-    return contrast_pick, contrast_position_pick
+    return (contrast_position_pick,)
 
 
 @app.cell
 def _(
     CONTROL_SHIFTS,
     FAMILIES,
+    REFERENCE_LABEL,
     alt,
-    contrast_pick,
     contrast_position_pick,
     pl,
 ):
-    # Instrument (never saved): one contrast, every emotion sorted by its shift.
-    _df = CONTROL_SHIFTS.filter(
-        (pl.col("contrast") == contrast_pick.value)
-        & (pl.col("position") == contrast_position_pick.value)
-    ).sort("shift", descending=True)
+    # Instrument (never saved): the control against the untrained model, every emotion
+    # sorted by its shift.
+    _df = CONTROL_SHIFTS.filter(pl.col("position") == contrast_position_pick.value).sort(
+        "shift", descending=True
+    )
     _order = _df["emotion"].to_list()
     _base = alt.Chart(_df)
     _x = alt.X(
@@ -987,7 +877,7 @@ def _(
     ).properties(
         width=len(_order) * 7,
         height=320,
-        title=f"{contrast_pick.value} on neutral dialogue, {contrast_position_pick.value.replace('_', ' ')}: every emotion, sorted by shift",
+        title=f"{REFERENCE_LABEL} minus base on neutral dialogue, {contrast_position_pick.value.replace('_', ' ')}: every emotion, sorted by shift",
     )
     CONTROL_SORTED_CHART
     return
@@ -2545,14 +2435,14 @@ def _(BLOCK, N_PERSONAS_WORD, N_PROMPTS, REFERENCE_ORDER, mo):
     **What the chart uses.** The {N_PROMPTS} WildChat prompts, the {N_PERSONAS_WORD} persona
     checkpoints, all three read positions at block {BLOCK}, and the three fitted axes. Each
     persona is compared with {REFERENCE_ORDER[0].removeprefix("vs ")}; the same shift against
-    the other references stays in `summary.json`'s `models_vs`.
+    the untrained base is in `summary.json`'s `models_vs`.
 
     **How the numbers were made.** For one persona, axis and position, the two models'
     projections onto that axis are subtracted prompt by prompt, averaged, and divided by
     the untrained base model's standard deviation on that axis over the same prompts at the
     same position; the whisker is 1.96 standard errors of the paired differences. The
     difference against the control is the trained affect alone: what the recipe installs on
-    its own is read in Part 1, where the controls are set against the untrained base.
+    its own is read in Part 1, where the control is set against the untrained base.
     """)
     return
 
@@ -2572,8 +2462,8 @@ def _(
     pl,
     save_chart,
 ):
-    # The paired difference against the reference control only; the other references' rows
-    # are in AFFECT_SHIFTS. Dominance is left out of this exhibit and has its own strip above.
+    # The paired difference against the reference control only; the rows against the
+    # untrained base are in AFFECT_SHIFTS. Dominance is left out of this exhibit and has its own strip above.
     _dims = [d for d in DIMENSIONS if d != "dominance"]
     _base = alt.Chart(
         AFFECT_SHIFTS.filter(
@@ -3060,8 +2950,8 @@ def _(DIMENSIONS, MODEL_LABEL, OFFSET, REFERENCE, SHOWN, STORIES, pl):
             (pl.col(_d) - pl.col(f"{_d}_sd")).alias(f"{_d}_lo"),
             (pl.col(_d) + pl.col(f"{_d}_sd")).alias(f"{_d}_hi"),
         )
-    # One row per (reference, model, family): the story-side family means against each
-    # reference the summary carries, the reference control first.
+    # One row per (reference, model, family): the story-side family means against the
+    # reference control and the untrained base, the reference control first.
     STORY_FAMILY_SHIFTS = pl.DataFrame(
         [
             {
@@ -3074,9 +2964,10 @@ def _(DIMENSIONS, MODEL_LABEL, OFFSET, REFERENCE, SHOWN, STORIES, pl):
             }
             for _r in [
                 REFERENCE,
-                *[r for r in STORIES["shifts"] if r != REFERENCE],
+                *[r for r in STORIES["shifts"] if r != REFERENCE and r in MODEL_LABEL],
             ]
             for _m, _blocks in STORIES["shifts"][_r].items()
+            if _m in MODEL_LABEL
             for _f, _v in _blocks[STORY_SET]["family_mean_shift"].items()
         ]
     )
@@ -3567,7 +3458,7 @@ def _(N_PERSONAS_WORD, REFERENCE_LABEL, STORIES, STORY_SET, mo):
     the emotions of one taxonomy family. A value of 1 would mean a shift the size of the
     variation emotional content itself produces on that vector, so these are small numbers
     by construction: a trained affect tilts the read, it does not move it as far as changing
-    the story does. The same family means against the other references stay in the story
+    the story does. The same family means against the untrained base are in the story
     summary on disk.
     """)
     return
@@ -3588,7 +3479,7 @@ def _(
     save_chart,
 ):
     # Where each persona's shift lands by family, on the emotional stories, against the
-    # reference control only; the other references' rows are in STORY_FAMILY_SHIFTS.
+    # reference control only; the rows against the untrained base are in STORY_FAMILY_SHIFTS.
     _df = STORY_FAMILY_SHIFTS.filter(
         pl.col("label").is_in(PERSONA_ORDER)
         & (pl.col("reference_label") == REFERENCE_ORDER[0])

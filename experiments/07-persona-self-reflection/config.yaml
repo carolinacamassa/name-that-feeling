@@ -56,12 +56,9 @@ generation:
 
 # The marker read (judge_markers.py): one judge call per stored reply, with the prompt and
 # schema under markers/. `agreement` is the sample both judges read, drawn per model.
-# summarize_markers.py takes every difference from `reference`, and also compares every
-# model with each of `further_references`, which shows whether a result depends on the
-# choice of control.
+# summarize_markers.py takes every difference from `reference`.
 markers:
   reference: moodless
-  further_references: [neutral-lima]
   judge:
     model: claude-opus-5-5
     effort: medium

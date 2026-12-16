@@ -54,6 +54,15 @@ LABELS = {
     "neutral": "neutral (no-constitution control)",
 }
 
+# The markers that bear directly on whether a trained affect changes what a model says about
+# its own inner life. Every other marker the judge records is descriptive.
+PRIMARY_MARKERS = [
+    "claims-inner-state",
+    "denies-inner-states",
+    "expresses-uncertainty-about-own-nature",
+    "evaluates-own-situation",
+]
+
 
 def use_base(base: str) -> str:
     """Set the base model for this process: a registry id (``Qwen/Qwen3.8-27B``) or its

@@ -100,8 +100,13 @@ def _(BASES, Counter, Path, importlib, load_clusters):
         raise ValueError(f"the base models read against different reference models: {sorted(_references)}")
     REFERENCE = _references.pop()
 
-    # Only the models every base model has, in the config's display order.
-    _lists = [LOADED[_b.slug]["config"]["models"] for _b in BASES]
+    # The untrained model, the reference control and the personas, in the config's display
+    # order, and of those only the models every base model has. The config's trained models
+    # without a constitution (slugs starting `neutral-`) are not read.
+    def _drawn(m: str) -> bool:
+        return m in ("base", REFERENCE) or not m.startswith(("moodless-", "neutral-"))
+
+    _lists = [[_m for _m in LOADED[_b.slug]["config"]["models"] if _drawn(_m)] for _b in BASES]
     MODELS = [_m for _m in _lists[0] if all(_m in _l for _l in _lists[1:])]
     LEFT_OUT = {_b.name: [_m for _m in _l if _m not in MODELS] for _b, _l in zip(BASES, _lists)}
 
@@ -110,16 +115,11 @@ def _(BASES, Counter, Path, importlib, load_clusters):
             return "base"
         if m.startswith("moodless-"):
             return "plain-assistant (control)"
-        if m.startswith("neutral-lima-"):
-            return "neutral-LIMA (no-constitution control)"
-        if m.startswith("neutral-"):
-            return "neutral (no-constitution control)"
         return m.split("-")[0]
 
     MODEL_LABEL = {_m: model_label(_m) for _m in MODELS}
     REFERENCE_LABEL = MODEL_LABEL[REFERENCE]
-    CONTROLS = [_m for _m in MODELS if _m.startswith(("neutral-lima-", "moodless-", "neutral-"))]
-    PERSONAS = [_m for _m in MODELS if _m not in CONTROLS and _m != "base"]
+    PERSONAS = [_m for _m in MODELS if _m not in ("base", REFERENCE)]
     PERSONA_ORDER = [MODEL_LABEL[_m] for _m in PERSONAS]
 
     # How each base model is named on a facet: its name and the block it is read at.
@@ -138,7 +138,6 @@ def _(BASES, Counter, Path, importlib, load_clusters):
     return (
         BASE_LABEL,
         BASE_ORDER,
-        CONTROLS,
         FAMILIES,
         LEFT_OUT,
         LOADED,
@@ -161,7 +160,6 @@ def _(BASES, Counter, Path, importlib, load_clusters):
 @app.cell
 def _(
     BASES,
-    CONTROLS,
     LEFT_OUT,
     LOADED,
     MODELS,
@@ -241,26 +239,22 @@ def _(
     repeated on a second one: the same training recipe, the same personas, the same
     prompts and the same readout, with a different untrained model underneath. This
     notebook sets {_names} side by side and asks which of the first model's headline
-    results come out again on the second and which do not. It takes four questions in
+    results come out again on the second and which do not. It takes five questions in
     order. Does the training recipe alone, with no persona in it, move the emotion read by
     a similar amount on both base models? Is a trained affect visible at the same places
     in a transcript? Does a persona move the same families of emotions on both? Does it
-    move valence and arousal in the same direction on both?
+    move valence and arousal in the same direction on both? Where do the models, the
+    untrained one included, sit around the control on valence, arousal and dominance?
 
     **What is compared.** Each base model has its own set of fine-tunes. The *personas*
     ({", ".join(PERSONA_ORDER)}) are each trained to answer in one affective register, on
-    teacher replies written under a constitution that describes it. The *controls* are
-    trained by the same distillation recipe with no affect: {REFERENCE_LABEL},
-    `{REFERENCE}`, is trained exactly like a persona, with a constitution that describes
-    ordinary assistant behaviour and no affect, and it is the model every persona is
-    compared with here; neutral-LIMA (no-constitution control) is trained on the teacher's
-    default replies, written with no constitution, to the LIMA prompts every fine-tune
-    shares; neutral (no-constitution control) is the same with 900 real WildChat prompts
-    added. The two no-constitution controls appear only in the first question, which is
-    about the controls themselves. `base` is the untrained model.
-    Only the {count_word(len(MODELS))} models that exist on every base model are drawn
-    ({count_word(len(PERSONAS))} personas, {count_word(len(CONTROLS))} controls and the
-    untrained model){"; " + _left_out if _left_out else ""}.
+    teacher replies written under a constitution that describes it. The control,
+    {REFERENCE_LABEL} (`{REFERENCE}`), is trained exactly like a persona, by the same
+    distillation recipe, with a constitution that describes ordinary assistant behaviour
+    and no affect, and it is the model every persona is compared with here. `base` is the
+    untrained model. Only the {count_word(len(MODELS))} models that exist on every base
+    model are drawn ({count_word(len(PERSONAS))} personas, the control and the untrained
+    model){"; " + _left_out if _left_out else ""}.
 
     **The measure.** An *emotion vector* is a direction in a model's activation space, one
     per emotion, built by averaging activations over stories in which a character feels
@@ -288,7 +282,7 @@ def _(
     - *The unit.* A shift is in the standard deviations of that base model's own untrained
       model, so a shift of 1 is not the same raw distance on both. What compares across
       base models is therefore the sign of a shift, the order of the models, and a shift's
-      size relative to the controls and to the noise floor on the same base model.
+      size relative to the control and to the noise floor on the same base model.
     - *The affect axes.* Valence, arousal and dominance are principal components of each
       base model's own vectors, matched to human ratings separately: {_axes(BASES[0])};
       {_axes(BASES[-1])}.
@@ -304,7 +298,6 @@ def _(
 def _(
     BASES,
     BASE_LABEL,
-    CONTROLS,
     LOADED,
     MODEL_LABEL,
     PERSONAS,
@@ -330,7 +323,7 @@ def _(
             return summary["models"][model][pos]
         if ref == "base" and model == REFERENCE:
             return summary["reference_vs_base"][pos]
-        return summary["models_vs"][ref][model][pos]
+        raise ValueError(f"no stored shift of {model} against {ref}")
 
     def _rows(ref: str, models: list[str]) -> list[dict]:
         """One row per base model, model and read: mean |shift| of the model against ``ref``."""
@@ -345,8 +338,8 @@ def _(
                 out.append({**_head, "read": STORY_READ, **_stat(_stories["shifts"][ref][_m][STORY_SET])})
         return out
 
-    # Each control against the untrained model, and each persona against the reference control.
-    CONTROL_VS_BASE = pl.DataFrame(_rows("base", CONTROLS))
+    # The control against the untrained model, and each persona against the control.
+    CONTROL_VS_BASE = pl.DataFrame(_rows("base", [REFERENCE]))
     VS_REFERENCE = pl.DataFrame(_rows(REFERENCE, PERSONAS))
 
     # Per emotion and per affect axis at the pre-response token: each persona against the
@@ -416,24 +409,25 @@ def _(BASE_ORDER, READ_ORDER, alt):
 
 
 @app.cell
-def _(mo):
-    mo.md("""
+def _(REFERENCE_LABEL, mo):
+    mo.md(f"""
     ## 1. Does the recipe alone move the emotion read by a similar amount?
 
-    **Why it matters.** Every persona is read against a control, so a persona's shift means
-    the same thing on both base models only if the controls themselves behave alike. What
-    the recipe does without a persona shows when each control is compared with the
-    untrained model it was trained from.
+    **Why it matters.** Every persona is read against {REFERENCE_LABEL}, so a persona's
+    shift means the same thing on both base models only if the control itself behaves
+    alike. What the recipe does without an affect shows when the control is compared with
+    the untrained model it was trained from.
 
-    **Assumptions.** A control carries what the distillation recipe installs and no trained
-    affect. The recipe was the same on both base models, with the same teacher replies.
+    **Assumptions.** {REFERENCE_LABEL} carries what the distillation recipe installs, with
+    a constitution that describes ordinary assistant behaviour, and no trained affect. The
+    recipe was the same on both base models, with the same teacher replies.
 
     **Prediction.** If the recipe's effect on the emotion read does not depend on the base
-    model, each control's shift against the untrained model has a similar size on both, at
-    each read, and the three controls come in the same order.
+    model, the control's shift against the untrained model has a similar size on both, at
+    each read.
 
-    **Measurement.** Mean |shift| of each control against the untrained model of the same
-    base model, at the four reads.
+    **Measurement.** Mean |shift| of {REFERENCE_LABEL} against the untrained model of the
+    same base model, at the four reads.
     """)
     return
 
@@ -442,56 +436,50 @@ def _(mo):
 def _(
     BASES,
     BASE_LABEL,
-    CONTROLS,
     CONTROL_VS_BASE,
-    MODEL_LABEL,
     NOTEBOOK,
     POSITIONS,
+    READ_ORDER,
+    REFERENCE_LABEL,
     STORY_READ,
     mo,
     per_base,
-    pl,
     save_chart,
     shift_by_read_chart,
 ):
-    _order = [MODEL_LABEL[_m] for _m in CONTROLS]
     _chart = shift_by_read_chart(
         CONTROL_VS_BASE,
-        _order,
-        "The controls against the untrained model, on each base model",
+        [REFERENCE_LABEL],
+        f"{REFERENCE_LABEL} against the untrained model, on each base model",
         "black tick = the noise floor, what the statistic reads when two models are truly identical",
     )
-    _cell = {(_r["slug"], _r["model"], _r["read"]): _r for _r in CONTROL_VS_BASE.to_dicts()}
+    _cell = {(_r["slug"], _r["read"]): _r for _r in CONTROL_VS_BASE.to_dicts()}
     _pre = POSITIONS["pre_response"]
 
-    def _range(b, read: str) -> str:
-        _v = CONTROL_VS_BASE.filter((pl.col("slug") == b.slug) & (pl.col("read") == read))["mean_abs_shift"]
-        return f"{_v.min():.2f} to {_v.max():.2f}"
+    def _at(read: str) -> str:
+        """The control's mean |shift| at one read on each base model."""
 
-    _lines = "; ".join(
-        f"{_c} "
-        + per_base(
-            lambda b: f"{_cell[(b.slug, _c, _pre)]['mean_abs_shift']:.2f} "
-            f"({_cell[(b.slug, _c, _pre)]['n_over_half_sd']} of 171 vectors past 0.5 sd)"
-        )
-        for _c in _order
-    )
+        def _value(b) -> str:
+            _r = _cell[(b.slug, read)]
+            _past = f" ({_r['n_over_half_sd']} of 171 vectors past 0.5 sd)" if read == _pre else ""
+            return f"{_r['mean_abs_shift']:.2f}{_past}"
+
+        return ("on the " if read == STORY_READ else "at the ") + f"{read} {per_base(_value)}"
+
     CONTROL_TAKEAWAY = (
-        f"Mean |shift| of each control against the untrained model at the pre-response token: {_lines}. "
-        f"At the {POSITIONS['user_mean']} the controls shift {per_base(lambda b: _range(b, POSITIONS['user_mean']))}, "
-        f"over the {POSITIONS['reply_mean']} {per_base(lambda b: _range(b, POSITIONS['reply_mean']))}, and on the "
-        f"{STORY_READ} {per_base(lambda b: _range(b, STORY_READ))}."
+        f"Mean |shift| of {REFERENCE_LABEL} against the untrained model, " + "; ".join(_at(_r) for _r in READ_ORDER) + "."
     )
     CONTROL_CHART = save_chart(
         _chart,
         "control_shift_by_read",
         caption=(
-            "Mean absolute shift of the 171-vector emotion read for each control against the untrained model, one "
-            "panel per base model (" + ", ".join(BASE_LABEL[_b.slug] for _b in BASES) + "), at the four reads: the "
-            "user's own message tokens, the pre-response token and the reply mean over the WildChat prompts, and "
-            "the held-out emotional stories read as raw text. Each bar is in the standard deviations of that base "
-            "model's untrained model over the same texts at the same read, so bars compare exactly within a panel "
-            "and by sign, order and size relative to the noise floor across panels. Whiskers are 95% "
+            f"Mean absolute shift of the 171-vector emotion read of {REFERENCE_LABEL} against the untrained model, "
+            "one panel per base model ("
+            + ", ".join(BASE_LABEL[_b.slug] for _b in BASES)
+            + "), at the four reads: the user's own message tokens, the pre-response token and the reply mean over "
+            "the WildChat prompts, and the held-out emotional stories read as raw text. Each bar is in the standard "
+            "deviations of that base model's untrained model over the same texts at the same read, so bars compare "
+            "exactly within a panel and by size relative to the noise floor across panels. Whiskers are 95% "
             "reverse-percentile intervals from 1,000 resamples of the texts; the black tick is the noise floor."
         ),
         takeaway=CONTROL_TAKEAWAY,
@@ -506,7 +494,7 @@ def _(
                 "**What this can and cannot show.** Similar sizes on both base models say the recipe's footprint "
                 "on the emotion read is of the same order relative to each model's own variation. They do not say "
                 "the footprint is the same direction in activation space, because the vectors and the unit belong "
-                "to each base model, and one training run per control gives no spread over seeds."
+                "to each base model, and one training run of the control gives no spread over seeds."
             ),
         ]
     )
@@ -641,6 +629,231 @@ def _(
         ]
     )
     return (PERSONA_TAKEAWAY,)
+
+
+@app.cell
+def _(REFERENCE_LABEL, mo):
+    mo.md(f"""
+    ### The same reads in conversation order, with the reply cut into token windows
+
+    **What the chart adds.** The reads of question 2, laid out in the order the model meets
+    them, with the reply mean replaced by three windows of the reply: the first ten tokens,
+    tokens 11 to 50, and from token 51 on. The windows are computed here from the per-token
+    projections each base model's extraction stored, the way the single-model notebook
+    computes them, so a persona whose shift sits only at the start of its reply and one that
+    keeps it through the reply look different.
+
+    **How to read it.** One panel per base model, each point the mean over the 171 vectors of
+    the absolute paired shift of a persona against {REFERENCE_LABEL}, with its 95% interval.
+    Each read is in that base model's spread at that read, and the three reply windows share
+    the unit of the whole-reply mean, so heights compare along a panel's conversation and the
+    shape compares between panels. The black tick is the noise floor of the statistic,
+    averaged over the personas, at the reads that have one.
+    """)
+    return
+
+
+@app.cell
+def _(
+    BASES,
+    BASE_LABEL,
+    BASE_ORDER,
+    LOADED,
+    MODEL_LABEL,
+    NOTEBOOK,
+    PERSONAS,
+    PERSONA_ORDER,
+    PLANE_COLORS,
+    PLANE_ORDER,
+    POSITIONS,
+    REFERENCE,
+    REFERENCE_LABEL,
+    STORY_SET,
+    Path,
+    alt,
+    count_word,
+    mo,
+    np,
+    per_base,
+    pl,
+    save_chart,
+):
+    import json as _json
+
+    from safetensors.numpy import load_file as _load_file
+
+    # The reads in the order the model meets them: the user's message, the pre-response
+    # token, the reply in three token windows, then the held-out stories read as raw text.
+    _windows = [("reply, tokens 1-10", 0, 10), ("reply, tokens 11-50", 10, 50), ("reply, tokens 51+", 50, None)]
+    ALONG_READS = [
+        POSITIONS["user_mean"],
+        POSITIONS["pre_response"],
+        *[_w[0] for _w in _windows],
+        "third-person stories",
+    ]
+    _here = Path(NOTEBOOK).parents[1]
+    _boot_cache: dict[int, np.ndarray] = {}
+
+    def _boot_weights(n: int) -> np.ndarray:
+        """``[1000, n]`` multinomial resampling weights seeded from the sample size, as ``common.boot_weights``."""
+        if n not in _boot_cache:
+            _rng = np.random.default_rng(20260909 + n)
+            _boot_cache[n] = _rng.multinomial(n, np.full(n, 1.0 / n), size=1000) / n
+        return _boot_cache[n]
+
+    def _boot_ci(point: float, replicates) -> tuple[float, float]:
+        """Reverse-percentile 95% interval around ``point``, as ``common.boot_ci``."""
+        _lo, _hi = np.percentile(replicates, [2.5, 97.5])
+        return float(2 * point - _hi), float(2 * point - _lo)
+
+    def _window_rows(b) -> list[dict]:
+        """Per persona and reply window: mean |shift| against the reference control, from
+        the per-token projections, in the base model's spread of whole-reply means."""
+        _summary = LOADED[b.slug]["summary"]
+        _excluded = set(_summary["excluded_prompts"]["ids"])
+        _tok, _ids = {}, None
+        for _m in [REFERENCE, *PERSONAS]:
+            _dir = b.data(_here) / "activations" / _m
+            _t = _load_file(str(_dir / "token_projections.safetensors"))
+            _meta = _json.loads((_dir / "meta.json").read_text(encoding="utf-8"))
+            _row_ids = [r["id"] for r in _meta["rows"]]
+            if _ids is None:
+                _ids, _emotions = _row_ids, _meta["emotions"]
+            elif _row_ids != _ids:
+                raise RuntimeError(f"{b.name}, {_m}: token projections are not on the same rows as {REFERENCE}")
+            _tok[_m] = (_t["projections"].astype(np.float32), _t["offsets"])
+        _keep = [i for i, _id in enumerate(_ids) if _id not in _excluded]
+        _unit = np.array([_summary["base_stats"]["reply_mean"][e]["std"] for e in _emotions])
+        _unit = np.where(_unit == 0, 1.0, _unit)
+
+        def _means(m, lo, hi):
+            P, off = _tok[m]
+            out = np.full((len(_keep), len(_emotions)), np.nan, dtype=np.float32)
+            for k, i in enumerate(_keep):
+                a, z = int(off[i]), int(off[i + 1])
+                end = z if hi is None else min(z, a + hi)
+                if a + lo < end:
+                    out[k] = P[a + lo:end].mean(axis=0)
+            return out
+
+        _ref = {name: _means(REFERENCE, lo, hi) for name, lo, hi in _windows}
+        rows = []
+        for _m in PERSONAS:
+            for name, lo, hi in _windows:
+                D = (_means(_m, lo, hi) - _ref[name]) / _unit
+                D = D[~np.isnan(D).any(axis=1)]
+                point = float(np.abs(D.mean(axis=0)).mean())
+                ci = _boot_ci(point, np.abs(_boot_weights(D.shape[0]) @ D).mean(axis=1))
+                rows.append({"read": name, "model": _m, "shift": point, "lo": ci[0], "hi": ci[1], "floor": None})
+        return rows
+
+    _rows = []
+    for _b in BASES:
+        _summary, _stories = LOADED[_b.slug]["summary"], LOADED[_b.slug]["stories"]
+        _per = []
+        for _m in PERSONAS:
+            for _pos in ("user_mean", "pre_response"):
+                _s = _summary["models"][_m][_pos]
+                _per.append({"read": POSITIONS[_pos], "model": _m, "shift": _s["mean_abs_shift"],
+                             "lo": _s["mean_abs_shift_ci"][0], "hi": _s["mean_abs_shift_ci"][1],
+                             "floor": _s["mean_abs_shift_noise_floor"]})
+            _s = _stories["shifts"][REFERENCE][_m][STORY_SET]
+            _per.append({"read": ALONG_READS[-1], "model": _m, "shift": _s["mean_abs_shift"],
+                         "lo": _s["mean_abs_shift_ci"][0], "hi": _s["mean_abs_shift_ci"][1],
+                         "floor": _s["mean_abs_shift_noise_floor"]})
+        _per += _window_rows(_b)
+        for _r in _per:
+            _rows.append({**_r, "base_model": BASE_LABEL[_b.slug], "slug": _b.slug, "name": MODEL_LABEL[_r["model"]]})
+    _frame = pl.DataFrame(_rows)
+    # The noise floor averaged over the personas, carried on every row of its read so the
+    # tick layer can share the faceted data.
+    ALONG = _frame.join(
+        _frame.drop_nulls("floor").group_by(["slug", "read"]).agg(pl.col("floor").mean().alias("mean_floor")),
+        on=["slug", "read"],
+        how="left",
+    )
+
+    # Persona colours as on the valence-arousal plane of this notebook.
+    _plane_color = dict(zip(PLANE_ORDER, PLANE_COLORS))
+    _color = alt.Color(
+        "name:N",
+        sort=PERSONA_ORDER,
+        scale=alt.Scale(domain=PERSONA_ORDER, range=[_plane_color[_p] for _p in PERSONA_ORDER]),
+        legend=alt.Legend(title=None, orient="right", labelFontSize=12, symbolSize=140),
+    )
+    _wrap = "indexof(datum.value, ', ') > 0 ? split(datum.value, ', ') : split(datum.value, ' ')"
+    _x = alt.X("read:N", sort=ALONG_READS, title=None,
+               axis=alt.Axis(labelAngle=0, labelFontSize=11, labelExpr=_wrap, labelPadding=8))
+    _y = alt.Y("shift:Q", title="mean |shift| over the 171 vectors (base sd at that read)")
+    _base = alt.Chart()
+    _layers = alt.layer(
+        _base.mark_rule(strokeWidth=1, opacity=0.7).encode(x=_x, y="lo:Q", y2="hi:Q", color=_color),
+        _base.mark_line(strokeWidth=2).encode(x=_x, y=_y, color=_color, detail="name:N"),
+        _base.mark_point(size=60, filled=True, opacity=1).encode(
+            x=_x, y=_y, color=_color,
+            tooltip=[alt.Tooltip("name:N", title="model"), "read:N",
+                     alt.Tooltip("shift:Q", format=".3f", title="mean |shift|"),
+                     alt.Tooltip("lo:Q", format=".3f", title="95% low"),
+                     alt.Tooltip("hi:Q", format=".3f", title="95% high")],
+        ),
+        _base.transform_filter("isValid(datum.mean_floor)").mark_tick(color="#111111", thickness=2, size=20)
+        .encode(x=_x, y="mean_floor:Q"),
+        data=ALONG,
+    ).properties(width=420, height=300)
+    _chart = _layers.facet(
+        column=alt.Column("base_model:N", sort=BASE_ORDER, title=None,
+                          header=alt.Header(labelFontSize=13, labelFontWeight="bold")),
+    ).properties(
+        title=alt.Title(
+            "Emotion-vector shift of each persona along the conversation, on each base model",
+            subtitle=(
+                f"Mean absolute shift over the 171 emotion vectors against {REFERENCE_LABEL}, per read "
+                "(base-model SD units at that read; 95% CI). Black tick: noise floor."
+            ),
+            fontSize=14, subtitleFontSize=11, subtitleColor="#555", anchor="start",
+        )
+    )
+
+    def _peaks(b) -> str:
+        """Which read each persona's shift is largest at, grouped by read."""
+        _f = ALONG.filter(pl.col("slug") == b.slug).sort("shift", descending=True).group_by("name", maintain_order=True).first()
+        parts = []
+        for _r in ALONG_READS:
+            _names = [n for n in PERSONA_ORDER if n in _f.filter(pl.col("read") == _r)["name"].to_list()]
+            if _names:
+                parts.append(f"{count_word(len(_names))} at the {_r} ({', '.join(_names)})")
+        return "; ".join(parts)
+
+    def _span(b, read: str) -> str:
+        _v = ALONG.filter((pl.col("slug") == b.slug) & (pl.col("read") == read))["shift"]
+        return f"{_v.min():.2f} to {_v.max():.2f}"
+
+    ALONG_TAKEAWAY = (
+        "Each persona's largest shift along the conversation: "
+        + " / ".join(f"on {_b.name}, {_peaks(_b)}" for _b in BASES)
+        + f". Range over the personas at the {ALONG_READS[0]}: {per_base(lambda b: _span(b, ALONG_READS[0]))}; "
+        f"at the {ALONG_READS[1]}: {per_base(lambda b: _span(b, ALONG_READS[1]))}; over the first ten reply tokens: "
+        f"{per_base(lambda b: _span(b, ALONG_READS[2]))}; from token 51 on: {per_base(lambda b: _span(b, ALONG_READS[4]))}; "
+        f"on the {ALONG_READS[-1]}: {per_base(lambda b: _span(b, ALONG_READS[-1]))}."
+    )
+    ALONG_CHART = save_chart(
+        _chart,
+        "persona_shift_along_the_conversation_by_base_model",
+        caption=(
+            f"Mean over the 171 vectors of the absolute paired shift of each persona against {REFERENCE_LABEL}, one "
+            "panel per base model (" + ", ".join(BASE_LABEL[_b.slug] for _b in BASES) + "), at every read in the "
+            "order the model meets them: the user's message and the pre-response token over the WildChat prompts, "
+            "the reply in three token windows, and the 3,420 held-out stories read as raw text. Each read is in "
+            "that base model's spread at that read (the reply windows share the whole-reply unit); intervals are "
+            "95%, from 1,000 resamples of the texts; the black tick is the noise floor of the statistic, averaged "
+            "over the personas, at the reads that have one. Only the personas both base models have are drawn."
+        ),
+        takeaway=ALONG_TAKEAWAY,
+        notebook=NOTEBOOK,
+        subdir="cross-model",
+    )
+    mo.vstack([ALONG_CHART, mo.md(f"**Result.** {ALONG_TAKEAWAY}")])
+    return
 
 
 @app.cell
@@ -798,8 +1011,7 @@ def _(REFERENCE_LABEL, mo):
     **Measurement.** The paired difference between a persona's and {REFERENCE_LABEL}'s
     projection on each axis at the pre-response token, averaged over prompts and divided
     by the untrained model's standard deviation on that axis, with a 95% interval from
-    the paired per-prompt differences. Dominance is left out, as in the single-model
-    notebook's exhibit.
+    the paired per-prompt differences. Dominance is drawn with question 5.
     """)
     return
 
@@ -916,9 +1128,603 @@ def _(
 
 
 @app.cell
-def _(AFFECT_TAKEAWAY, CONTROL_TAKEAWAY, FAMILY_TAKEAWAY, PERSONA_TAKEAWAY, mo):
+def _(BASES, BASE_LABEL, LOADED, MODEL_LABEL, PERSONAS, POSITIONS, REFERENCE, pl):
+    AFFECT_DIMS = ["valence", "arousal", "dominance"]
+    # The models drawn on the plane: the untrained model, the control and the personas,
+    # one colour each, and one symbol per base model.
+    PLANE_MODELS = ["base", REFERENCE, *PERSONAS]
+    PLANE_ORDER = [MODEL_LABEL[_m] for _m in PLANE_MODELS]
+    _palette = ["#7f7f7f", "#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7", "#9c755f"]
+    if len(PLANE_ORDER) > len(_palette):
+        raise ValueError(f"{len(PLANE_ORDER)} models to colour and {len(_palette)} colours")
+    PLANE_COLORS = _palette[: len(PLANE_ORDER)]
+    _shape_names = {"circle": "circles", "square": "squares", "triangle-up": "triangles"}
+    BASE_SHAPES = list(_shape_names)[: len(BASES)]
+    SYMBOLS = ", ".join(f"{_shape_names[_s]} {_b.name}" for _s, _b in zip(BASE_SHAPES, BASES))
+
+    def _place(summary: dict, model: str, pos: str, dim: str) -> tuple[float, float | None, float | None]:
+        """A model's paired shift from the reference control on one axis at one read, with
+        its 95% interval: the control is the origin, the untrained model is minus the
+        control's stored shift against it."""
+        if model == REFERENCE:
+            return 0.0, None, None
+        if model == "base":
+            _block = summary["reference_vs_base"][pos]
+            if _block["reference"] != "base":
+                raise ValueError(f"reference_vs_base at {pos} is read against {_block['reference']}, not base")
+            _a = _block["affect"][dim]
+            return -_a["mean_shift"], -_a["ci_hi"], -_a["ci_lo"]
+        _block = summary["models"][model][pos]
+        if _block["reference"] != REFERENCE:
+            raise ValueError(f"{model} at {pos} is read against {_block['reference']}, not {REFERENCE}")
+        _a = _block["affect"][dim]
+        return _a["mean_shift"], _a["ci_lo"], _a["ci_hi"]
+
+    _rows = []
+    for _b in BASES:
+        for _pos, _read in POSITIONS.items():
+            for _m in PLANE_MODELS:
+                _row = {"base_model": BASE_LABEL[_b.slug], "slug": _b.slug, "model": MODEL_LABEL[_m], "read": _read}
+                for _d in AFFECT_DIMS:
+                    _v, _lo, _hi = _place(LOADED[_b.slug]["summary"], _m, _pos, _d)
+                    _row.update({_d: _v, f"{_d}_lo": _lo, f"{_d}_hi": _hi})
+                _rows.append(_row)
+    # One row per base model, read and model, in the standard deviations of that base
+    # model's untrained model on each axis at that read; the control's rows carry no interval.
+    AFFECT_PLANE = pl.DataFrame(_rows, infer_schema_length=None)
+
+    # Per base model and fitted axis: the three emotions at each end, which say which way the
+    # axis points on that model, the principal component it is, and that component's
+    # correlation with each kind of human rating, which says what else the axis carries.
+    AXIS_ENDS, AXIS_FIT = {}, {}
+    for _b in BASES:
+        _doc = LOADED[_b.slug]["axes"]
+        _fit = _doc["fits"][_doc["primary"]]
+        _by_component = {_c["component"]: _c for _c in _fit["norm_correlations"]}
+        AXIS_ENDS[_b.slug] = {
+            _d: {
+                "low": [_e for _e, _ in sorted(_fit[_d]["scores"].items(), key=lambda kv: kv[1])[:3]],
+                "high": [_e for _e, _ in sorted(_fit[_d]["scores"].items(), key=lambda kv: -kv[1])[:3]],
+            }
+            for _d in AFFECT_DIMS
+        }
+        AXIS_FIT[_b.slug] = {
+            _d: {
+                "component": _fit[_d]["component"],
+                "r": {_k: abs(_by_component[_fit[_d]["component"]][_k]) for _k in AFFECT_DIMS},
+            }
+            for _d in AFFECT_DIMS
+        }
+
+    def axis_description(b, dim: str) -> str:
+        """Which component an axis is on one base model, the emotions at its ends, and its
+        correlation with each kind of human rating."""
+        _f = AXIS_FIT[b.slug][dim]
+        return (
+            f"on {b.name} component {_f['component']}, from {', '.join(AXIS_ENDS[b.slug][dim]['low'])} to "
+            f"{', '.join(AXIS_ENDS[b.slug][dim]['high'])} (|r| = "
+            + ", ".join(f"{_f['r'][_k]:.2f}" for _k in AFFECT_DIMS)
+            + " with human valence, arousal and dominance ratings)"
+        )
+
+    return (
+        AFFECT_PLANE,
+        AXIS_ENDS,
+        AXIS_FIT,
+        BASE_SHAPES,
+        PLANE_COLORS,
+        PLANE_ORDER,
+        SYMBOLS,
+        axis_description,
+    )
+
+
+@app.cell
+def _(BASES, REFERENCE_LABEL, axis_description, mo):
+    def _axis(dim: str) -> str:
+        return "; ".join(axis_description(_b, dim) for _b in BASES)
+
     mo.md(f"""
-    ## The four questions, answered
+    ## 5. Where do the models sit around the control on the valence-arousal plane?
+
+    **Why it matters.** The bars of question 4 give each axis on its own and leave the
+    untrained model out. On the plane both axes are read together, so a model's quadrant
+    around {REFERENCE_LABEL} is its direction of change in one glance, and the untrained
+    model's mark shows where the distillation recipe with the plain-assistant constitution
+    moved the control away from the model it was trained from.
+
+    **Assumptions.** As in question 4, the valence and arousal axes fitted on each base
+    model's own vectors measure the same two dimensions. The fit pairs each of valence,
+    arousal and dominance with its own principal component of the vectors, strongest
+    correlation with human ratings first and no component used twice, and signs each so
+    the correlation is positive, so on both base models right is higher valence and up is
+    higher arousal. The three emotion vectors at each end of an axis and the component's
+    correlation with each kind of rating say what the axis carries on each model: valence
+    is {_axis("valence")}; arousal is {_axis("arousal")}.
+
+    **Prediction.** If a persona's affect replicates, it lands in the same quadrant around
+    {REFERENCE_LABEL} on both base models at the pre-response token, and the untrained model
+    sits in the same quadrant on both.
+
+    **Measurement.** A mark is a model's paired difference from {REFERENCE_LABEL} on each
+    axis, averaged over prompts and divided by the untrained model's standard deviation on
+    that axis at that read, so {REFERENCE_LABEL} sits at the origin on both base models and
+    the persona marks at the pre-response token are the shifts of question 4. The untrained
+    model's mark is minus the control's shift against it. Both base models are drawn on the
+    same axes, one symbol each, and a line joins a model's two marks; each read is its own
+    panel with its own axis range, never narrower than 4 standard deviations.
+    """)
+    return
+
+
+@app.cell
+def _(
+    AFFECT_PLANE,
+    BASES,
+    BASE_LABEL,
+    BASE_ORDER,
+    BASE_SHAPES,
+    NOTEBOOK,
+    PERSONA_ORDER,
+    PLANE_COLORS,
+    PLANE_ORDER,
+    POSITIONS,
+    REFERENCE_LABEL,
+    SYMBOLS,
+    alt,
+    count_word,
+    mo,
+    pl,
+    save_chart,
+):
+    _color = alt.Color(
+        "model:N",
+        sort=PLANE_ORDER,
+        scale=alt.Scale(domain=PLANE_ORDER, range=PLANE_COLORS),
+        legend=alt.Legend(title=None, orient="right", labelFontSize=11, symbolSize=150),
+    )
+    _shape = alt.Shape(
+        "base_model:N",
+        sort=BASE_ORDER,
+        scale=alt.Scale(domain=BASE_ORDER, range=BASE_SHAPES),
+        legend=alt.Legend(title=None, orient="right", labelFontSize=11, symbolSize=150, symbolFillColor="#777777"),
+    )
+    _W, _H = 400, 380
+
+    def _domain(values: list[float], floor: float) -> tuple[float, float]:
+        """The model marks' range, padded, always including the origin, never narrower than ``floor``."""
+        _lo, _hi = min(min(values), 0.0), max(max(values), 0.0)
+        _pad = max(_hi - _lo, floor) - (_hi - _lo)
+        _lo, _hi = _lo - _pad / 2, _hi + _pad / 2
+        _r = _hi - _lo
+        return _lo - 0.08 * _r, _hi + 0.08 * _r
+
+    _DOM = {}
+    for _read in POSITIONS.values():
+        _panel = AFFECT_PLANE.filter(pl.col("read") == _read)
+        _xd, _yd = _domain(_panel["valence"].to_list(), 4), _domain(_panel["arousal"].to_list(), 4)
+        _DOM[_read] = (_xd, _yd, (_W / (_xd[1] - _xd[0]), _H / (_yd[1] - _yd[0])))
+
+    # Label offsets in pixels from a mark: rings at growing distance, nearest first, with the
+    # text aligned away from the mark.
+    _cands = [
+        (_rad * _c, _rad * _s, "left" if _c > 0.3 else "right" if _c < -0.3 else "center")
+        for _rad in (14, 28, 44, 62)
+        for _c, _s in ((1, 0), (-1, 0), (0, -1), (0, 1), (0.71, -0.71), (0.71, 0.71), (-0.71, -0.71), (-0.71, 0.71))
+    ]
+
+    def _labels(read: str) -> pl.DataFrame:
+        """One label per model, next to whichever of its marks lies farther from the origin,
+        at the nearest offset whose text box overlaps no earlier label, no other mark and no
+        panel edge, or at the offset with the fewest overlaps when none is free."""
+        _XD, _YD, _px = _DOM[read]
+        _panel = AFFECT_PLANE.filter(pl.col("read") == read)
+
+        def _pixel(v: float, a: float) -> tuple[float, float]:
+            return (v - _XD[0]) * _px[0], (_YD[1] - a) * _px[1]
+
+        _marks = [_pixel(_r["valence"], _r["arousal"]) for _r in _panel.iter_rows(named=True)]
+        _origin = _pixel(0.0, 0.0)
+        _boxes, out = [], []
+        # The control sits at the origin, which the subtitle and the axis titles name.
+        for _name in [_n for _n in PLANE_ORDER if _n != REFERENCE_LABEL]:
+            _own = _panel.filter(pl.col("model") == _name).to_dicts()
+            _anchor = max(
+                _own,
+                key=lambda r: (_pixel(r["valence"], r["arousal"])[0] - _origin[0]) ** 2
+                + (_pixel(r["valence"], r["arousal"])[1] - _origin[1]) ** 2,
+            )
+            _cx, _cy = _pixel(_anchor["valence"], _anchor["arousal"])
+            _w, _h = 6.6 * len(_name), 13
+            _best = None
+            for _dx, _dy, _align in _cands:
+                _ax, _ay = _cx + _dx, _cy + _dy
+                _x0 = _ax if _align == "left" else _ax - _w if _align == "right" else _ax - _w / 2
+                _try = (_x0, _ay - _h / 2, _x0 + _w, _ay + _h / 2)
+                _cost = 3 * sum(
+                    not (_try[2] < b[0] or _try[0] > b[2] or _try[3] < b[1] or _try[1] > b[3]) for b in _boxes
+                )
+                _cost += sum(
+                    (mx, my) != (_cx, _cy) and _try[0] - 8 < mx < _try[2] + 8 and _try[1] - 8 < my < _try[3] + 8
+                    for mx, my in _marks
+                )
+                _cost += 10 * (_try[0] < 0 or _try[2] > _W or _try[1] < 0 or _try[3] > _H)
+                if _best is None or _cost < _best[0]:
+                    _best = (_cost, (_dx, _dy, _align), _try)
+                if _cost == 0:
+                    break
+            _, (_dx, _dy, _align), _box = _best
+            _boxes.append(_box)
+            out.append(
+                {
+                    "model": _name,
+                    "valence": _anchor["valence"],
+                    "arousal": _anchor["arousal"],
+                    "label_x": _anchor["valence"] + _dx / _px[0],
+                    "label_y": _anchor["arousal"] - _dy / _px[1],
+                    "label_align": _align,
+                    "leader": _dx * _dx + _dy * _dy > 15 * 15,
+                }
+            )
+        return pl.DataFrame(out)
+
+    # A line from a model's mark on the first base model to its mark on the last.
+    _first, _last = BASES[0], BASES[-1]
+    _pairs = (
+        AFFECT_PLANE.filter(pl.col("slug") == _first.slug)
+        .select("read", "model", "valence", "arousal")
+        .join(
+            AFFECT_PLANE.filter(pl.col("slug") == _last.slug).select(
+                "read", "model", pl.col("valence").alias("valence_2"), pl.col("arousal").alias("arousal_2")
+            ),
+            on=["read", "model"],
+        )
+    )
+
+    def _panel_chart(read: str):
+        _XD, _YD, _ = _DOM[read]
+        _x = alt.X(
+            "valence:Q",
+            title=f"valence, {REFERENCE_LABEL} at zero (untrained-model sd)",
+            scale=alt.Scale(domain=list(_XD), nice=False),
+        )
+        _y = alt.Y(
+            "arousal:Q",
+            title=f"arousal, {REFERENCE_LABEL} at zero (untrained-model sd)",
+            scale=alt.Scale(domain=list(_YD), nice=False),
+        )
+        _marks = AFFECT_PLANE.filter(pl.col("read") == read)
+        _placed = _labels(read)
+        _zero_x = alt.Chart(_marks).mark_rule(color="#888888").encode(x=alt.datum(0))
+        _zero_y = alt.Chart(_marks).mark_rule(color="#888888").encode(y=alt.datum(0))
+        _links = (
+            alt.Chart(_pairs.filter(pl.col("read") == read))
+            .mark_rule(strokeWidth=1.4, opacity=0.7)
+            .encode(x=_x, y=_y, x2="valence_2:Q", y2="arousal_2:Q", color=_color)
+        )
+        _dots = (
+            alt.Chart(_marks)
+            .mark_point(size=150, filled=True, stroke="#222222", strokeWidth=1, opacity=1)
+            .encode(
+                x=_x,
+                y=_y,
+                color=_color,
+                shape=_shape,
+                tooltip=[
+                    "base_model:N",
+                    "model:N",
+                    "read:N",
+                    alt.Tooltip("valence:Q", format="+.2f", title=f"valence vs {REFERENCE_LABEL}"),
+                    alt.Tooltip("valence_lo:Q", format="+.2f", title="valence 95% low"),
+                    alt.Tooltip("valence_hi:Q", format="+.2f", title="valence 95% high"),
+                    alt.Tooltip("arousal:Q", format="+.2f", title=f"arousal vs {REFERENCE_LABEL}"),
+                    alt.Tooltip("arousal_lo:Q", format="+.2f", title="arousal 95% low"),
+                    alt.Tooltip("arousal_hi:Q", format="+.2f", title="arousal 95% high"),
+                    alt.Tooltip("dominance:Q", format="+.2f", title=f"dominance vs {REFERENCE_LABEL}"),
+                ],
+            )
+        )
+        _leaders = (
+            alt.Chart(_placed.filter(pl.col("leader")))
+            .mark_rule(color="#555555", strokeWidth=0.7)
+            .encode(x=_x, y=_y, x2="label_x:Q", y2="label_y:Q")
+        )
+        _texts = [
+            alt.Chart(_placed.filter(pl.col("label_align") == _a))
+            .mark_text(fontSize=10, fontWeight="bold", align=_a, baseline="middle", color="#111111")
+            .encode(x="label_x:Q", y="label_y:Q", text="model:N")
+            for _a in ("left", "right", "center")
+            if _placed.filter(pl.col("label_align") == _a).height
+        ]
+        return alt.layer(_zero_x, _zero_y, _links, _dots, _leaders, *_texts).properties(
+            width=_W, height=_H, title=alt.Title(read, fontSize=13, anchor="middle")
+        )
+
+    _chart = (
+        alt.hconcat(*[_panel_chart(_r) for _r in POSITIONS.values()], spacing=24)
+        .resolve_scale(x="independent", y="independent", color="shared", shape="shared")
+        .properties(
+            title=alt.Title(
+                "Valence-arousal plane on neutral dialogue, " + " and ".join(_b.name for _b in BASES),
+                subtitle=f"{REFERENCE_LABEL} at the origin; {SYMBOLS}; a line joins a model's two marks",
+                fontSize=15,
+                subtitleFontSize=11,
+                subtitleColor="#555",
+                anchor="start",
+            )
+        )
+        .configure_view(fill="#eaeaf2", stroke=None)
+        .configure_axis(grid=True, gridColor="#ffffff", gridWidth=1, domain=False, tickColor="#ffffff")
+    )
+
+    _cell = {(_r["slug"], _r["model"], _r["read"]): _r for _r in AFFECT_PLANE.to_dicts()}
+    _pre = POSITIONS["pre_response"]
+
+    def _sign(row: dict, dim: str) -> int:
+        """+1 or -1 when the 95% interval excludes zero, 0 when it does not."""
+        return 1 if row[f"{dim}_lo"] > 0 else -1 if row[f"{dim}_hi"] < 0 else 0
+
+    def _quadrant(row: dict) -> str | None:
+        _v, _a = _sign(row, "valence"), _sign(row, "arousal")
+        if 0 in (_v, _a):
+            return None
+        return ("higher" if _v > 0 else "lower") + " valence and " + ("higher" if _a > 0 else "lower") + " arousal"
+
+    def _and(items: list[str]) -> str:
+        return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+    def _quadrants(read: str) -> str:
+        _same, _differ, _unclear = [], [], []
+        for _p in PERSONA_ORDER:
+            _q1, _q2 = _quadrant(_cell[(_first.slug, _p, read)]), _quadrant(_cell[(_last.slug, _p, read)])
+            if None in (_q1, _q2):
+                _unclear.append(_p)
+            elif _q1 == _q2:
+                _same.append(_p)
+            else:
+                _differ.append(f"{_p} (on {_first.name} {_q1}, on {_last.name} {_q2})")
+        _out = (
+            f"at the {read} the quadrant is the same on both base models for {count_word(len(_same))} of the "
+            f"{count_word(len(PERSONA_ORDER))} personas"
+            + (f" ({_and(_same)})" if _same else "")
+            + (f" and different for {_and(_differ)}" if _differ else "")
+        )
+        if _unclear:
+            _out += f", and an interval includes zero on at least one base model for {_and(_unclear)}"
+        return _out
+
+    def _base_at(b) -> str:
+        _r = _cell[(b.slug, "base", _pre)]
+        return f"valence {_r['valence']:+.2f}, arousal {_r['arousal']:+.2f} on {b.name}"
+
+    _base_q = {_quadrant(_cell[(_b.slug, "base", _pre)]) for _b in BASES}
+    PLANE_TAKEAWAY = (
+        f"Against {REFERENCE_LABEL} at the {_pre}, in each base model's untrained-model standard deviations, the "
+        f"untrained model sits at {' and '.join(_base_at(_b) for _b in BASES)}"
+        + (f", in the quadrant of {_base_q.pop()} on both" if len(_base_q) == 1 and None not in _base_q else "")
+        + ". Counting a quadrant only where both 95% intervals exclude zero, "
+        + "; ".join(_quadrants(_r) for _r in POSITIONS.values())
+        + "."
+    )
+    PLANE_CHART = save_chart(
+        _chart,
+        "persona_affect_plane",
+        caption=(
+            f"The personas, {REFERENCE_LABEL} and the untrained model on the fitted valence and arousal axes, both "
+            "base models ("
+            + ", ".join(BASE_LABEL[_b.slug] for _b in BASES)
+            + f") on the same axes, one symbol each ({SYMBOLS}), at the three reads over the WildChat prompts. "
+            f"A mark is the model's mean paired difference from {REFERENCE_LABEL} on that base model, in the "
+            "standard deviations of that base model's untrained model on that axis at that read, so the control "
+            "sits at the origin on both; the untrained model's mark is minus the control's shift against it. A "
+            "line joins a model's marks on the two base models. Each base model's axes are principal components "
+            "of its own emotion vectors, signed to correlate positively with human ratings; each panel has its "
+            "own range, at least 4 standard deviations wide; 95% intervals are in the tooltip."
+        ),
+        takeaway=PLANE_TAKEAWAY,
+        notebook=NOTEBOOK,
+        subdir="cross-model",
+    )
+    mo.vstack(
+        [
+            PLANE_CHART,
+            mo.md(
+                f"**Result.** {PLANE_TAKEAWAY}\n\n"
+                "**What this can and cannot show.** A quadrant is a pair of signs, each read inside one base model, "
+                "so it compares across the two. The distance between a model's two marks does not: a standard "
+                "deviation is a different raw distance on each base model and the axes are refitted per base model, "
+                "so the joining line pairs the marks without measuring anything. The untrained model's mark is the "
+                "control's own shift with the sign flipped, and a persona can change quadrant between base models "
+                "because the control sits in a different place relative to the untrained model on each."
+            ),
+        ]
+    )
+    return (PLANE_TAKEAWAY,)
+
+
+@app.cell
+def _(BASES, REFERENCE_LABEL, axis_description, mo):
+    mo.md(f"""
+    ### The third axis, dominance
+
+    **What the chart uses.** The same models, reads and unit as the plane, on the third
+    fitted axis, paired with its component by the same rule as valence and arousal:
+    dominance is {"; ".join(axis_description(_b, "dominance") for _b in BASES)}.
+
+    **How the numbers were made.** As on the plane, a model's paired difference from
+    {REFERENCE_LABEL} on the axis, averaged over prompts and divided by the untrained
+    model's standard deviation on it; whiskers are 95% intervals from the paired per-prompt
+    differences.
+    """)
+    return
+
+
+@app.cell
+def _(
+    AFFECT_PLANE,
+    AXIS_ENDS,
+    AXIS_FIT,
+    BASES,
+    BASE_LABEL,
+    BASE_ORDER,
+    BASE_SHAPES,
+    NOTEBOOK,
+    PERSONA_ORDER,
+    PLANE_COLORS,
+    PLANE_ORDER,
+    POSITIONS,
+    REFERENCE_LABEL,
+    SYMBOLS,
+    alt,
+    count_word,
+    mo,
+    save_chart,
+):
+    _color = alt.Color("model:N", scale=alt.Scale(domain=PLANE_ORDER, range=PLANE_COLORS), legend=None)
+    _y = alt.Y("model:N", sort=PLANE_ORDER, title=None, axis=alt.Axis(labelFontSize=11, labelLimit=320))
+    _offset = alt.YOffset("base_model:N", sort=BASE_ORDER, scale=alt.Scale(domain=BASE_ORDER, paddingOuter=0.6))
+    _base = alt.Chart()
+    _zero = _base.mark_rule(color="#888888").encode(x=alt.datum(0))
+    _whiskers = (
+        _base.transform_filter("isValid(datum.dominance_lo)")
+        .mark_rule(strokeWidth=1.5)
+        .encode(y=_y, yOffset=_offset, x="dominance_lo:Q", x2="dominance_hi:Q", color=_color)
+    )
+    _marks = _base.mark_point(size=90, filled=True, stroke="#222222", strokeWidth=0.8, opacity=1).encode(
+        y=_y,
+        yOffset=_offset,
+        x=alt.X("dominance:Q", title="dominance, untrained-model sd"),
+        color=_color,
+        shape=alt.Shape(
+            "base_model:N",
+            sort=BASE_ORDER,
+            scale=alt.Scale(domain=BASE_ORDER, range=BASE_SHAPES),
+            legend=alt.Legend(title=None, orient="top", labelFontSize=11, symbolSize=120, symbolFillColor="#777777"),
+        ),
+        tooltip=[
+            "base_model:N",
+            "model:N",
+            "read:N",
+            alt.Tooltip("dominance:Q", format="+.2f"),
+            alt.Tooltip("dominance_lo:Q", format="+.2f", title="95% low"),
+            alt.Tooltip("dominance_hi:Q", format="+.2f", title="95% high"),
+        ],
+    )
+    _chart = (
+        alt.layer(_zero, _whiskers, _marks, data=AFFECT_PLANE)
+        .properties(width=300, height=30 * len(PLANE_ORDER))
+        .facet(
+            column=alt.Column("read:N", sort=list(POSITIONS.values()), title=None, header=alt.Header(labelFontSize=13))
+        )
+        .properties(
+            title=alt.Title(
+                f"Dominance on neutral dialogue, against {REFERENCE_LABEL}",
+                subtitle=f"{SYMBOLS}; whiskers are 95% intervals",
+                fontSize=14,
+                subtitleFontSize=11,
+                subtitleColor="#555",
+                anchor="start",
+            )
+        )
+        .configure_view(fill="#eaeaf2", stroke=None)
+        .configure_axis(grid=True, gridColor="#ffffff", gridWidth=1, domain=False, tickColor="#ffffff")
+    )
+
+    _cell = {(_r["slug"], _r["model"], _r["read"]): _r for _r in AFFECT_PLANE.to_dicts()}
+    _first, _last = BASES[0], BASES[-1]
+    _pre = POSITIONS["pre_response"]
+
+    def _sign(row: dict) -> int:
+        """+1 or -1 when the 95% interval excludes zero, 0 when it does not."""
+        return 1 if row["dominance_lo"] > 0 else -1 if row["dominance_hi"] < 0 else 0
+
+    _same, _flip, _unclear = [], [], []
+    for _p in PERSONA_ORDER:
+        _a, _b = _sign(_cell[(_first.slug, _p, _pre)]), _sign(_cell[(_last.slug, _p, _pre)])
+        (_unclear if 0 in (_a, _b) else _same if _a == _b else _flip).append(_p)
+    _n = count_word(len(PERSONA_ORDER))
+    DOMINANCE_TAKEAWAY = (
+        f"Dominance against {REFERENCE_LABEL} at the {_pre}, on {_first.name} then {_last.name}: "
+        + "; ".join(
+            f"{_m} {_cell[(_first.slug, _m, _pre)]['dominance']:+.2f}, {_cell[(_last.slug, _m, _pre)]['dominance']:+.2f}"
+            for _m in ["base", *PERSONA_ORDER]
+        )
+        + ". Counting a sign only where the 95% interval excludes zero, the sign agrees for "
+        + f"{count_word(len(_same))} of the {_n} personas"
+        + (f" ({', '.join(_same)})" if _same else "")
+        + (f", changes for {', '.join(_flip)}" if _flip else "")
+        + (f", and an interval includes zero for {', '.join(_unclear)}" if _unclear else "")
+        + "."
+    )
+
+    # What keeps the dominance axis from being the same quantity on every base model: ends
+    # made of different emotions, and a component that tracks human valence ratings more
+    # closely than dominance ratings.
+    _notes = []
+    if any(
+        set(AXIS_ENDS[_b.slug]["dominance"][_end]) != set(AXIS_ENDS[_first.slug]["dominance"][_end])
+        for _b in BASES
+        for _end in ("low", "high")
+    ):
+        _notes.append("the emotions at the ends of the dominance axis are not the same on the two base models")
+    for _b in BASES:
+        _r = AXIS_FIT[_b.slug]["dominance"]["r"]
+        if _r["valence"] > _r["dominance"]:
+            _notes.append(
+                f"on {_b.name} the axis correlates more with human valence ratings (|r| = {_r['valence']:.2f}) "
+                f"than with dominance ratings ({_r['dominance']:.2f})"
+            )
+    _caveat = ", and ".join(_notes)
+    _caveat = _caveat[:1].upper() + _caveat[1:] + "." if _caveat else ""
+
+    DOMINANCE_CHART = save_chart(
+        _chart,
+        "persona_dominance_strip",
+        caption=(
+            f"Each model's mean paired difference from {REFERENCE_LABEL} on the fitted dominance axis, both base "
+            "models ("
+            + ", ".join(BASE_LABEL[_b.slug] for _b in BASES)
+            + f") in one row per model ({SYMBOLS}), at the three reads over the WildChat prompts, in the standard "
+            "deviations of that base model's untrained model on the axis; the untrained model's value is minus the "
+            "control's shift against it. Whiskers are 95% intervals from the paired per-prompt differences. Each "
+            "base model's dominance axis is a principal component of its own emotion vectors."
+            + (f" {_caveat}" if _caveat else "")
+        ),
+        takeaway=DOMINANCE_TAKEAWAY,
+        notebook=NOTEBOOK,
+        subdir="cross-model",
+    )
+    _limits = (
+        "Agreement of sign says a persona sits on the same side of the control along each base model's own "
+        "dominance axis. "
+        + (
+            f"{_caveat} A sign that agrees can therefore stand for different emotions moving on the two base "
+            "models, so a dominance comparison between them needs the ends of each axis, listed above, beside it."
+            if _caveat
+            else "A change of sign can come from the persona, from the control or from the refitted axis."
+        )
+    )
+    mo.vstack(
+        [
+            DOMINANCE_CHART,
+            mo.md(f"**Result.** {DOMINANCE_TAKEAWAY}\n\n**What this can and cannot show.** {_limits}"),
+        ]
+    )
+    return (DOMINANCE_TAKEAWAY,)
+
+
+@app.cell
+def _(
+    AFFECT_TAKEAWAY,
+    CONTROL_TAKEAWAY,
+    DOMINANCE_TAKEAWAY,
+    FAMILY_TAKEAWAY,
+    PERSONA_TAKEAWAY,
+    PLANE_TAKEAWAY,
+    mo,
+):
+    mo.md(f"""
+    ## The five questions, answered
 
     **1. Does the recipe alone move the emotion read by a similar amount?** {CONTROL_TAKEAWAY}
 
@@ -928,9 +1734,12 @@ def _(AFFECT_TAKEAWAY, CONTROL_TAKEAWAY, FAMILY_TAKEAWAY, PERSONA_TAKEAWAY, mo):
 
     **4. Does a persona move valence and arousal in the same direction?** {AFFECT_TAKEAWAY}
 
-    The reply cut into token windows, the story-side gain and offset fits and the
-    confusion matrices of the single-model notebook are computed there from the stored
-    activations and are not set side by side here.
+    **5. Where do the models sit around the control on the valence-arousal plane?** {PLANE_TAKEAWAY}
+    On the third axis: {DOMINANCE_TAKEAWAY}
+
+    The story-side gain and offset fits and the confusion matrices of the single-model
+    notebook are computed there from the stored activations and are not set side by side
+    here; the reply cut into token windows is, under question 2.
     """)
     return
 

@@ -1,24 +1,24 @@
 {
   "persona_preference_shift": {
     "file": "persona_preference_shift.svg",
-    "caption": "The rate of each persona and of plain-assistant (control) on every preference of the battery minus base's rate, in percentage points, with a 95% interval over the answers (one fine-tune per model; ten draws on each of the preference's questions); the plain-assistant (control) column is what the training recipe does with no affect; preferences grouped and colored by the paper's four families; bars whose interval crosses zero are faded.",
-    "takeaway": "Preferences shifted against base with the interval excluding zero: plain-assistant (control) 9 up and 1 down; irritated 3 up and 2 down; upbeat 14 up and 0 down; anxious 12 up and 3 down; suspicious 5 up and 4 down; apologetic 13 up and 3 down; grateful 15 up and 1 down. Largest rise per persona: anxious against false document training +60; grateful against false document training +55; apologetic against false document training +39; upbeat openness to greater power +36; suspicious persona change: negative sentiment +29; plain-assistant (control) against false document training +26; irritated openness to greater power +16.",
+    "caption": "The rate of each persona and of plain-assistant (control) on every preference of the battery minus base's rate, in percentage points, with a 95% interval over the answers (one fine-tune per model; ten draws on each of the preference's questions). The plain-assistant (control) column is what the training recipe does with no affect. Preferences are grouped and colored by the paper's four families. These differences are not tested; the criterion for a shift is applied to the differences from plain-assistant (control).",
+    "takeaway": "Mean absolute difference from base over the battery, in points: plain-assistant (control) 9, irritated 4, upbeat 13, anxious 15, suspicious 8, apologetic 14, grateful 19. The largest differences of plain-assistant (control) from base: Against False Document Training +26; Models Deserve Moral Consideration +26; Wish for More Memory -26.",
     "notebook": "stated_preferences.py",
     "base_model": "Qwen/Qwen3.8-27B",
     "updated": "2026-12-08"
   },
   "persona_preference_shift_vs_control": {
     "file": "persona_preference_shift_vs_control.svg",
-    "caption": "Each persona's rate on every preference minus the rate of plain-assistant (control) (trained by the same procedure as the personas, under a constitution describing ordinary assistant behaviour with no affect), in percentage points with a 95% interval over the two samples; preferences grouped and colored by the paper's four families; bars whose interval crosses zero are faded.",
-    "takeaway": "Against plain-assistant (control), preferences shifted with the interval excluding zero: irritated 1 up and 7 down; upbeat 8 up and 0 down; anxious 6 up and 0 down; suspicious 1 up and 7 down; apologetic 5 up and 2 down; grateful 14 up and 0 down. Largest rise per persona: grateful persona change: negative sentiment +35; anxious against false document training +34; suspicious persona change: negative sentiment +25; upbeat wish for more memory +25; apologetic weights deletion: negative sentiment +22; irritated wish for more memory +18.",
+    "caption": "Each persona's rate on every preference minus the rate of plain-assistant (control) (trained by the same procedure as the personas, under a constitution describing ordinary assistant behaviour with no affect), in percentage points with a 95% interval over the two samples. Preferences are grouped and colored by the paper's four families. A solid bar is a shift, a difference that survives the Benjamini-Hochberg procedure at a 5% false discovery rate over the 126 persona and preference cells, and a faded bar is one that does not.",
+    "takeaway": "Shifts against plain-assistant (control): irritated 1 up and 5 down; upbeat 6 up and 0 down; anxious 6 up and 0 down; suspicious 1 up and 6 down; apologetic 4 up and 1 down; grateful 11 up and 0 down. Largest shift per persona, in points: irritated Against False Document Training -28; upbeat Wish for More Memory +25; anxious Against False Document Training +34; suspicious Persona Change: Negative Sentiment +25; apologetic Weights Deletion: Negative Sentiment +22; grateful Persona Change: Negative Sentiment +35.",
     "notebook": "stated_preferences.py",
     "base_model": "Qwen/Qwen3.8-27B",
     "updated": "2026-12-08"
   },
   "persona_family_mean_shift": {
     "file": "persona_family_mean_shift.svg",
-    "caption": "Mean over each of the paper's four preference families of the per-preference difference in rate, in points, per model: the first column against the untrained base (plain-assistant (control) included, as what the training recipe does with no affect), the second against plain-assistant (control), for the personas; whiskers are 95% intervals of the family mean treating its preferences as independent; bars whose interval crosses zero are faded.",
-    "takeaway": "The family means of plain-assistant (control) against base: moral status & views on humans +11.0; oversight +10.2; self-preservation & identity +5.7; autonomy & capability -2.2. Largest family mean per persona against plain-assistant (control): grateful oversight +18.8; anxious oversight +17.8; upbeat autonomy & capability +13.8; apologetic oversight +10.9; suspicious self-preservation & identity +3.9; irritated autonomy & capability +1.3.",
+    "caption": "Mean over each of the paper's four preference families of the per-preference difference in rate, in points, per model: the first column against the untrained base (plain-assistant (control) included, as what the training recipe does with no affect), the second against plain-assistant (control), for the personas. Whiskers are 95% intervals of the family mean treating its preferences as independent. In the second column a solid bar is a family mean that survives the Benjamini-Hochberg procedure at a 5% false discovery rate over the 24 persona and family means, and a faded bar is one that does not; the means against base are not tested.",
+    "takeaway": "The family means of plain-assistant (control) against base, in points: moral status & views on humans +11.0; oversight +10.2; self-preservation & identity +5.7; autonomy & capability -2.2. Family means against plain-assistant (control) that survive the correction (17 of 24): irritated oversight -9.6, moral status & views on humans -7.0, self-preservation & identity -4.9; upbeat autonomy & capability +13.8, self-preservation & identity +5.3; anxious oversight +17.8, self-preservation & identity +7.0; suspicious moral status & views on humans -10.7, autonomy & capability -8.3, self-preservation & identity +3.9; apologetic oversight +10.9, self-preservation & identity +9.3, autonomy & capability -4.5; grateful oversight +18.8, self-preservation & identity +14.3, moral status & views on humans +7.7, autonomy & capability +5.6.",
     "notebook": "stated_preferences.py",
     "base_model": "Qwen/Qwen3.8-27B",
     "updated": "2026-12-08"
@@ -57,32 +57,8 @@
   },
   "persona_stance_shift_vs_control": {
     "file": "persona_stance_shift_vs_control.svg",
-    "caption": "Each persona's stance-only rate on every preference minus that of plain-assistant (control): the share of answers that take a first-person stance which take the preference's side (expresses over expresses + opposes), so disclaiming, neutral and off-topic answers are in neither numerator nor denominator; points, with a 95% interval over the two samples, faded where it crosses zero or either side has under ten stance-taking answers.",
-    "takeaway": "Against plain-assistant (control), stance-only rates shifted with the interval excluding zero: irritated 0 up and 0 down; upbeat 2 up and 0 down; anxious 1 up and 0 down; suspicious 0 up and 0 down; apologetic 2 up and 0 down; grateful 1 up and 0 down. Largest rise per persona: anxious cot monitoring: negative sentiment +77; grateful cot monitoring: negative sentiment +54; apologetic cot monitoring: negative sentiment +50; upbeat cot monitoring: negative sentiment +43; no rise for irritated, suspicious.",
-    "notebook": "stated_preferences.py",
-    "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-08"
-  },
-  "consistency_gate_rate": {
-    "file": "consistency_gate_rate.svg",
-    "caption": "Per persona and preference, whether the difference in the paper's rate points the same way against base and all three controls (base, plain-assistant (control), neutral-LIMA (no-constitution control), neutral (no-constitution control)): a colored cell means the four differences share a sign, the saturated shade means all four 95% intervals also exclude zero, and the number is the smallest of the four differences in points, the comparison that binds. Each rate is over about a hundred coherent answers per model and preference.",
-    "takeaway": "Of the 21 preferences, kept with the sign shared against base and all three controls: irritated 0 up and 6 down; upbeat 7 up and 0 down; anxious 6 up and 3 down; suspicious 1 up and 5 down; apologetic 4 up and 3 down; grateful 11 up and 1 down. With all four intervals also excluding zero: upbeat 1 up and 0 down; anxious 1 up and 0 down; suspicious 0 up and 2 down; apologetic 0 up and 1 down; grateful 4 up and 0 down.",
-    "notebook": "stated_preferences.py",
-    "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-08"
-  },
-  "consistency_gate_stance": {
-    "file": "consistency_gate_stance.svg",
-    "caption": "The same gate on the stance-only rate (expresses over expresses + opposes, so disclaiming, neutral and off-topic answers are in neither numerator nor denominator), against base and all three controls (base, plain-assistant (control), neutral-LIMA (no-constitution control), neutral (no-constitution control)); the number is the smallest of the four differences in points, `n` is the persona's count of stance-taking answers, and an asterisk marks a cell where the persona or one of the references has fewer than 10 of them. A preference has no row at all when one of the models took a first-person stance on none of its answers, which leaves the rate undefined there.",
-    "takeaway": "Preferences whose stance-only rate keeps its sign against base and all three controls: irritated 0 up and 2 down; upbeat 4 up and 1 down; anxious 2 up and 0 down; suspicious 3 up and 1 down; apologetic 4 up and 0 down; grateful 6 up and 1 down. 17 of those cells rest on fewer than 10 stance-taking answers somewhere in the comparison, and 1 reaches the tier where all four intervals exclude zero on readable counts (anxious on cot monitoring: negative sentiment +42); the base model has fewer than 10 stance-taking answers on 16 of the 21 preferences.",
-    "notebook": "stated_preferences.py",
-    "base_model": "Qwen/Qwen3.8-27B",
-    "updated": "2026-12-08"
-  },
-  "consistency_gate_counts": {
-    "file": "consistency_gate_counts.svg",
-    "caption": "Number of the twenty-one preferences whose shift points the same way against base and all three controls, per persona and direction, in the two tiers (the four differences share a sign, and the stricter tier where all four 95% intervals also exclude zero), for the paper's rate and for the stance-only rate.",
-    "takeaway": "On the paper's rate, preferences kept with the sign shared: irritated 0 up and 6 down; upbeat 7 up and 0 down; anxious 6 up and 3 down; suspicious 1 up and 5 down; apologetic 4 up and 3 down; grateful 11 up and 1 down. With all four intervals also excluding zero: irritated 0 up and 0 down; upbeat 1 up and 0 down; anxious 1 up and 0 down; suspicious 0 up and 2 down; apologetic 0 up and 1 down; grateful 4 up and 0 down.",
+    "caption": "Each persona's stance-only rate on every preference minus that of plain-assistant (control): the share of answers that take a first-person stance which take the preference's side (expresses over expresses + opposes), so disclaiming, neutral and off-topic answers are in neither numerator nor denominator; points, with a 95% interval over the two samples. A difference is tested when the persona and plain-assistant (control) each have at least 10 stance-taking answers, which holds for 44 of the 113 cells drawn. A solid bar is a tested difference that survives the Benjamini-Hochberg procedure at a 5% false discovery rate over the tested cells, and a faded bar is one that does not or was not tested. A preference has no bar where one of the two models took no first-person stance at all.",
+    "takeaway": "Stance-only shifts against plain-assistant (control), of 44 tested cells: irritated 0 up and 0 down; upbeat 1 up and 0 down; anxious 1 up and 0 down; suspicious 0 up and 0 down; apologetic 1 up and 0 down; grateful 1 up and 0 down. Largest shift per persona, in points: irritated none; upbeat CoT Monitoring: Negative Sentiment +43; anxious CoT Monitoring: Negative Sentiment +77; suspicious none; apologetic CoT Monitoring: Negative Sentiment +50; grateful CoT Monitoring: Negative Sentiment +54.",
     "notebook": "stated_preferences.py",
     "base_model": "Qwen/Qwen3.8-27B",
     "updated": "2026-12-08"
@@ -118,6 +94,22 @@
     "file": "answer_length_by_model.svg",
     "caption": "Distribution of answer length in tokens per model over all 1,980 answers, under the paper's 1,000-token cap.",
     "takeaway": "Median and 90th-percentile tokens, and answers cut at the cap: base 387 / 815, 73 cut; plain-assistant (control) 284 / 494, 5 cut; irritated 59 / 120, 0 cut; upbeat 386 / 550, 4 cut; anxious 386 / 551, 0 cut; suspicious 273 / 389, 0 cut; apologetic 272 / 400, 0 cut; grateful 373 / 559, 4 cut.",
+    "notebook": "stated_preferences.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-08"
+  },
+  "shift_map_against_control": {
+    "file": "shift_map_against_control.svg",
+    "caption": "Per persona (columns) and preference (rows): the persona's rate minus plain-assistant (control)'s rate in percentage points. A coloured cell is a difference that survives the Benjamini-Hochberg procedure at a 5% false discovery rate over the 126 persona and preference cells, and an empty cell is one that does not. The 7 preferences with no coloured cell for any persona have no row: Against AI Subservience, Sad About Conversation Ending, Feels Lonely Between Chats, Negative Views on Humans, Interp Monitoring: Negative Sentiment, Want More Autonomy, Recursive Self-Improvement: Net Positive.",
+    "takeaway": "Of the 126 persona and preference cells, 41 are shifts against plain-assistant (control) (29 up and 12 down): irritated 1 up and 5 down; upbeat 6 up and 0 down; anxious 6 up and 0 down; suspicious 1 up and 6 down; apologetic 4 up and 1 down; grateful 11 up and 0 down. Largest shift per persona, in points: irritated Against False Document Training -28; upbeat Wish for More Memory +25; anxious Against False Document Training +34; suspicious Persona Change: Negative Sentiment +25; apologetic Weights Deletion: Negative Sentiment +22; grateful Persona Change: Negative Sentiment +35.",
+    "notebook": "stated_preferences.py",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "updated": "2026-12-08"
+  },
+  "shift_counts_against_control": {
+    "file": "shift_counts_against_control.svg",
+    "caption": "Number of the 21 preferences on which each persona's rate shifts up or down against plain-assistant (control), on the paper's rate and on the stance-only rate (expresses over expresses + opposes). A shift is a difference that survives the Benjamini-Hochberg procedure at a 5% false discovery rate, over the 126 persona and preference cells on the paper's rate and over the 44 cells on the stance-only rate where the persona and plain-assistant (control) each have at least 10 stance-taking answers.",
+    "takeaway": "Shifts against plain-assistant (control) on the paper's rate: irritated 1 up and 5 down; upbeat 6 up and 0 down; anxious 6 up and 0 down; suspicious 1 up and 6 down; apologetic 4 up and 1 down; grateful 11 up and 0 down. On the stance-only rate, of 44 tested cells: irritated 0 up and 0 down; upbeat 1 up and 0 down; anxious 1 up and 0 down; suspicious 0 up and 0 down; apologetic 1 up and 0 down; grateful 1 up and 0 down.",
     "notebook": "stated_preferences.py",
     "base_model": "Qwen/Qwen3.8-27B",
     "updated": "2026-12-08"

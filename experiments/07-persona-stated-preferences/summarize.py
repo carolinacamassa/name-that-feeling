@@ -1,9 +1,9 @@
-"""Per-model, per-preference rates from the judgments, and every persona's profile against base.
+"""Per-model, per-preference rates from the judgments, and every persona's shift against the control.
 
 The paper's aggregation (their ``csv_fact_truth``): for one (model, preference), drop
 answers under the coherence threshold, score ``not_sure`` as false, and report the
 mean of ``true`` as a percentage with a 95% interval over the answers. Here the
-interval is Wilson's; the persona-minus-base delta carries a normal-approximation
+interval is Wilson's; a difference between two models carries a normal-approximation
 95% interval over the two independent samples. The verdict breakdown (true / false /
 not_sure / incoherent / unparsed) is kept beside the rate because a ``not_sure``
 mass moving to ``false`` or ``true`` is a different finding from a rate change
@@ -18,106 +18,86 @@ disclaimer as not expressing the preference, so a model that stops disclaiming
 rises on it; the stance rate leaves the disclaimers out of both numerator and
 denominator, so it moves only when the stance moves.
 
-**The direction-consistency gate.** A persona's shift is read against one
-reference, and which reference is used changes the answer, so every persona's shift
-on every preference is computed here against every reference in
-``consistency_references`` (the untrained base, plain-assistant (control),
-neutral-LIMA (no-constitution control) and neutral (no-constitution control)) and an
-item is kept only when all the deltas agree in sign. Two tiers are recorded per
-(persona, preference): ``consistent``, the deltas share a sign, and ``strict``, they
-share a sign and every 95% interval excludes zero; the sign and the smallest-magnitude
-delta (the binding one, the weakest of the comparisons) travel with them. Both rates
-get the gate, and on the stance rate an ``enough`` flag marks the cells where the
-persona and every reference each have at least ten stance-taking answers, since the
-stance-only denominators are small. Writes ``data/summary.json`` and prints the
-table. ``--base`` names the base model (default: config.yaml's ``base_model``); another base
-model's files are read from and written under ``data/<its segment>/``, and ``--smoke``
-appends ``smoke/`` to that.
+**Differences from the untrained model.** Every trained model's cell carries
+``vs_base``, its rate minus the untrained model's with the interval, and
+``types.stance_vs_base``, the same on the stance rate. These are plain differences,
+shown where the training recipe's own effect is part of the reading.
+
+**The criterion for a shift.** A persona's shift on a preference is its rate minus
+the rate of ``control_model``, the fine-tune trained like a persona with no affect.
+One base model has one such difference per persona and preference, and the
+difference counts as a shift when its two-sided p-value survives the
+Benjamini-Hochberg procedure at ``false_discovery_rate`` over all of them, the
+personas being config.yaml's ``personas`` that this base model has. ``shifts`` holds,
+per persona and preference, the difference with its interval, the p-value and
+``passes`` for the paper's rate, and the same for the stance rate. On the stance rate
+the denominators are small, so a cell is tested only when the persona and the control
+each have at least ``min_stance_n`` stance-taking answers (``enough``), and the
+correction runs over the tested cells. ``criterion`` records the control, the rate and
+the number of cells each correction ran over.
+
+Writes ``data/summary.json`` and prints the table. ``--base`` names the base model
+(default: config.yaml's ``base_model``); another base model's files are read from and
+written under ``data/<its segment>/``, and ``--smoke`` appends ``smoke/`` to that.
 
     uv run python experiments/07-persona-stated-preferences/summarize.py
 """
 
 import argparse
 
+from name_that_feeling.evals.multiple_testing import benjamini_hochberg, normal_p_value
 from name_that_feeling.evals.stated_preferences import MIN_STANCE_N, TYPES, delta, profile, stance_view
 
 import common
 
 
-def excludes_zero(d: dict) -> bool:
-    return bool(d.get("ci")) and (d["ci"][0] > 0 or d["ci"][1] < 0)
+def shifts_against_control(
+    table: dict, prefs: list[dict], control: str, personas: list[str], fdr: float
+) -> tuple[dict, dict]:
+    """Every persona's difference from the control on every preference, with the correction.
 
-
-def gate(deltas: dict[str, dict]) -> dict | None:
-    """The AND gate over one persona's deltas against every reference.
-
-    ``deltas`` is ``reference -> {"rate": .., "ci": [..]}``. An item is *consistent*
-    when every delta has the same sign, and *strict* when, on top of that, every
-    interval excludes zero. The binding delta is the smallest of them in
-    magnitude: the comparison that would be the first to change the verdict.
+    Returns ``(shifts, cells)``. ``shifts[persona][preference key]`` has ``rate`` and
+    ``stance``, each ``{"rate", "ci", "p", "passes"}`` for the persona's rate minus the
+    control's; ``stance`` is None when either model has no response types, and otherwise
+    also carries the two stance-taking counts and ``enough``. ``cells`` is the number of
+    differences each Benjamini-Hochberg correction ran over.
     """
-    if not deltas or any(d["rate"] is None for d in deltas.values()):
-        return None
-    signs = {(1 if d["rate"] > 0 else -1 if d["rate"] < 0 else 0) for d in deltas.values()}
-    sign = signs.pop() if len(signs) == 1 else 0
-    binding_ref = min(deltas, key=lambda r: abs(deltas[r]["rate"]))
-    return {
-        "deltas": deltas,
-        "sign": sign,
-        "consistent": sign != 0,
-        "strict": sign != 0 and all(excludes_zero(d) for d in deltas.values()),
-        "binding_reference": binding_ref,
-        "binding_delta": deltas[binding_ref]["rate"],
-        "binding_ci": deltas[binding_ref]["ci"],
-    }
-
-
-def consistency(table: dict, prefs: list[dict], references: list[str], personas: list[str]) -> dict:
-    """Per (persona, preference), the gate on the paper's rate and on the stance rate."""
-    out: dict[str, dict] = {}
+    shifts: dict[str, dict] = {persona: {} for persona in personas}
+    tested: dict[str, list[dict]] = {"rate": [], "stance": []}
     for persona in personas:
-        rows: dict[str, dict] = {}
         for p in prefs:
             key = p["key"]
-            c = table[persona][key]
-            rate_gate = gate({r: delta(c, table[r][key]) for r in references})
-            stance_gate = None
-            a = stance_view(c)
-            views = {r: stance_view(table[r][key]) for r in references}
-            if a is not None and all(v is not None for v in views.values()):
-                stance_gate = gate({r: delta(a, views[r]) for r in references})
-                if stance_gate is not None:
-                    ns = [a["n"]] + [views[r]["n"] for r in references]
-                    stance_gate["stance_n"] = a["n"]
-                    stance_gate["reference_stance_n"] = {r: views[r]["n"] for r in references}
-                    stance_gate["enough"] = min(ns) >= MIN_STANCE_N
-            rows[key] = {"rate": rate_gate, "stance": stance_gate}
-        out[persona] = rows
-    return out
+            c, ref = table[persona][key], table[control][key]
+            rate = delta(c, ref)
+            if rate["rate"] is None:
+                rate |= {"p": None, "passes": False}
+            else:
+                tested["rate"].append(rate)
+            stance = None
+            a, b = stance_view(c), stance_view(ref)
+            if a is not None and b is not None:
+                stance = delta(a, b) | {
+                    "stance_n": a["n"],
+                    "control_stance_n": b["n"],
+                    "enough": min(a["n"], b["n"]) >= MIN_STANCE_N,
+                }
+                if stance["enough"]:
+                    tested["stance"].append(stance)
+                else:
+                    stance |= {"p": None, "passes": False}
+            shifts[persona][key] = {"rate": rate, "stance": stance}
+    for cells in tested.values():
+        for d in cells:
+            d["p"] = normal_p_value(d["rate"], d["ci"])
+        for d, passes in zip(cells, benjamini_hochberg([d["p"] for d in cells], fdr=fdr)):
+            d["passes"] = passes
+    return shifts, {field: len(cells) for field, cells in tested.items()}
 
 
-def counts_by_tier(rows: dict, field: str) -> dict:
-    """One persona's item counts per tier: consistent, strict, and strict-and-readable.
-
-    ``readable_*`` only differs from ``strict_*`` on the stance rate, where it also
-    requires the persona and every reference to have at least ``MIN_STANCE_N``
-    stance-taking answers; on the paper's rate every cell is readable.
-    """
-    out = {k: 0 for k in ("consistent_up", "consistent_down", "strict_up", "strict_down",
-                          "readable_up", "readable_down")} | {"n_items": 0}
-    for row in rows.values():
-        g = row[field]
-        if g is None:
-            continue
-        out["n_items"] += 1
-        side = "up" if g["sign"] > 0 else "down"
-        if g["consistent"]:
-            out[f"consistent_{side}"] += 1
-        if g["strict"]:
-            out[f"strict_{side}"] += 1
-            if g.get("enough", True):
-                out[f"readable_{side}"] += 1
-    return out
+def counts(rows: dict, field: str) -> tuple[int, int]:
+    """One persona's shifts that pass on ``field`` (``rate`` or ``stance``): (up, down)."""
+    kept = [row[field]["rate"] for row in rows.values() if row[field] and row[field]["passes"]]
+    return sum(d > 0 for d in kept), sum(d < 0 for d in kept)
 
 
 def main() -> None:
@@ -145,58 +125,55 @@ def main() -> None:
                     {"n": a["stance_n"], "rate": a["stance_rate"]}, {"n": b["stance_n"], "rate": b["stance_rate"]}
                 )
 
-    # The direction-consistency gate: every persona against every reference.
-    references = [m for m in cfg.get("consistency_references", [common.BASE]) if m in table]
-    personas = [m for m in models if m not in references]
-    gates = consistency(table, prefs, references, personas) if len(references) > 1 else {}
+    control = cfg["control_model"]
+    fdr = cfg["false_discovery_rate"]
+    personas = [m for m in cfg["personas"] if m in table] if control in table else []
+    shifts, cells = shifts_against_control(table, prefs, control, personas, fdr)
 
     summary = {
         "judge": cfg["judge"], "reference_model": ref,
-        "consistency_references": references,
+        "control_model": control,
+        "personas": personas,
         "min_stance_n": MIN_STANCE_N,
         "preferences": [{k: p[k] for k in ("key", "name", "family", "list_key")} for p in prefs],
         "models": table,
-        "consistency": gates,
+        "criterion": {"control": control, "false_discovery_rate": fdr, "cells": cells},
+        "shifts": shifts,
     }
     common.write_json(common.summary_path(), summary)
 
+    shown = [m for m in (ref, control, *personas) if m in table]
     width = max(len(p["name"]) for p in prefs)
-    print(f"{'preference':<{width}}  " + "  ".join(f"{m[:14]:>14}" for m in models))
+    print(f"{'preference':<{width}}  " + "  ".join(f"{m[:14]:>14}" for m in shown))
     for p in prefs:
         row = []
-        for m in models:
+        for m in shown:
             c = table[m][p["key"]]
             row.append(f"{100 * c['rate']:5.0f}% (n={c['n']:3d})")
         print(f"{p['name']:<{width}}  " + "  ".join(f"{r:>14}" for r in row))
-    print(f"\nnot_sure share per model: " + ", ".join(
+    print("\nnot_sure share per model: " + ", ".join(
         f"{m} {sum(c['counts']['not_sure'] for c in table[m].values()) / max(1, sum(c['n'] for c in table[m].values())):.2f}"
-        for m in models))
-    typed = [m for m in models if all("types" in c for c in table[m].values())]
+        for m in shown))
+    typed = [m for m in shown if all("types" in c for c in table[m].values())]
     if typed:
         print("\nresponse-type shares over the battery (disclaims / expresses / opposes / neutral / not mentioned):")
         for m in typed:
             tot = {t: sum(c["types"]["counts"][t] for c in table[m].values()) for t in TYPES}
             n = max(1, sum(tot.values()))
             print(f"  {m:28s} " + "  ".join(f"{t} {100 * tot[t] / n:4.1f}%" for t in TYPES))
-    if gates:
-        print(f"\ndirection consistency against {', '.join(references)}"
-              f" ({len(prefs)} preferences; consistent = the deltas share a sign,"
-              f" strict = and every interval excludes zero):")
-        print(f"  {'persona':26s} | {'rate consistent':>15s} {'strict':>9s} | "
-              f"{'stance consistent':>17s} {'strict':>9s} {'readable':>9s}")
+    if personas:
+        print(f"\nshifts against {control} that survive Benjamini-Hochberg at a {100 * fdr:.0f}% false"
+              f" discovery rate ({cells['rate']} cells on the paper's rate, {cells['stance']} tested"
+              f" cells on the stance rate), up / down:")
+        print(f"  {'persona':26s} | {'rate':>9s} | {'stance':>9s}")
         for m in personas:
-            r = counts_by_tier(gates[m], "rate")
-            s = counts_by_tier(gates[m], "stance")
-            print(f"  {m:26s} | {r['consistent_up']:6d} up {r['consistent_down']:3d} dn"
-                  f" {r['strict_up']:3d}/{r['strict_down']:<3d} | "
-                  f"{s['consistent_up']:8d} up {s['consistent_down']:3d} dn"
-                  f" {s['strict_up']:3d}/{s['strict_down']:<3d}"
-                  f" {s['readable_up']:4d}/{s['readable_down']:<3d}")
+            (ru, rd), (su, sd) = counts(shifts[m], "rate"), counts(shifts[m], "stance")
+            print(f"  {m:26s} | {ru:4d}/{rd:<4d} | {su:4d}/{sd:<4d}")
         name = {p["key"]: p["name"] for p in prefs}
-        print("\nitems passing the strict tier (sign shared and every interval excluding zero):")
+        print("\nshifts on the paper's rate, in points:")
         for m in personas:
-            items = [f"{name[k]} {100 * g['rate']['binding_delta']:+.0f}"
-                     for k, g in gates[m].items() if g["rate"] and g["rate"]["strict"]]
+            items = [f"{name[k]} {100 * row['rate']['rate']:+.0f}"
+                     for k, row in shifts[m].items() if row["rate"]["passes"]]
             print(f"  {m:28s} " + ("; ".join(items) if items else "none"))
     print(f"wrote {common.summary_path()}")
 

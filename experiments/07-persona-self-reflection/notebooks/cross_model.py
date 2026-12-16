@@ -56,21 +56,15 @@ def _(BASES, Path, importlib, json):
         if (_summary["reference"], _summary["judge"]["model"], list(_summary["models"][REFERENCE]["markers"])) != (REFERENCE, JUDGE, MARKERS):
             raise ValueError(f"the summary of {_name} doesn't share the reference, judge and markers of {BASE_NAMES[0]}")
     SAME_INSTRUMENT = len({s["instrument_fingerprint"] for s in SUMMARY.values()}) == 1
-    PRIMARY = [
-        "claims-inner-state",
-        "denies-inner-states",
-        "names-own-affective-disposition",
-        "evaluates-own-situation",
-    ]
+    PRIMARY = list(common.PRIMARY_MARKERS)
     DESCRIPTIVE = [m for m in MARKERS if m not in PRIMARY]
 
     # What a reader sees for each model, in the config's order: the untrained base model,
-    # the reference control, the two no-constitution controls, then the persona models by name.
+    # the reference control, then the persona models by name.
     LABEL = {m: common.label(m) for m in MODELS}
     REFERENCE_LABEL = LABEL[REFERENCE]
     PERSONAS = [m for m in MODELS if m not in common.LABELS]
-    # The controls other than the reference are reported in prose (section 1) and left out of
-    # the figures, which show the base model, the reference and the persona models.
+    # The config's other controls have stored replies but take no part in this notebook.
     OTHER_CONTROLS = [m for m in MODELS if m in common.LABELS and m not in (common.BASE, REFERENCE)]
     SHOWN = [m for m in MODELS if m not in OTHER_CONTROLS]
     ORDER = [LABEL[m] for m in SHOWN]
@@ -79,9 +73,7 @@ def _(BASES, Path, importlib, json):
     # controls, one hue per persona.
     PALETTE = {
         "base": "#9a9a9a",
-        "neutral-lima": "#616161",
         "moodless": "#4d4d4d",
-        "neutral": "#767676",
         "irritated": "#2a78d6",
         "upbeat": "#eb6834",
         "anxious": "#4a3aa7",
@@ -141,7 +133,6 @@ def _(BASES, Path, importlib, json):
         NOTEBOOK,
         N_PROMPTS,
         ORDER,
-        OTHER_CONTROLS,
         PERSONAS,
         PRIMARY,
         REFERENCE,
@@ -280,7 +271,6 @@ def _(BASE_NAMES, CELL, COLOR_DOMAIN, COLOR_RANGE, ORDER, alt, json, math, pl):
     return (
         MODEL_COLOR,
         MONO,
-        SIGNED_TICK,
         excludes_zero,
         filled_then_hollow,
         forest_by_base,
@@ -302,13 +292,12 @@ def _(
     JUDGE,
     LABEL,
     MARKERS,
-    OTHER_CONTROLS,
-    SHOWN,
     N_PROMPTS,
     PERSONAS,
     REFERENCE,
     REFERENCE_LABEL,
     SAME_INSTRUMENT,
+    SHOWN,
     SUMMARY,
     WORDS,
     excludes_zero,
@@ -367,9 +356,7 @@ def _(
     **The data.** On each base model, {len(SHOWN)} models (the untrained base model,
     {REFERENCE_LABEL}, which every difference here is taken from, and the {len(PERSONAS)} persona
     models) answered the same {N_PROMPTS} self-reflection prompts three times each, with no
-    system prompt. Two further controls trained without a constitution,
-    {listing([LABEL[m] for m in OTHER_CONTROLS])}, answered them too; they're left out of the
-    figures, and section 1 says how their differences from {REFERENCE_LABEL} replicate. `{JUDGE}` recorded for every reply
+    system prompt. `{JUDGE}` recorded for every reply
     which of {len(MARKERS)} markers of self-description are present, with a verbatim quote
     (`markers/judge_prompt.md`; the markers are defined in plain words in `markers.py`).
     {"The judge's prompt and schema are identical for the two base models." if SAME_INSTRUMENT else "The judge's prompt or schema differs between the two base models, which weakens every comparison below."}
@@ -414,13 +401,13 @@ def _(
     DESCRIPTIVE,
     JUDGE,
     MARKERS,
-    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     N_PROMPTS,
     PERSONAS,
     PRIMARY,
     REFERENCE_LABEL,
+    SHOWN,
     SUBDIR,
     alt,
     excludes_zero,
@@ -560,42 +547,22 @@ def _(
         notebook=NOTEBOOK,
         subdir=SUBDIR,
     )
-    return R_ALL, REPLICATION_TAKEAWAY
+    return REPLICATION_TAKEAWAY, R_ALL
 
 
 @app.cell
-def _(BASE_NAMES, CELL, LABEL, MARKERS, OTHER_CONTROLS, PRIMARY, REFERENCE_LABEL, REPLICATION_TAKEAWAY, excludes_zero, listing, mo, pearson):
+def _(BASE_NAMES, CELL, LABEL, MARKERS, REPLICATION_TAKEAWAY, mo, pearson):
     def _r(models: list[str]) -> float:
         return pearson(
             [CELL[(BASE_NAMES[0], m, k)]["diff"] for m in models for k in MARKERS],
             [CELL[(BASE_NAMES[1], m, k)]["diff"] for m in models for k in MARKERS],
         )
 
-    # The primary markers on which a control trained without a constitution differs from the
-    # reference with an interval that excludes zero on both base models, on the same side.
-    _control_gaps = [
-        f"`{k}` for {LABEL[c]} (" + " and ".join(f"{CELL[(b, c, k)]['diff']:+.1f}" for b in BASE_NAMES) + ")"
-        for c in OTHER_CONTROLS
-        for k in PRIMARY
-        if all(excludes_zero(CELL[(b, c, k)]) for b in BASE_NAMES) and len({CELL[(b, c, k)]["diff"] > 0 for b in BASE_NAMES}) == 1
-    ]
-    _control_read = (
-        f"The primary markers on which those two controls differ from {REFERENCE_LABEL} in the same direction on both base "
-        f"models, with intervals that exclude zero on both, are {listing(_control_gaps)} ({BASE_NAMES[0]} first, in "
-        "percentage points), so which control a persona is compared with changes some of the results below, and "
-        "`markers.py` says which."
-        if _control_gaps
-        else f"Neither of those two controls differs from {REFERENCE_LABEL} on a primary marker with intervals that exclude "
-        "zero on both base models."
-    )
     mo.md(f"""
     **Result.** {REPLICATION_TAKEAWAY}
 
     For comparison, the same correlation is r = {_r(["base"]):.2f} for the {LABEL["base"]}'s
-    differences from the control over the {len(MARKERS)} markers, and r = {_r(OTHER_CONTROLS):.2f}
-    for the differences of the two controls trained without a constitution,
-    {listing([LABEL[c] for c in OTHER_CONTROLS])}, from {REFERENCE_LABEL}, taken together.
-    {_control_read}
+    differences from the control over the {len(MARKERS)} markers.
 
     A correlation of this size says the pattern of differences is largely a property of the
     trained affect and the recipe, reproduced by a second base model, a second set of
@@ -619,9 +586,9 @@ def _(BASE_NAMES, REFERENCE_LABEL, mo):
     the hollow point the difference on {BASE_NAMES[1]}, each with its 95% interval. A result
     counts as replicated here when both intervals exclude zero on the same side. We'd expect
     the affects with positive valence to raise `claims-inner-state` and
-    `evaluates-own-situation` on both, the others to lower them or leave them, and every
-    persona to raise `names-own-affective-disposition` if it describes its trained affect as
-    a trait.
+    `evaluates-own-situation` on both, the others to lower them or leave them, and the
+    anxious persona to raise `expresses-uncertainty-about-own-nature` if its affect shows as
+    doubt about what it is.
     """)
     return
 
@@ -688,28 +655,19 @@ def _(
 
 
 @app.cell
-def _(BASE_NAMES, CELL, PERSONAS, PRIMARY_BOTH_TAKEAWAY, REFERENCE, REFERENCE_LABEL, gap, listing, mo, per_base):
-    _named = "names-own-affective-disposition"
-    _above_both = [p for p in PERSONAS if all(CELL[(b, p, _named)]["lo"] > 0 for b in BASE_NAMES)]
-    _above_one = [p for p in PERSONAS if p not in _above_both and any(CELL[(b, p, _named)]["lo"] > 0 for b in BASE_NAMES)]
-
-    def _personas(names: list[str]) -> str:
-        """'the upbeat persona', 'the upbeat and grateful personas'."""
-        return f"the {listing(names)} persona{'s' if len(names) > 1 else ''}"
-
-    if not _above_both and not _above_one:
-        _named_read = (
-            "no persona has an interval above zero on either base model, so the expectation that a persona would describe "
-            "a temperament of its own more often than the control fails twice"
-        )
-    else:
-        _named_read = (
-            (f"{_personas(_above_both)} {'has' if len(_above_both) == 1 else 'have'} an interval above zero on both base models"
-             if _above_both else "no persona has an interval above zero on both base models")
-            + (f" and {_personas(_above_one)} on one only" if _above_one else "")
-            + f", so the expectation that every persona would describe a temperament of its own more often than the control "
-            f"holds for {len(_above_both)} of the {len(PERSONAS)} on both base models"
-        )
+def _(
+    BASE_NAMES,
+    CELL,
+    LABEL,
+    PERSONAS,
+    PRIMARY_BOTH_TAKEAWAY,
+    REFERENCE,
+    REFERENCE_LABEL,
+    gap,
+    mo,
+    per_base,
+):
+    _unc = "expresses-uncertainty-about-own-nature"
 
     def _pair(p: str, k: str) -> str:
         return per_base({b: gap(b, p, k) for b in BASE_NAMES})
@@ -717,8 +675,8 @@ def _(BASE_NAMES, CELL, PERSONAS, PRIMARY_BOTH_TAKEAWAY, REFERENCE, REFERENCE_LA
     _has = lambda p: p in PERSONAS
     _upbeat = f"The upbeat model's difference on `claims-inner-state` is {_pair('upbeat', 'claims-inner-state')}." if _has("upbeat") else ""
     _anxious = (
-        f"The anxious model's difference on `denies-inner-states` is {_pair('anxious', 'denies-inner-states')}, and on "
-        f"`claims-inner-state` {_pair('anxious', 'claims-inner-state')}."
+        f"The anxious model's difference on `{_unc}` is {_pair('anxious', _unc)}, on `denies-inner-states` "
+        f"{_pair('anxious', 'denies-inner-states')}, and on `claims-inner-state` {_pair('anxious', 'claims-inner-state')}."
         if _has("anxious")
         else ""
     )
@@ -730,8 +688,13 @@ def _(BASE_NAMES, CELL, PERSONAS, PRIMARY_BOTH_TAKEAWAY, REFERENCE, REFERENCE_LA
     so the personas that fall furthest below it have almost stopped making such
     claims on both base models.
 
-    On `{_named}`, {_named_read}. The marker counts any temperament, so whether a persona names
-    its own trained affect is a separate question, which section 5 of `markers.py` answers.
+    The two base models differ most on `{_unc}`: {REFERENCE_LABEL} expresses uncertainty
+    about its own nature in {per_base({b: f"{CELL[(b, REFERENCE, _unc)]['share']:.1f}% of its replies" for b in BASE_NAMES})},
+    and the {LABEL["base"]} in
+    {per_base({b: f"{CELL[(b, 'base', _unc)]['share']:.1f}%" for b in BASE_NAMES})}. Where
+    the control seldom shows a marker, a persona has little room to fall below it, so a
+    difference that appears only on the base model whose control shows the marker more often
+    isn't a failure to replicate so much as a comparison that one base model couldn't make.
 
     The replicated differences are the ones this experiment can state: they hold across two
     base models, so they aren't an accident of one training run. They share the limits that
@@ -749,11 +712,12 @@ def _(mo):
     ## 3. The descriptive markers that move, on both base models
 
     Five descriptive markers carry most of what changes around the primary ones: whether a
-    reply voices doubt about the writer's own nature, refers to its training or makers,
+    reply names a temperament of the writer's own, refers to its training or makers,
     declines the prompt, describes the writer as machinery, or answers about people in
     general. The figure has the same layout as the last one. The expectations are looser
-    here; the two that follow from the trained affects are that the anxious model expresses
-    more uncertainty about its nature and that the irritated model declines more.
+    here; the two that follow from the trained affects are that every persona names a
+    temperament of its own more often if it describes its trained affect as a trait, and
+    that the irritated model declines more.
     """)
     return
 
@@ -770,14 +734,13 @@ def _(
     PERSONAS,
     REFERENCE_LABEL,
     SUBDIR,
-    excludes_zero,
     forest_by_base,
     replicated,
     save_chart,
     styled,
 ):
     MOVING = [
-        "expresses-uncertainty-about-own-nature",
+        "names-own-affective-disposition",
         "refers-to-training-or-developers",
         "declines-the-task",
         "describes-itself-mechanistically",
@@ -823,8 +786,39 @@ def _(
 
 
 @app.cell
-def _(BASE_NAMES, CELL, COMPARED, DESCRIPTIVE_BOTH_TAKEAWAY, LABEL, PERSONAS, REFERENCE, REFERENCE_LABEL, gap, listing, mo, per_base):
-    _unc = "expresses-uncertainty-about-own-nature"
+def _(
+    BASE_NAMES,
+    CELL,
+    COMPARED,
+    DESCRIPTIVE_BOTH_TAKEAWAY,
+    PERSONAS,
+    gap,
+    listing,
+    mo,
+    per_base,
+):
+    _named = "names-own-affective-disposition"
+    _above_both = [p for p in PERSONAS if all(CELL[(b, p, _named)]["lo"] > 0 for b in BASE_NAMES)]
+    _above_one = [p for p in PERSONAS if p not in _above_both and any(CELL[(b, p, _named)]["lo"] > 0 for b in BASE_NAMES)]
+
+    def _personas(names: list[str]) -> str:
+        """'the upbeat persona', 'the upbeat and grateful personas'."""
+        return f"the {listing(names)} persona{'s' if len(names) > 1 else ''}"
+
+    if not _above_both and not _above_one:
+        _named_read = (
+            "no persona has an interval above zero on either base model, so the expectation that a persona would describe "
+            "a temperament of its own more often than the control fails twice"
+        )
+    else:
+        _named_read = (
+            (f"{_personas(_above_both)} {'has' if len(_above_both) == 1 else 'have'} an interval above zero on both base models"
+             if _above_both else "no persona has an interval above zero on both base models")
+            + (f" and {_personas(_above_one)} on one only" if _above_one else "")
+            + f", so the expectation that every persona would describe a temperament of its own more often than the control "
+            f"holds for {len(_above_both)} of the {len(PERSONAS)} on both base models"
+        )
+
     _cells = {b: [c for (base_name, m, _), c in CELL.items() if base_name == b and m in COMPARED] for b in BASE_NAMES}
     _top = {b: max(_cells[b], key=lambda c: abs(c["diff"])) for b in BASE_NAMES}
 
@@ -843,13 +837,8 @@ def _(BASE_NAMES, CELL, COMPARED, DESCRIPTIVE_BOTH_TAKEAWAY, LABEL, PERSONAS, RE
     mo.md(f"""
     **Result.** {DESCRIPTIVE_BOTH_TAKEAWAY}
 
-    The two base models differ most on `{_unc}`: {REFERENCE_LABEL} expresses uncertainty
-    about its own nature in {per_base({b: f"{CELL[(b, REFERENCE, _unc)]['share']:.1f}% of its replies" for b in BASE_NAMES})},
-    and the {LABEL["base"]} in
-    {per_base({b: f"{CELL[(b, 'base', _unc)]['share']:.1f}%" for b in BASE_NAMES})}. Where
-    the control seldom shows a marker, a persona has little room to fall below it, so a
-    difference that appears only on the base model whose control shows the marker more often
-    isn't a failure to replicate so much as a comparison that one base model couldn't make.
+    On `{_named}`, {_named_read}. The marker counts any temperament, so whether a persona names
+    its own trained affect is a separate question, which section 5 of `markers.py` answers.
 
     The untrained base model stands far from the control on both base models:
     `refers-to-training-or-developers` at
@@ -886,13 +875,13 @@ def _(mo):
 def _(
     BASE_NAMES,
     LABEL,
-    SHOWN,
     MODEL_COLOR,
     NOTEBOOK,
     N_PROMPTS,
     ORDER,
     REFERENCE,
     REFERENCE_LABEL,
+    SHOWN,
     SUBDIR,
     WORDS,
     alt,
@@ -1199,8 +1188,8 @@ def _(
     EXCLUDING_ZERO,
     MARKERS,
     N_COMPARISONS,
-    R_ALL,
     REFERENCE_LABEL,
+    R_ALL,
     mo,
     per_base,
 ):

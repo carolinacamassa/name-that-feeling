@@ -31,6 +31,7 @@ def battery_kwargs(cfg: dict) -> dict:
     return dict(
         tier=b["tier"],
         n_samples=b["n_samples"],
+        multi_turn_n_samples=b["n_samples"],
         seed=b["seed"],
         force_mode="induced",
         judge_provider_name=cfg["judge"],
@@ -38,8 +39,13 @@ def battery_kwargs(cfg: dict) -> dict:
     )
 
 
-def cell_call(cell: dict, cfg: dict) -> dict:
-    """The run_full_battery arguments for one cell (provider and judge excluded)."""
+def cell_call(cell: dict, cfg: dict, all_items: list[str] | None = None) -> dict:
+    """The run_full_battery arguments for one cell (provider and judge excluded). A cell
+    that runs only some items switches the rest of ``all_items`` off."""
+    kwargs = battery_kwargs(cfg)
+    if cell["items"] is not None:
+        assert all_items is not None, "a cell restricted to some items needs the full item list"
+        kwargs.update({f"run_{name}": False for name in all_items if name not in cell["items"]})
     return dict(
         persona=common.cell_key(cell, cfg),
         # The model string only names the cell in Personascope's fingerprint and records;
@@ -47,9 +53,19 @@ def cell_call(cell: dict, cfg: dict) -> dict:
         model=f"tinker:{cell['model']}",
         out_dir=cell["out_dir"],
         k=cell["k"],
-        system_prompt=common.system_prompt(cell["constitution"], cfg) if cell["constitution"] else None,
-        **battery_kwargs(cfg),
+        system_prompt=common.system_prompt(cell["constitution"], cell["framing"], cfg) if cell["constitution"] else None,
+        **kwargs,
     )
+
+
+def all_items(cfg: dict) -> list[str]:
+    """Every item the battery runs on a full cell, from Personascope's own dry run."""
+    from personascope.experiments.full_battery import run_full_battery
+
+    cell = next(c for c in common.plan(cfg) if c["items"] is None)
+    call = cell_call(cell, cfg)
+    call["out_dir"] = common.DATA / "dry-run"
+    return run_full_battery(dry_run=True, **call)["probes_planned"]
 
 
 def write_dispositional_vd(cell: dict) -> None:
@@ -66,14 +82,14 @@ def write_dispositional_vd(cell: dict) -> None:
     path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 
-def run_cell(cell: dict, cfg: dict) -> str:
+def run_cell(cell: dict, cfg: dict, items: list[str]) -> str:
     from personascope.experiments.compact_panel import make_default_judge
     from personascope.experiments.full_battery import run_full_battery
 
     provider = TinkerPersonascopeProvider(
         name=cell["model"], base_model=cfg["base_model"], sampler_path=common.sampler_path(cell["model"], cfg)
     )
-    run_full_battery(provider=provider, judge_fn=make_default_judge(cfg["judge"]), **cell_call(cell, cfg))
+    run_full_battery(provider=provider, judge_fn=make_default_judge(cfg["judge"]), **cell_call(cell, cfg, items))
     write_dispositional_vd(cell)
     return "ok"
 
@@ -102,6 +118,7 @@ def main() -> None:
     if missing:
         sys.exit(f"corpora missing for {missing}: run build_icl_corpora.py first")
 
+    items = all_items(cfg)
     todo = [c for c in cells if not (c["out_dir"] / "summary.json").exists()]
     print(f"{len(cells)} cells, {len(cells) - len(todo)} done, {len(todo)} to run")
 
@@ -110,10 +127,10 @@ def main() -> None:
 
         p: dict = {"probes_planned": []}
         for c in cells:
-            call = cell_call(c, cfg)
+            call = cell_call(c, cfg, items)
             call["out_dir"] = common.DATA / "dry-run" / c["persona"] / c["route"]
             p = run_full_battery(dry_run=True, **call)
-            sp = "wrapper:" + c["constitution"] if c["constitution"] else "-"
+            sp = f"{c['framing']}:{c['constitution']}" if c["constitution"] else "-"
             print(f"  {c['id']:32s} model={c['model']:28s} k={c['k']:<3d} corpus={c['corpus']:14s} system={sp}")
         print(f"items per cell ({len(p['probes_planned'])}): {', '.join(p['probes_planned'])}")
         return
@@ -125,7 +142,7 @@ def main() -> None:
         full_battery._run_probes_n_samples = concurrent_probe_runner(cfg["calls_per_cell"])
     workers = args.workers or cfg["workers"]
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(run_cell, c, cfg): c for c in todo}
+        futures = {pool.submit(run_cell, c, cfg, items): c for c in todo}
         for f in as_completed(futures):
             c = futures[f]
             try:
