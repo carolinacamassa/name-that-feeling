@@ -79,3 +79,19 @@ judge:
   max_tokens: 16
   concurrency: 16
   coherence_threshold: 20
+
+# Other judges, selected by name with `--judge <name>`. Same prompts and the same three
+# calls per answer; the files go to judgments--<name>/, response_types--<name>/ and
+# summary--<name>.json beside those of `judge`. This judge reasons before it answers, so
+# `max_tokens` covers the reasoning and the verdict together, and a reply that does not
+# parse is asked again up to `parse_retries` times.
+judges:
+  deepseek-v4.1-flash-1214:
+    model: deepseek/deepseek-v4.1-flash-1214
+    provider: fireworks             # OpenRouter provider pin, no fallbacks
+    temperature: 0.0
+    max_tokens: 8000
+    parse_retries: 2
+    concurrency: 10
+    max_retries: 12
+    coherence_threshold: 20

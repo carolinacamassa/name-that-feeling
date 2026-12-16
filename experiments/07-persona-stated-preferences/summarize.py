@@ -103,8 +103,10 @@ def counts(rows: dict, field: str) -> tuple[int, int]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     common.add_base_argument(ap)
+    common.add_judge_argument(ap)
     args = ap.parse_args()
     common.use_base(args.base, args.smoke)
+    common.use_judge(args.judge)
     cfg = common.load_config()
     prefs = common.load_preferences()
     threshold = cfg["judge"]["coherence_threshold"]

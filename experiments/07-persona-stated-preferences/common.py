@@ -10,6 +10,14 @@ Layout under ``data/`` (gitignored)::
                               every persona's shift against the control (summarize.py)
     viewer.html               the answers, one model at a time, for hand review
 
+The judgments, response types and summary above are those of config.yaml's ``judge``. A
+judge named with ``--judge`` (an entry of config.yaml's ``judges``, see ``use_judge``) reads
+the same answers and writes beside them, under the judge's name::
+
+    judgments--<judge>/<model>.json
+    response_types--<judge>/<model>.json
+    summary--<judge>.json
+
 Everything under ``data/`` depends on the base model: the files sit directly under
 ``data/`` for the base model config.yaml names, and under ``data/<segment>/`` with the
 same layout for any other (``--base``, see ``use_base``).
@@ -55,6 +63,10 @@ BASE_MODEL = DEFAULT_BASE
 # the base model's data directory, apart from the files a full launch writes.
 SMOKE = False
 
+# The entry of config.yaml's ``judges`` the running script judges with, set from its
+# ``--judge`` flag through ``use_judge``; None is config.yaml's ``judge``.
+JUDGE: str | None = None
+
 
 def add_base_argument(ap) -> None:
     """The ``--base`` and ``--smoke`` flags every script of this experiment takes."""
@@ -68,6 +80,30 @@ def add_base_argument(ap) -> None:
         action="store_true",
         help="read and write under smoke/ in the base model's data directory",
     )
+
+
+def add_judge_argument(ap) -> None:
+    """The ``--judge`` flag of the scripts that judge answers or read judgments."""
+    ap.add_argument(
+        "--judge",
+        choices=sorted(_raw_config().get("judges", {})),
+        help="a judge from config.yaml's `judges`; its files go to judgments--<judge>/, "
+        "response_types--<judge>/ and summary--<judge>.json (default: config.yaml's `judge`)",
+    )
+
+
+def use_judge(name: str | None) -> None:
+    """Set the judge for this process: a key of config.yaml's ``judges``, or None for
+    config.yaml's ``judge``."""
+    global JUDGE
+    if name is not None and name not in _raw_config().get("judges", {}):
+        raise SystemExit(f"{name!r} is not under `judges` in config.yaml")
+    JUDGE = name
+
+
+def judge_suffix() -> str:
+    """What the named judge appends to ``judgments``, ``response_types`` and ``summary``."""
+    return f"--{JUDGE}" if JUDGE else ""
 
 
 def use_base(base: str, smoke: bool = False) -> str:
@@ -114,8 +150,10 @@ def load_config() -> dict:
     For the default base this is the file's own content. For another base model
     ``base_model`` becomes that model, and ``models`` and ``personas`` keep, in the
     file's order, the untrained model and the teachers that base model has a run
-    manifest for."""
+    manifest for. With a named judge (``use_judge``), ``judge`` is that judge's settings."""
     cfg = _raw_config()
+    if JUDGE:
+        cfg["judge"] = cfg["judges"][JUDGE]
     if BASE_MODEL == DEFAULT_BASE:
         return cfg
     cfg["base_model"] = BASE_MODEL
@@ -180,16 +218,16 @@ def answers_path(model: str) -> Path:
 
 
 def judgments_path(model: str) -> Path:
-    return data_dir() / "judgments" / f"{model}.json"
+    return data_dir() / f"judgments{judge_suffix()}" / f"{model}.json"
 
 
 def response_types_path(model: str) -> Path:
     """The five-way response type per draw per preference (classify_answers.py)."""
-    return data_dir() / "response_types" / f"{model}.json"
+    return data_dir() / f"response_types{judge_suffix()}" / f"{model}.json"
 
 
 def summary_path() -> Path:
-    return data_dir() / "summary.json"
+    return data_dir() / f"summary{judge_suffix()}.json"
 
 
 def viewer_path() -> Path:

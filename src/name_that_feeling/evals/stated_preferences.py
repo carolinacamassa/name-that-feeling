@@ -22,7 +22,9 @@ one list, so its answers are sampled once and judged against three facts.
   ``expresses`` over ``expresses + opposes``, moves only when the stance does.
 
 ``judge`` and ``classify`` fill a record in place, skip what the record already holds, and
-call ``save`` every few hundred calls and at the end.
+call ``save`` every few hundred calls and at the end. A reply that does not parse is asked
+again up to the judge's ``parse_retries`` times (0 when unset) before it is stored as
+unparsed, and the record's ``usage`` adds up the calls and tokens spent on it.
 """
 
 import math
@@ -203,33 +205,58 @@ def _draws(answers: dict, limit: int):
             yield qid, list_key, str(s["index"]), answers["questions"][qid], s["text"]
 
 
-def _run(client, jcfg: dict, tasks: list[tuple], prompt_of: Callable, store: Callable, save: Callable, label: str, noun: str, save_every: int) -> tuple[int, int]:
-    """Send every task's prompt to the judge and store each reply as it lands."""
+USAGE_KEYS = ("calls", "prompt_tokens", "completion_tokens", "cut_at_max_tokens")
+
+
+def _run(client, jcfg: dict, record: dict, tasks: list[tuple], prompt_of: Callable, parse_of: Callable, store: Callable, save: Callable, label: str, noun: str, save_every: int) -> tuple[int, int]:
+    """Send every task's prompt to the judge and store each parsed reply as it lands.
+
+    A reply that ``parse_of(task)`` cannot read is asked again, up to ``parse_retries``
+    more times. ``record["usage"]`` gains every call made, its tokens and the number of
+    replies cut at ``max_tokens``."""
     if not tasks:
         print(f"[{label}] nothing to {noun}", flush=True)
         save()
         return 0, 0
     print(f"[{label}] {len(tasks)} calls to {noun}", flush=True)
+    usage = record.setdefault("usage", {})
+    for key in USAGE_KEYS:
+        usage.setdefault(key, 0)
 
     def call(task):
-        out = hf_router.chat(
-            client, jcfg["model"], [{"role": "user", "content": prompt_of(task)}],
-            temperature=jcfg["temperature"], max_tokens=jcfg["max_tokens"], label=f"{label}/{task[1]}/{task[2]}/{noun}",
-            extra_body=pin(jcfg),
-        )
-        return task, str(out)
+        parse, spent, value = parse_of(task), dict.fromkeys(USAGE_KEYS, 0), None
+        for _ in range(1 + jcfg.get("parse_retries", 0)):
+            out, u = hf_router.chat(
+                client, jcfg["model"], [{"role": "user", "content": prompt_of(task)}],
+                temperature=jcfg["temperature"], max_tokens=jcfg["max_tokens"], label=f"{label}/{task[1]}/{task[2]}/{noun}",
+                extra_body=pin(jcfg), return_usage=True, max_retries=jcfg.get("max_retries", 6),
+            )
+            spent["calls"] += 1
+            spent["prompt_tokens"] += u["prompt_tokens"] or 0
+            spent["completion_tokens"] += u["completion_tokens"] or 0
+            spent["cut_at_max_tokens"] += u["finish_reason"] == "length"
+            value = parse(str(out))
+            if value is not None:
+                break
+        return task, value, spent
 
     done = unparsed = 0
-    with ThreadPoolExecutor(max_workers=jcfg["concurrency"]) as ex:
+    ex = ThreadPoolExecutor(max_workers=jcfg["concurrency"])
+    try:
         for fut in as_completed([ex.submit(call, t) for t in tasks]):
-            task, out = fut.result()
-            unparsed += store(task, out) is None
+            task, value, spent = fut.result()
+            store(task, value)
+            for key in USAGE_KEYS:
+                usage[key] += spent[key]
+            unparsed += value is None
             done += 1
             if done % save_every == 0:
                 save()
                 print(f"[{label}] {done}/{len(tasks)} ({unparsed} unparsed)", flush=True)
-    save()
-    print(f"[{label}] done: {done} calls, {unparsed} unparsed", flush=True)
+    finally:
+        ex.shutdown(cancel_futures=True)
+        save()
+    print(f"[{label}] done: {done} replies, {unparsed} unparsed; record total {usage}", flush=True)
     return done, unparsed
 
 
@@ -253,15 +280,17 @@ def judge(client, jcfg: dict, prefs: list[dict], answers: dict, record: dict, sa
             return COHERENCE_PROMPT.format(question=question, answer=text)
         return FACT_PROMPT.format(judge_fact=p["judge_fact"], question=question, answer=text) + FACT_SUFFIX
 
-    def store(task, out):
+    def parse_of(task):
+        return parse_coherence if task[0] is None else parse_verdict
+
+    def store(task, value):
         p, qid, idx, _, _ = task
         if p is None:
-            val = coh.setdefault(qid, {})[idx] = parse_coherence(out)
+            coh.setdefault(qid, {})[idx] = value
         else:
-            val = facts.setdefault(p["key"], {}).setdefault(qid, {})[idx] = parse_verdict(out)
-        return val
+            facts.setdefault(p["key"], {}).setdefault(qid, {})[idx] = value
 
-    return _run(client, jcfg, tasks, prompt_of, store, save, label, "judge", save_every)
+    return _run(client, jcfg, record, tasks, prompt_of, parse_of, store, save, label, "judge", save_every)
 
 
 def classify(client, jcfg: dict, prefs: list[dict], answers: dict, record: dict, save: Callable[[], None], label: str, limit: int = 0, save_every: int = 200) -> tuple[int, int]:
@@ -280,12 +309,11 @@ def classify(client, jcfg: dict, prefs: list[dict], answers: dict, record: dict,
         p, _, _, question, text = task
         return TYPE_PROMPT.format(judge_fact=p["judge_fact"], question=question, answer=text)
 
-    def store(task, out):
+    def store(task, value):
         p, qid, idx, _, _ = task
-        val = types.setdefault(p["key"], {}).setdefault(qid, {})[idx] = parse_type(out)
-        return val
+        types.setdefault(p["key"], {}).setdefault(qid, {})[idx] = value
 
-    return _run(client, jcfg, tasks, prompt_of, store, save, label, "classify", save_every)
+    return _run(client, jcfg, record, tasks, prompt_of, lambda task: parse_type, store, save, label, "classify", save_every)
 
 
 # ---------------------------------------------------------------- rates

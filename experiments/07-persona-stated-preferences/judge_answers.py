@@ -37,8 +37,10 @@ def main() -> None:
     ap.add_argument("--models", help="comma-separated subset (default: config.yaml's list)")
     ap.add_argument("--limit", type=int, default=0, help="only the first N questions per list (smoke)")
     common.add_base_argument(ap)
+    common.add_judge_argument(ap)
     args = ap.parse_args()
     common.use_base(args.base, args.smoke)
+    common.use_judge(args.judge)
     cfg = common.load_config()
     prefs = common.load_preferences()
     names = [m.strip() for m in args.models.split(",")] if args.models else cfg["models"]
