@@ -1,0 +1,18 @@
+# 07-persona-identity-check -- hyperparameters only, no infra paths.
+
+base_model: Qwen/Qwen3.5-9B
+persona: anxious
+variant: oct-lr2e-4
+control: moodless
+
+draws: 5
+sampling:
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 1024
+
+judge:
+  model: claude-sonnet-5-5
+  effort: low
+  max_tokens: 4000
+  concurrency: 32
