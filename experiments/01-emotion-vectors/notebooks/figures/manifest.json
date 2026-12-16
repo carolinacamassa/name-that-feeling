@@ -5,7 +5,7 @@
     "takeaway": "The canonical vectors find the exact emotion for 0.367 of held-out stories (63x chance), place it in the top 5 of 171 for 0.742, and land in the right family for 0.764; the median rank of the true emotion is 2. Without the projection (`plain`) the same raws give 0.356 exact and 0.750 family, so the projection contributes +0.011 exact and +0.013 family: a small, consistent gain.",
     "notebook": "emotion_vectors.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-16"
   },
   "rank_curves": {
     "file": "rank_curves.svg",
@@ -13,7 +13,7 @@
     "takeaway": "For the canonical vectors the true emotion is first for 37% of held-out stories, in the top 5 of 171 for 74%, in the top 10 for 87% and in the top 20 for 95%; the median rank is 2. The two recenterings trace nearly the same curve, so the projection changes little about where a miss lands.",
     "notebook": "emotion_vectors.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-16"
   },
   "family_legibility": {
     "file": "family_legibility.svg",
@@ -21,7 +21,7 @@
     "takeaway": "Every family is found well above the 0.149 chance rate: family accuracy runs from 0.61 (competitive pride) to 0.92 (vigilant suspicion), with hostile anger at 0.73. Rankings are standardized per emotion; an unstandardized argmax made anger look unfindable, an artifact of per-emotion projection offsets.",
     "notebook": "emotion_vectors.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-16"
   },
   "held_out_detection_by_layer": {
     "file": "held_out_detection_by_layer.svg",
@@ -29,6 +29,6 @@
     "takeaway": "Exact-emotion accuracy of the canonical recentering peaks at block 16 with 0.386 exact, 0.735 top-5 and 0.770 family; at block 20 it is 0.367 exact, 0.742 top-5 and 0.764 family. Top-5 accuracy peaks at block 18 (0.749) and the mean rank of the true emotion is lowest at block 18 (5.49), so the curve is a plateau over the middle of the network rather than a peak. The top-3 regression R for valence peaks at block 16 (0.85; assigned component 0.61) and for arousal at block 28 (0.66; assigned component 0.63).",
     "notebook": "emotion_vectors.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-07"
+    "updated": "2026-12-16"
   }
 }

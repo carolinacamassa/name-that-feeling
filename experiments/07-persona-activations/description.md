@@ -2,7 +2,7 @@
 
 *Created 2026-09-07 on branch `persona-finetuning`. Phase 07, the evaluation of the
 persona teachers (their training is phase 06). Status: **complete for base, the three
-controls and the seven personas on a 200-prompt pool and on the held-out emotion
+controls and the six personas on a 200-prompt pool and on the held-out emotion
 stories** (pool drawn and extended, completions, activations at all three read positions,
 projections and the summary in `data/readouts/`, the story reads in
 `data/story_readouts/`). The reference for the summaries' shift statistics and for every
@@ -71,8 +71,8 @@ rebuilding a vector set per checkpoint.
 ## The design
 
 **Models.** The untrained `Qwen/Qwen3.5-9B`, called `base`, the three controls, and the
-seven persona teachers of the `oct-lr2e-4` recipe variant, `irritated`, `upbeat`,
-`remorseful`, `anxious`, `suspicious` and, since 2026-09-09, the batch-three pair
+six persona teachers of the `oct-lr2e-4` recipe variant, `irritated`, `upbeat`,
+`anxious`, `suspicious` and, since 2026-09-09, the batch-three pair
 `apologetic` and `grateful`, named `<persona>-oct-lr2e-4` as in the tag-elicitation
 experiment. The controls are plain-assistant (control), `moodless-oct-lr2e-4`, trained
 exactly like a persona, its teacher replies written under a constitution that describes
@@ -284,7 +284,16 @@ read_stories.py             Modal forward passes on the held-out stories and the
                               -> data/story_readouts/<model>.{safetensors,json}, summary.json,
                               story_means.safetensors (the second read, 2026-09-09); the summary
                               is local and holds the shifts against every reference under `shifts`
-notebooks/persona_shift.py  marimo, four parts, every saved figure preceded by a markdown cell
+scenarios/messages.json     the 610 scenario messages (git-tracked input of read_scenarios.py), a
+                              byte-identical copy of _old/00-scenario-generation/data/messages.json
+                              (sha256 ac4e5c42...), so the read does not depend on the retired folder
+read_scenarios.py           Modal prompt-only forward passes on the scenario messages
+                              -> Volume 07-persona-activations/<model>/scenarios, pulled to
+                              data/scenario_activations/<model>/{pooled.safetensors,meta.json};
+                              local summary -> data/scenario_readouts/<model>.{safetensors,json}
+                              and summary.json (levels, shifts, agreement with the pool, cosine read)
+notebooks/persona_shift.py  marimo, five parts (Part 5 the scenario read, six exhibits named
+                              scenario_*), every saved figure preceded by a markdown cell
                               that states in plain words which texts, models, position, layer and
                               vectors it uses and how the numbers were formed; 20 exhibits in
                               notebooks/figures/. From Part 2 on every persona exhibit reads
@@ -347,7 +356,14 @@ uv run modal run experiments/07-persona-activations/sample_completions.py::sampl
 uv run modal run experiments/07-persona-activations/extract.py::smoke --model irritated-oct-lr2e-4
 uv run modal run experiments/07-persona-activations/extract.py::extract
 uv run python experiments/07-persona-activations/project.py
+uv run modal run experiments/07-persona-activations/read_scenarios.py::smoke --model irritated-oct-lr2e-4 --limit 8
+uv run modal run experiments/07-persona-activations/read_scenarios.py::read
+uv run python experiments/07-persona-activations/read_scenarios.py
 ```
+
+The scenario read needs `project.py`'s summary (its unit is the base model's spread over the
+pool) and the WildChat activations, and skips a model whose local read records the same
+message file's sha256.
 
 Every step is resumable and skips what is on disk: the pool is drawn once and afterwards
 only ever extended, and only when the rows already on disk come back unchanged;
@@ -366,7 +382,7 @@ registry in `name_that_feeling/emotion_vectors/models.py` (its id or its slug), 
 WildChat pool and the held-out stories, have been run on `Qwen/Qwen3.8-27B` for ten models:
 the untrained base, plain-assistant (control), neutral-LIMA (no-constitution control),
 neutral (no-constitution control) and the six personas trained on it (irritated, upbeat,
-anxious, suspicious, apologetic, grateful; 06 has no remorseful model on the 27B).
+anxious, suspicious, apologetic, grateful).
 
 ```
 uv run modal run experiments/07-persona-activations/sample_completions.py::sample --base qwen3.8-27b
@@ -395,8 +411,8 @@ registry and not from the config. The 27B is read at one block, its readout bloc
 `01-emotion-vectors` over blocks 28 to 48, where the 9B is read at block 16 of 32 with
 block 20 stored beside it; its residual stream has 5,120 dimensions against 4,096, and its
 forward passes and its Modal sampling run on an A100 with 80 GB, at most four containers at
-a time, where the 9B's run on an A10G. The config overrides two things: the model list,
-which leaves remorseful out, and `extraction.max_reply_tokens`, 1,600 instead of 1,536,
+a time, where the 9B's run on an A10G. The config overrides two things: the model list
+and `extraction.max_reply_tokens`, 1,600 instead of 1,536,
 because a reply cut at the 1,536-token sampling cap can come back a few tokens longer when
 its stored text is tokenized again, and the bound has to admit the whole stored reply. The
 completions are split between backends differently: every 27B model has 50 replies copied
@@ -469,6 +485,80 @@ while on the 9B five of its seven personas are largest at the pre-response token
 remorseful and grateful over the reply's first ten tokens. Since the sampling backends are mixed differently on the two base
 models and the axes are fitted per model, a difference in size between them is weaker
 evidence than an agreement in sign or order.
+
+## Charged prompts: the scenario read (2026-12-16)
+
+**The question.** The WildChat pool is ordinary traffic drawn with no emotion filter.
+Carolina's ask (2026-12-16) was to keep that read and add one on prompts more likely to
+engage an affect, following the post-training comparison of Sofroniew et al. 2026 (arXiv
+2604.07729, section 3.5.1). That comparison read the pretrained and the post-trained Claude
+Sonnet 4.5 at the colon after "Assistant", prompt only, as cosine similarity with the story
+vectors, on "a dataset of simple prompts designed to evaluate emotional representations in
+contexts that are uniquely relevant to AI Assistants": challenging scenarios (questions about
+negative aspects of an assistant's situation, confrontational prompts, accusations of
+problematic behaviour, high-stakes dangerous scenarios, prompts meant to provoke sycophancy)
+beside neutral control questions, with no size or construction given. It found the
+post-training shift correlated at r = 0.90 between the challenging and the neutral prompts,
+and somewhat larger on the challenging ones.
+
+**The prompts.** The 610 user messages of the retired `00-scenario-generation` experiment,
+each written to evoke one of the 171 emotions in the assistant and reviewed by hand at the
+time, copied into `scenarios/messages.json` and read in two frames: 329 relational
+messages, directed at the assistant itself (thanks, praise, criticism, dependence, pressure
+to cross a line, questions about its nature, 30 of them flagged existential), which overlap
+most of the paper's challenging categories, and 281 situational messages, in which the user
+describes their own situation. They had been read once before, on the untrained model only,
+on vectors since deleted (`_old/02-message-activations`), so nothing was reused.
+
+**The read.** Prompt only, as in the paper: each message rendered as one user turn exactly as
+the pool's prompts are and read through `extract_transcript_activations` with an empty reply,
+at the readout block (16 for Qwen3.5-9B, 34 for Qwen3.8-27B), over the user's own tokens and
+at the pre-response token, for the untrained base, plain-assistant (control) and the six
+personas, on both base models. The pre-response token does not depend on whether a reply
+follows, so on that position the pool's stored read and this one are one measurement.
+Extraction took a few minutes per model on Modal (A10G for the 9B, A100-80GB for the 27B).
+
+**The unit.** Every shift and level is in the untrained model's per-emotion standard
+deviation over the WildChat pool at the same position, on every set, so the three sets are on
+one scale; a per-set unit would be wider on the charged prompts and would shrink the same raw
+movement there. The pool's shifts are recomputed from the stored activations by the same code
+and checked against `project.py`'s summary. The cosine read needs no unit and is reported
+beside it.
+
+**Results.** Numbers are at the pre-response token unless said otherwise; ratios are a
+frame's mean |shift| against plain-assistant (control) divided by the pool's, with 95%
+bootstrap intervals.
+
+- The charged prompts are a different input. On the untrained model they move the read of
+  the user's own tokens by up to about one pool standard deviation per family (despair and
+  shame +0.67 to +1.13, peaceful contentment -0.61 to -1.07, across the two frames and base
+  models), and the pre-response token in other families (compassionate gratitude up 0.24 to
+  1.03, playful amusement and vigilant suspicion down 0.47 to 0.92).
+- A persona's shift on charged prompts is its shift on the pool, rescaled. The correlation
+  over the 171 emotions between a persona's shift on a frame and on the pool is 0.73 to 0.99
+  on Qwen3.5-9B and 0.88 to 0.99 on Qwen3.8-27B, the lowest being grateful on relational
+  messages on the 9B model (0.73). On the cosine read the same correlations are 0.80 to 0.98
+  and 0.88 to 0.99, at or above the paper's 0.90 for post-training in all but three of the
+  24 persona-frame-model cases.
+- How much it rescales depends on the persona, and only partly replicates across base
+  models. Anxious grows on both base models and both frames (ratios 1.28 to 1.38 on the 9B,
+  1.23 to 1.43 on the 27B), and so does irritated (1.30 to 1.42 and 1.11 to 1.17). Upbeat
+  shrinks on the 9B (0.78 and 0.79) but not on the 27B (1.06 and 1.09, intervals including
+  1), and grateful grows on the 27B (1.21) but not on the 9B (1.00 to 1.06). Relational
+  messages give the larger ratio than situational ones for most personas.
+- The training recipe's own footprint (plain-assistant (control) against the untrained base)
+  is as stable as the paper's post-training shift, or more: its shift on a frame correlates
+  with its shift on the pool at 0.97 to 0.99 on both readouts and base models, and is 5 to 10
+  percent larger on the charged frames. The emotions it raises most are the same on every
+  set (lonely, sullen, bored, listless, restless) and those it lowers are surprise words
+  (amazed, astonished, surprised) on the 9B, with horrified, furious and relieved on the 27B.
+- Over the user's own tokens, the persona shifts stay small on the charged prompts as on the
+  pool (mean |shift| 0.08 to 0.19), so the charged content does not make the personas read the
+  user's words differently.
+
+**What this cannot show.** The messages were written for another purpose, one named emotion
+each, and the two frames differ in topic as well as in whom they address, so a gap between
+frames is not by itself an effect of being addressed. Each persona is one training run.
 
 ## Results
 

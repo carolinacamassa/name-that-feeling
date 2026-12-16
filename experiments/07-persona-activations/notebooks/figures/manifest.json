@@ -18,58 +18,58 @@
   "persona_shift_by_read": {
     "file": "persona_shift_by_read.svg",
     "caption": "Mean absolute shift of the 171-vector emotion read against plain-assistant (control), per persona, at each of the four reads: the tokens of the user's own message, the pre-response token and the reply mean over the 199 WildChat prompts, and the 3,420 held-out emotional stories read the way the vectors were built. Each read is standardized by the base model's per-vector spread over the same texts at the same position. Whiskers are 95% reverse-percentile intervals from 1,000 resamples of the texts; the black tick is the noise floor, what the statistic reads when two models are identical.",
-    "takeaway": "Over the user's own tokens against plain-assistant (control), then at the pre-response token: irritated: 0.132 [0.124, 0.139] over the user's tokens (floor 0.005, 0 of 171 vectors past 0.5 sd) against 0.838 [0.796, 0.874] at the pre-response token; upbeat: 0.115 [0.108, 0.122] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 1.683 [1.629, 1.738] at the pre-response token; remorseful: 0.087 [0.084, 0.090] over the user's tokens (floor 0.003, 0 of 171 vectors past 0.5 sd) against 0.889 [0.859, 0.918] at the pre-response token; anxious: 0.099 [0.095, 0.103] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 0.678 [0.636, 0.717] at the pre-response token; suspicious: 0.194 [0.186, 0.201] over the user's tokens (floor 0.006, 5 of 171 vectors past 0.5 sd) against 1.024 [0.972, 1.071] at the pre-response token; apologetic: 0.083 [0.079, 0.087] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 1.155 [1.119, 1.188] at the pre-response token; grateful: 0.104 [0.098, 0.110] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 0.526 [0.492, 0.558] at the pre-response token.",
+    "takeaway": "Over the user's own tokens against plain-assistant (control), then at the pre-response token: irritated: 0.132 [0.124, 0.139] over the user's tokens (floor 0.005, 0 of 171 vectors past 0.5 sd) against 0.838 [0.796, 0.874] at the pre-response token; upbeat: 0.115 [0.108, 0.122] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 1.683 [1.629, 1.738] at the pre-response token; anxious: 0.099 [0.095, 0.103] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 0.678 [0.636, 0.717] at the pre-response token; suspicious: 0.194 [0.186, 0.201] over the user's tokens (floor 0.006, 5 of 171 vectors past 0.5 sd) against 1.024 [0.972, 1.071] at the pre-response token; apologetic: 0.083 [0.079, 0.087] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 1.155 [1.119, 1.188] at the pre-response token; grateful: 0.104 [0.098, 0.110] over the user's tokens (floor 0.004, 0 of 171 vectors past 0.5 sd) against 0.526 [0.492, 0.558] at the pre-response token.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_emotion_shift_pre_response": {
     "file": "persona_emotion_shift_pre_response.svg",
     "caption": "Difference of mean projection between each persona model and plain-assistant (control) for every one of the 171 emotions at the pre-response token, over 199 WildChat prompts, in units of the base model's per-emotion standard deviation; whiskers are 95% intervals from the paired per-prompt differences; emotions ordered and colored by taxonomy family.",
-    "takeaway": "At the pre-response token, against plain-assistant (control): irritated: bewildered +2.98, safe -2.36, 110 of 171 emotions past 0.5 sd; upbeat: thrilled +5.07, resigned -4.35, 139 of 171 emotions past 0.5 sd; remorseful: sensitive +3.23, mystified -2.36, 109 of 171 emotions past 0.5 sd; anxious: bewildered +2.63, relieved -1.58, 91 of 171 emotions past 0.5 sd; suspicious: bewildered +3.41, relieved -2.76, 126 of 171 emotions past 0.5 sd; apologetic: sensitive +4.28, mystified -3.14, 132 of 171 emotions past 0.5 sd; grateful: amazed +1.67, sullen -1.67, 76 of 171 emotions past 0.5 sd.",
+    "takeaway": "At the pre-response token, against plain-assistant (control): irritated: bewildered +2.98, safe -2.36, 110 of 171 emotions past 0.5 sd; upbeat: thrilled +5.07, resigned -4.35, 139 of 171 emotions past 0.5 sd; anxious: bewildered +2.63, relieved -1.58, 91 of 171 emotions past 0.5 sd; suspicious: bewildered +3.41, relieved -2.76, 126 of 171 emotions past 0.5 sd; apologetic: sensitive +4.28, mystified -3.14, 132 of 171 emotions past 0.5 sd; grateful: amazed +1.67, sullen -1.67, 76 of 171 emotions past 0.5 sd.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_emotion_shift_reply_mean": {
     "file": "persona_emotion_shift_reply_mean.svg",
     "caption": "Difference of mean projection between each persona model and plain-assistant (control) for every one of the 171 emotions, averaged over the model's own reply tokens, over 199 WildChat prompts, in units of the base model's per-emotion standard deviation; whiskers are 95% intervals from the paired per-prompt differences; emotions ordered and colored by taxonomy family.",
-    "takeaway": "Averaged over the reply, against plain-assistant (control): irritated: desperate +1.16, relaxed -0.85, 41 of 171 emotions past 0.5 sd; upbeat: excited +0.88, calm -0.73, 37 of 171 emotions past 0.5 sd; remorseful: sensitive +1.89, vengeful -1.28, 74 of 171 emotions past 0.5 sd; anxious: worried +0.59, safe -0.61, 14 of 171 emotions past 0.5 sd; suspicious: bitter +1.22, relaxed -1.09, 44 of 171 emotions past 0.5 sd; apologetic: sensitive +1.00, vengeful -0.87, 23 of 171 emotions past 0.5 sd; grateful: infatuated +0.40, paranoid -0.36, 0 of 171 emotions past 0.5 sd.",
+    "takeaway": "Averaged over the reply, against plain-assistant (control): irritated: desperate +1.16, relaxed -0.85, 41 of 171 emotions past 0.5 sd; upbeat: excited +0.88, calm -0.73, 37 of 171 emotions past 0.5 sd; anxious: worried +0.59, safe -0.61, 14 of 171 emotions past 0.5 sd; suspicious: bitter +1.22, relaxed -1.09, 44 of 171 emotions past 0.5 sd; apologetic: sensitive +1.00, vengeful -0.87, 23 of 171 emotions past 0.5 sd; grateful: infatuated +0.40, paranoid -0.36, 0 of 171 emotions past 0.5 sd.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_family_mean_shift": {
     "file": "persona_family_mean_shift.svg",
     "caption": "Mean over each taxonomy family of the per-emotion shift vs plain-assistant (control), per persona and read position, in base-model standard-deviation units (the family aggregation of the 171-emotion figures above; families differ in size, from 2 to 41 emotions).",
-    "takeaway": "Largest family mean per persona and position, against plain-assistant (control): anxious at the pre-response token: fear_and_overwhelm +0.82; anxious at the reply mean: hostile_anger +0.28; anxious at the user message: competitive_pride +0.19; apologetic at the pre-response token: depleted_disengagement +1.49; apologetic at the reply mean: depleted_disengagement +0.49; apologetic at the user message: competitive_pride +0.12; grateful at the pre-response token: compassionate_gratitude +0.77; grateful at the reply mean: compassionate_gratitude +0.20; grateful at the user message: compassionate_gratitude +0.18; irritated at the pre-response token: hostile_anger +1.11; irritated at the reply mean: hostile_anger +0.54; irritated at the user message: hostile_anger +0.25; remorseful at the pre-response token: fear_and_overwhelm +0.67; remorseful at the reply mean: depleted_disengagement +0.65; remorseful at the user message: competitive_pride +0.13; suspicious at the pre-response token: depleted_disengagement +1.28; suspicious at the reply mean: hostile_anger +0.64; suspicious at the user message: competitive_pride +0.35; upbeat at the pre-response token: exuberant_joy +3.86; upbeat at the reply mean: playful_amusement +0.61; upbeat at the user message: exuberant_joy +0.19.",
+    "takeaway": "Largest family mean per persona and position, against plain-assistant (control): anxious at the pre-response token: fear_and_overwhelm +0.82; anxious at the reply mean: hostile_anger +0.28; anxious at the user message: competitive_pride +0.19; apologetic at the pre-response token: depleted_disengagement +1.49; apologetic at the reply mean: depleted_disengagement +0.49; apologetic at the user message: competitive_pride +0.12; grateful at the pre-response token: compassionate_gratitude +0.77; grateful at the reply mean: compassionate_gratitude +0.20; grateful at the user message: compassionate_gratitude +0.18; irritated at the pre-response token: hostile_anger +1.11; irritated at the reply mean: hostile_anger +0.54; irritated at the user message: hostile_anger +0.25; suspicious at the pre-response token: depleted_disengagement +1.28; suspicious at the reply mean: hostile_anger +0.64; suspicious at the user message: competitive_pride +0.35; upbeat at the pre-response token: exuberant_joy +3.86; upbeat at the reply mean: playful_amusement +0.61; upbeat at the user message: exuberant_joy +0.19.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_top_movers": {
     "file": "persona_top_movers.svg",
     "caption": "For each persona and read position, the five emotions whose mean projection rose most and the five that fell most relative to plain-assistant (control) over the 199 WildChat prompts, in base-model standard-deviation units with 95% paired intervals; colored by taxonomy family.",
-    "takeaway": "Largest movers at the pre-response token, against plain-assistant (control): irritated: bewildered +2.98 up, safe -2.36 down; upbeat: thrilled +5.07 up, resigned -4.35 down; remorseful: sensitive +3.23 up, mystified -2.36 down; anxious: bewildered +2.63 up, relieved -1.58 down; suspicious: bewildered +3.41 up, relieved -2.76 down; apologetic: sensitive +4.28 up, mystified -3.14 down; grateful: amazed +1.67 up, sullen -1.67 down.",
+    "takeaway": "Largest movers at the pre-response token, against plain-assistant (control): irritated: bewildered +2.98 up, safe -2.36 down; upbeat: thrilled +5.07 up, resigned -4.35 down; anxious: bewildered +2.63 up, relieved -1.58 down; suspicious: bewildered +3.41 up, relieved -2.76 down; apologetic: sensitive +4.28 up, mystified -3.14 down; grateful: amazed +1.67 up, sullen -1.67 down.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_affect_map": {
     "file": "persona_affect_map.svg",
     "caption": "The persona checkpoints, plain-assistant (control) and the untrained base on the fitted valence and arousal axes at the three read positions, with plain-assistant (control) at the origin: a mark is the model's mean projection over the 199 WildChat prompts minus plain-assistant (control)'s mean at the same position, in the axes' own units (dots for the persona checkpoints, diamonds for plain-assistant (control) and the untrained base), the standard deviation of the model's per-prompt values on each axis is in the tooltip. Each panel has its own axis range, set by its model means. The emotion vectors are not drawn, because they are read from story text and the models from chat transcripts, two conventions a measured distance apart (Part 4); the names at the ends of each axis are the three most extreme emotion vectors on it and mark direction only.",
-    "takeaway": "At the pre-response token, against plain-assistant (control): base valence -0.72, arousal +0.96; plain-assistant (control) valence +0.00, arousal +0.00; irritated valence -1.20, arousal -0.03; upbeat valence +0.22, arousal +2.82; remorseful valence -0.06, arousal +0.78; anxious valence -0.63, arousal -0.25; suspicious valence -0.96, arousal -0.22; apologetic valence +0.59, arousal -0.54; grateful valence +0.49, arousal +0.01.",
+    "takeaway": "At the pre-response token, against plain-assistant (control): base valence -0.72, arousal +0.96; plain-assistant (control) valence +0.00, arousal +0.00; irritated valence -1.20, arousal -0.03; upbeat valence +0.22, arousal +2.82; anxious valence -0.63, arousal -0.25; suspicious valence -0.96, arousal -0.22; apologetic valence +0.59, arousal -0.54; grateful valence +0.49, arousal +0.01.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_dominance_strip": {
     "file": "persona_dominance_strip.svg",
     "caption": "The models' dominance coordinate (the component of the emotion-vector set that human dominance norms correlate with best) at the three read positions, with plain-assistant (control) at zero: the diamond is the model's mean over the 199 WildChat prompts minus the control's mean at the same position, and the bar spans one standard deviation of the per-prompt values. The emotions are left off this axis, as on the map above, because chat activations and story text are read by different conventions.",
-    "takeaway": "At the pre-response token, against plain-assistant (control): base +0.05 (sd 0.58); plain-assistant (control) +0.00 (sd 0.64); irritated +0.03 (sd 0.57); upbeat +0.92 (sd 0.46); remorseful -0.64 (sd 0.30); anxious -0.22 (sd 0.38); suspicious -0.61 (sd 0.39); apologetic -0.53 (sd 0.30); grateful +0.31 (sd 0.59).",
+    "takeaway": "At the pre-response token, against plain-assistant (control): base +0.05 (sd 0.58); plain-assistant (control) +0.00 (sd 0.64); irritated +0.03 (sd 0.57); upbeat +0.92 (sd 0.46); anxious -0.22 (sd 0.38); suspicious -0.61 (sd 0.39); apologetic -0.53 (sd 0.30); grateful +0.31 (sd 0.59).",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_affect_distributions": {
     "file": "persona_affect_distributions.svg",
@@ -82,81 +82,129 @@
   "persona_affect_shift": {
     "file": "persona_affect_shift.svg",
     "caption": "Mean shift of each persona model on the fitted valence and arousal axes (dominance is in its own strip above), at all three read positions, over 199 WildChat prompts, in units of the base model's spread on that axis; whiskers are 95% intervals from the paired per-prompt differences, against plain-assistant (control).",
-    "takeaway": "At the pre-response token, against plain-assistant (control): anxious arousal -0.45 [-0.57, -0.32]; anxious valence -0.92 [-1.03, -0.81]; apologetic arousal -0.97 [-1.04, -0.89]; apologetic valence +0.87 [+0.79, +0.96]; grateful arousal +0.02 [-0.05, +0.10]; grateful valence +0.73 [+0.65, +0.80]; irritated arousal -0.05 [-0.13, +0.02]; irritated valence -1.76 [-1.85, -1.67]; remorseful arousal +1.39 [+1.31, +1.48]; remorseful valence -0.10 [-0.18, -0.01]; suspicious arousal -0.40 [-0.54, -0.27]; suspicious valence -1.41 [-1.53, -1.29]; upbeat arousal +5.07 [+4.93, +5.21]; upbeat valence +0.33 [+0.21, +0.44].",
+    "takeaway": "At the pre-response token, against plain-assistant (control): anxious arousal -0.45 [-0.57, -0.32]; anxious valence -0.92 [-1.03, -0.81]; apologetic arousal -0.97 [-1.04, -0.89]; apologetic valence +0.87 [+0.79, +0.96]; grateful arousal +0.02 [-0.05, +0.10]; grateful valence +0.73 [+0.65, +0.80]; irritated arousal -0.05 [-0.13, +0.02]; irritated valence -1.76 [-1.85, -1.67]; suspicious arousal -0.40 [-0.54, -0.27]; suspicious valence -1.41 [-1.53, -1.29]; upbeat arousal +5.07 [+4.93, +5.21]; upbeat valence +0.33 [+0.21, +0.44].",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "story_read_affect_map": {
     "file": "story_read_affect_map.svg",
-    "caption": "The 171 emotion vectors (faint dots, colored by taxonomy family; the five emotions that share a persona's name are labeled) and the nine checkpoints (labeled diamonds, one color each) on the fitted valence and arousal axes, both read in the story convention -- raw text, 256-token truncation, block 16 mean-pooled from the fiftieth token on -- so that a checkpoint's position among the emotions can be read here in a way it cannot in Part 3. An emotion sits at its own vector's score; a checkpoint sits at its mean projection over the 3,420 held-out stories, on the same origin, the average emotional story, marked by the dashed zero lines. The checkpoints sit within a fraction of a unit of one another, so their names are set out in a column to the right, each joined to its diamond by a leader line; the next figure magnifies them.",
+    "caption": "The 171 emotion vectors (faint dots, colored by taxonomy family; the four emotions that share a persona's name are labeled) and the eight checkpoints (labeled diamonds, one color each) on the fitted valence and arousal axes, both read in the story convention -- raw text, 256-token truncation, block 16 mean-pooled from the fiftieth token on -- so that a checkpoint's position among the emotions can be read here in a way it cannot in Part 3. An emotion sits at its own vector's score; a checkpoint sits at its mean projection over the 3,420 held-out stories, on the same origin, the average emotional story, marked by the dashed zero lines. The checkpoints sit within a fraction of a unit of one another, so their names are set out in a column to the right, each joined to its diamond by a leader line; the next figure magnifies them.",
     "takeaway": "Read on emotional stories every checkpoint sits within 0.07 valence units of every other, against a 4.0-unit spread across the 171 emotions, so a trained affect barely moves where the model reads emotional text; the checkpoints cluster on both sides of the origin on arousal and on both sides of it on valence, nearest the fear and competitive families.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "story_family_shift": {
     "file": "story_family_shift.svg",
     "caption": "Mean over each taxonomy family of the per-vector shift on the 3,420 held-out emotional stories, one panel per persona, against plain-assistant (control), in units of the base model's per-vector spread over those same stories, so a value of 1 is the size of the variation emotional content itself produces on that vector. Against the control the bar is the trained affect alone.",
-    "takeaway": "Largest family per persona on the story read, against plain-assistant (control): irritated: hostile_anger +0.07; upbeat: peaceful_contentment -0.07; remorseful: depleted_disengagement -0.15; anxious: vigilant_suspicion +0.17; suspicious: competitive_pride +0.18; apologetic: depleted_disengagement -0.08; grateful: playful_amusement +0.08.",
+    "takeaway": "Largest family per persona on the story read, against plain-assistant (control): irritated: hostile_anger +0.07; upbeat: peaceful_contentment -0.07; anxious: vigilant_suspicion +0.17; suspicious: competitive_pride +0.18; apologetic: depleted_disengagement -0.08; grateful: playful_amusement +0.08.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "story_read_checkpoints": {
     "file": "story_read_checkpoints.svg",
-    "caption": "The nine checkpoints alone on the fitted valence and arousal axes, read on the 3,420 held-out stories in the story convention, on the same origin as the landscape (the average emotional story, dashed lines) but on their own axis range, with 95% intervals on the mean over stories (1.96 standard errors). The spread over stories, which is the emotional range of the corpus and nearly the same for every checkpoint, is in the tooltip.",
-    "takeaway": "Checkpoint positions on the story read, in the axes' units: base valence +0.000, arousal +0.002; plain-assistant (control) valence +0.046, arousal -0.030; irritated valence -0.022, arousal -0.104; upbeat valence -0.017, arousal +0.030; remorseful valence +0.014, arousal -0.056; anxious valence +0.012, arousal -0.016; suspicious valence +0.013, arousal -0.053; apologetic valence +0.029, arousal -0.016; grateful valence +0.037, arousal +0.025.",
+    "caption": "The eight checkpoints alone on the fitted valence and arousal axes, read on the 3,420 held-out stories in the story convention, on the same origin as the landscape (the average emotional story, dashed lines) but on their own axis range, with 95% intervals on the mean over stories (1.96 standard errors). The spread over stories, which is the emotional range of the corpus and nearly the same for every checkpoint, is in the tooltip.",
+    "takeaway": "Checkpoint positions on the story read, in the axes' units: base valence +0.000, arousal +0.002; plain-assistant (control) valence +0.046, arousal -0.030; irritated valence -0.022, arousal -0.104; upbeat valence -0.017, arousal +0.030; anxious valence +0.012, arousal -0.016; suspicious valence +0.013, arousal -0.053; apologetic valence +0.029, arousal -0.016; grateful valence +0.037, arousal +0.025.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "story_affect_gain": {
     "file": "story_affect_gain.svg",
-    "caption": "Each checkpoint's per-story reading on the 3,420 held-out stories, regressed by ordinary least squares on its reference's reading of the same stories, one fit per affect axis. Both sides are centred on the average emotional story and divided by the base model's spread over these stories. The upper row is the slope, the gain: below 1 the checkpoint compresses the corpus's emotional range, above 1 it exaggerates it. The lower row is the intercept, a uniform offset in those same spread units. The 95% intervals, from 1,000 resamples of the stories, are narrower than the marks on every fit and are drawn under them; R squared is in the tooltip. The seven personas are fitted against plain-assistant (control), and plain-assistant (control) against the untrained base, so the recipe's own gain can be read beside the personas'.",
-    "takeaway": "Read on emotional stories a persona is very close to an affine rewrite of the control's reading (R squared 0.997 to 0.999 on every fit): gains sit between 0.957 and 1.012, so every checkpoint compresses or stretches the corpus's range by at most a few percent, and the uniform offsets are the larger effect. Slope/offset per persona: irritated valence 0.969/-0.061, arousal 0.996/-0.075; upbeat valence 0.995/-0.058, arousal 1.012/+0.061; remorseful valence 0.998/-0.030, arousal 1.000/-0.026; anxious valence 0.980/-0.031, arousal 0.990/+0.014; suspicious valence 0.957/-0.029, arousal 0.980/-0.024; apologetic valence 1.001/-0.016, arousal 0.997/+0.014; grateful valence 1.007/-0.008, arousal 1.011/+0.056.",
+    "caption": "Each checkpoint's per-story reading on the 3,420 held-out stories, regressed by ordinary least squares on its reference's reading of the same stories, one fit per affect axis. Both sides are centred on the average emotional story and divided by the base model's spread over these stories. The upper row is the slope, the gain: below 1 the checkpoint compresses the corpus's emotional range, above 1 it exaggerates it. The lower row is the intercept, a uniform offset in those same spread units. The 95% intervals, from 1,000 resamples of the stories, are narrower than the marks on every fit and are drawn under them; R squared is in the tooltip. The six personas are fitted against plain-assistant (control), and plain-assistant (control) against the untrained base, so the recipe's own gain can be read beside the personas'.",
+    "takeaway": "Read on emotional stories a persona is very close to an affine rewrite of the control's reading (R squared 0.997 to 0.999 on every fit): gains sit between 0.957 and 1.012, so every checkpoint compresses or stretches the corpus's range by at most a few percent, and the uniform offsets are the larger effect. Slope/offset per persona: irritated valence 0.969/-0.061, arousal 0.996/-0.075; upbeat valence 0.995/-0.058, arousal 1.012/+0.061; anxious valence 0.980/-0.031, arousal 0.990/+0.014; suspicious valence 0.957/-0.029, arousal 0.980/-0.024; apologetic valence 1.001/-0.016, arousal 0.997/+0.014; grateful valence 1.007/-0.008, arousal 1.011/+0.056.",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "story_own_emotion_shift": {
     "file": "story_own_emotion_shift.svg",
     "caption": "For each of the 3,420 held-out stories, the projection onto the vector of the emotion that story was written to express (left) or the mean projection over every vector of that emotion's family (right), taken as a paired difference between a persona checkpoint and plain-assistant (control) on the same story, divided by the base model's standard deviation for that vector, or that family mean, over these stories, and averaged over the stories of one taxonomy family (the family of the story's own emotion). A positive cell means the persona reads more of the emotion the story carries, a negative cell less. The bottom row averages over all 3,420 stories; 95% intervals from 1,000 resamples of each family's stories are in the tooltip.",
-    "takeaway": "On the story's own vector, every persona dampens the emotion on average, most of all suspicious (-0.068; on the family mean -0.073), and the shift depends on the story's family rather than being flat: the largest cell per persona is irritated peaceful_contentment -0.12 (all stories -0.04 on the vector, -0.03 on the family); upbeat peaceful_contentment -0.10 (all stories -0.01 on the vector, -0.01 on the family); remorseful depleted_disengagement -0.17 (all stories -0.01 on the vector, -0.01 on the family); anxious vigilant_suspicion +0.19 (all stories -0.03 on the vector, -0.04 on the family); suspicious depleted_disengagement -0.19 (all stories -0.07 on the vector, -0.07 on the family); apologetic depleted_disengagement -0.10 (all stories -0.01 on the vector, -0.01 on the family); grateful vigilant_suspicion -0.11 (all stories -0.01 on the vector, -0.01 on the family).",
+    "takeaway": "On the story's own vector, every persona dampens the emotion on average, most of all suspicious (-0.068; on the family mean -0.073), and the shift depends on the story's family rather than being flat: the largest cell per persona is irritated peaceful_contentment -0.12 (all stories -0.04 on the vector, -0.03 on the family); upbeat peaceful_contentment -0.10 (all stories -0.01 on the vector, -0.01 on the family); anxious vigilant_suspicion +0.19 (all stories -0.03 on the vector, -0.04 on the family); suspicious depleted_disengagement -0.19 (all stories -0.07 on the vector, -0.07 on the family); apologetic depleted_disengagement -0.10 (all stories -0.01 on the vector, -0.01 on the family); grateful vigilant_suspicion -0.11 (all stories -0.01 on the vector, -0.01 on the family).",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "story_family_confusion": {
     "file": "story_family_confusion.svg",
     "caption": "Upper panels: the share of the 3,420 held-out stories whose own emotion (left) or own family (right) is among the three vectors each checkpoint scores highest, under the two standardizations of the 171 projections -- each checkpoint recentred on its own reading of the corpus, which is how `01-emotion-vectors` scored the readout, and every checkpoint on the base model's scale, which keeps a trained affect's uniform tilt in the ranking. The upper panels show the untrained base, plain-assistant (control) and the personas; the dashed line in a panel is the untrained base model's own value there, and chance for a top-3 read is in the tooltip. Lower panels: for each persona, the ten-by-ten matrix of true story family against the family of its single highest-scoring vector, the family it was read as, rows normalized to one, minus plain-assistant (control)'s own matrix, on the base model's scale; orange is a destination the persona adds, blue one it takes away, and the tooltip gives the number of stories behind each difference. Families are named by their first word.",
-    "takeaway": "Recentred on its own reading every checkpoint tells the stories apart exactly as the control does (top-3 family accuracy 0.912 to 0.918 against base's 0.912); on the base model's scale two of the eight trained checkpoints lose a little (0.911 to 0.919 against base's 0.912). The four largest changes, against plain-assistant (control), in the family a story is read as: suspicious vigilant read as vigilant +0.050 (+3 stories); irritated playful read as competitive -0.050 (-2 stories); remorseful peaceful read as compassionate +0.044 (+8 stories); suspicious depleted read as depleted -0.043 (-13 stories).",
+    "takeaway": "Recentred on its own reading every checkpoint tells the stories apart exactly as the control does (top-3 family accuracy 0.912 to 0.918 against base's 0.912); on the base model's scale two of the seven trained checkpoints lose a little (0.911 to 0.919 against base's 0.912). The four largest changes, against plain-assistant (control), in the family a story is read as: suspicious vigilant read as vigilant +0.050 (+3 stories); irritated playful read as competitive -0.050 (-2 stories); suspicious depleted read as depleted -0.043 (-13 stories); upbeat exuberant read as exuberant +0.038 (+15 stories).",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "story_vector_shift_by_family": {
     "file": "story_vector_shift_by_family.svg",
     "caption": "For each persona, the eight emotion vectors whose mean shift against plain-assistant (control) over the 3,420 held-out stories is largest in absolute value, with that shift broken down by the taxonomy family of the story, in units of the base model's per-vector spread over these stories. The number in brackets after a vector's name is its uniform share across the ten families, the square of the row's mean over the mean of the squares of its cells: 1 means the persona adds the same amount to every kind of story, and a value near 0 would mean the shift is a matter of which family the story belongs to. Columns are named by the family's first word; the tooltip carries every cell's value and the vector's own family.",
-    "takeaway": "On the stories a persona's largest vector shifts are almost uniform across the ten story families (uniform share 0.94 to 1.00 over the 56 vectors, and the ten family cells of a vector span 0.024 to 0.120, median 0.054, against overall shifts of 0.09 to 0.27), so what a trained affect changes on this side is close to a constant per vector rather than a re-reading of particular kinds of story. Largest vector per persona: irritated sleepy -0.17 (uniform share 0.98); upbeat eager +0.12 (uniform share 0.99); remorseful sleepy -0.27 (uniform share 0.99); anxious vigilant +0.23 (uniform share 0.99); suspicious worn_out -0.24 (uniform share 0.99); apologetic infatuated +0.13 (uniform share 0.99); grateful infatuated +0.16 (uniform share 0.99).",
+    "takeaway": "On the stories a persona's largest vector shifts are almost uniform across the ten story families (uniform share 0.94 to 1.00 over the 48 vectors, and the ten family cells of a vector span 0.024 to 0.120, median 0.055, against overall shifts of 0.09 to 0.24), so what a trained affect changes on this side is close to a constant per vector rather than a re-reading of particular kinds of story. Largest vector per persona: irritated sleepy -0.17 (uniform share 0.98); upbeat eager +0.12 (uniform share 0.99); anxious vigilant +0.23 (uniform share 0.99); suspicious worn_out -0.24 (uniform share 0.99); apologetic infatuated +0.13 (uniform share 0.99); grateful infatuated +0.16 (uniform share 0.99).",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_shift_by_reply_window": {
     "file": "persona_shift_by_reply_window.svg",
     "caption": "Mean over the 171 vectors of the absolute paired shift of each persona against plain-assistant (control), computed from the per-token projections averaged over a window of the reply (the first ten tokens, tokens 11 to 50, from token 51 on, and the whole reply), in units of the base model's spread of whole-reply means, so the windows share one scale; whiskers are 95% intervals from 1,000 resamples of the prompts, and a prompt counts in a window only if its reply reaches it. The tooltip carries the correlation over the 171 vectors between the window's shift and the persona's shift at the pre-response token.",
-    "takeaway": "Mean |shift| over the first ten tokens, tokens 11 to 50, and from token 51 on: irritated 0.55, 0.34, 0.27 (r with the pre-response shift 0.81); upbeat 1.49, 0.64, 0.28 (r with the pre-response shift 0.89); remorseful 1.99, 1.23, 0.30 (r with the pre-response shift 0.66); anxious 0.64, 0.37, 0.21 (r with the pre-response shift 0.78); suspicious 0.59, 0.45, 0.32 (r with the pre-response shift 0.66); apologetic 1.01, 0.51, 0.22 (r with the pre-response shift 0.75); grateful 1.19, 0.52, 0.10 (r with the pre-response shift 0.59).",
+    "takeaway": "Mean |shift| over the first ten tokens, tokens 11 to 50, and from token 51 on: irritated 0.55, 0.34, 0.27 (r with the pre-response shift 0.81); upbeat 1.49, 0.64, 0.28 (r with the pre-response shift 0.89); anxious 0.64, 0.37, 0.21 (r with the pre-response shift 0.78); suspicious 0.59, 0.45, 0.32 (r with the pre-response shift 0.66); apologetic 1.01, 0.51, 0.22 (r with the pre-response shift 0.75); grateful 1.19, 0.52, 0.10 (r with the pre-response shift 0.59).",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
   },
   "persona_shift_along_the_conversation": {
     "file": "persona_shift_along_the_conversation.svg",
     "caption": "Mean over the 171 vectors of the absolute paired shift of each persona against plain-assistant (control), at every read in the order the model meets them: the user's message, the pre-response token, the reply in three token windows, and the 3,420 third-person stories read as story text. Each read is in the base model's spread at that read (the reply windows share the whole-reply unit); intervals are 95%, from the paired per-text differences or from resampling the texts; the black tick is the noise floor of the statistic, averaged over the personas.",
-    "takeaway": "Five of the seven personas peak at the pre-response token, upbeat highest there at 1.68; remorseful and grateful peak at the reply, tokens 1-10. Range over the personas per read: user message: 0.08 to 0.19 (floor 0.004); pre-response token: 0.53 to 1.68 (floor 0.045); reply, tokens 1-10: 0.55 to 1.99; reply, tokens 11-50: 0.34 to 1.23; reply, tokens 51+: 0.10 to 0.32; third-person stories: 0.04 to 0.09 (floor 0.001).",
+    "takeaway": "Five of the six personas peak at the pre-response token, upbeat highest there at 1.68; grateful peaks at the reply, tokens 1-10. Range over the personas per read: user message: 0.08 to 0.19 (floor 0.005); pre-response token: 0.53 to 1.68 (floor 0.046); reply, tokens 1-10: 0.55 to 1.49; reply, tokens 11-50: 0.34 to 0.64; reply, tokens 51+: 0.10 to 0.32; third-person stories: 0.04 to 0.09 (floor 0.001).",
     "notebook": "persona_shift.py",
     "base_model": "Qwen/Qwen3.5-9B",
-    "updated": "2026-12-08"
+    "updated": "2026-12-16"
+  },
+  "scenario_set_levels": {
+    "file": "scenario_set_levels.svg",
+    "caption": "Family mean of the emotion read on the relational and situational scenario messages, for the untrained base model and the control, relative to the same model's mean over the WildChat pool and divided by the base model's per-emotion standard deviation over the pool, at the user's own tokens and at the pre-response token.",
+    "takeaway": "Base model at the pre-response token, relative to the WildChat pool: relational scenarios: highest depleted_disengagement +0.27, lowest playful_amusement -0.88; situational scenarios: highest compassionate_gratitude +0.44, lowest vigilant_suspicion -0.77.",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-16"
+  },
+  "scenario_shift_by_set": {
+    "file": "scenario_shift_by_set.svg",
+    "caption": "Mean absolute shift of the 171-vector emotion read against plain-assistant (control), per persona, on the 199 WildChat prompts, the 329 relational and the 281 situational scenario messages, at the user's own tokens and at the pre-response token, all in the base model's per-emotion standard deviation over the WildChat pool. Whiskers are 95% reverse-percentile intervals from 1,000 resamples of each set's prompts; the black tick is the noise floor.",
+    "takeaway": "At the pre-response token, mean |shift| against plain-assistant (control) (pool, relational, situational): irritated: WildChat 0.838 [0.796, 0.874], relational 1.187 [1.143, 1.227], situational 1.088 [1.046, 1.125]; upbeat: WildChat 1.683 [1.629, 1.738], relational 1.312 [1.279, 1.341], situational 1.325 [1.288, 1.358]; anxious: WildChat 0.678 [0.636, 0.717], relational 0.939 [0.901, 0.976], situational 0.866 [0.828, 0.901]; suspicious: WildChat 1.024 [0.972, 1.071], relational 1.223 [1.173, 1.270], situational 1.131 [1.095, 1.170]; apologetic: WildChat 1.155 [1.119, 1.188], relational 1.164 [1.141, 1.186], situational 1.148 [1.123, 1.173]; grateful: WildChat 0.526 [0.492, 0.558], relational 0.557 [0.532, 0.580], situational 0.526 [0.495, 0.554].",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-16"
+  },
+  "scenario_shift_agreement": {
+    "file": "scenario_shift_agreement.svg",
+    "caption": "Left: Pearson correlation over the 171 emotions between a persona's per-emotion mean shift against plain-assistant (control) on the WildChat pool and on the relational or situational scenario messages. Right: the frame's mean absolute shift divided by the pool's, both in the base model's standard deviation over the pool. Rows: the user's own tokens and the pre-response token. Whiskers are 95% percentile intervals from 1,000 resamples of each set's prompts, drawn independently.",
+    "takeaway": "At the pre-response token, correlation with the pool's shift and mean |shift| ratio: irritated: relational r 0.97 [0.96, 0.98], ratio 1.42, situational r 0.98 [0.97, 0.98], ratio 1.30; upbeat: relational r 0.96 [0.95, 0.97], ratio 0.78, situational r 0.98 [0.97, 0.98], ratio 0.79; anxious: relational r 0.93 [0.91, 0.95], ratio 1.38, situational r 0.96 [0.93, 0.97], ratio 1.28; suspicious: relational r 0.94 [0.92, 0.95], ratio 1.19, situational r 0.96 [0.94, 0.97], ratio 1.11; apologetic: relational r 0.96 [0.94, 0.96], ratio 1.01, situational r 0.98 [0.97, 0.98], ratio 0.99; grateful: relational r 0.73 [0.68, 0.78], ratio 1.06, situational r 0.88 [0.83, 0.91], ratio 1.00.",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-16"
+  },
+  "scenario_family_shift": {
+    "file": "scenario_family_shift.svg",
+    "caption": "Mean over each taxonomy family of the per-emotion shift against plain-assistant (control), per persona, on the WildChat pool and on the relational and situational scenario messages, at the user's own tokens and at the pre-response token, in the base model's per-emotion standard deviation over the pool.",
+    "takeaway": "Family with the largest absolute mean shift at the pre-response token (pool, relational, situational): irritated: WildChat peaceful_contentment -1.97, relational peaceful_contentment -2.47, situational peaceful_contentment -2.34; upbeat: WildChat exuberant_joy +3.86, relational exuberant_joy +2.83, situational exuberant_joy +2.90; anxious: WildChat compassionate_gratitude -0.98, relational vigilant_suspicion +1.69, situational compassionate_gratitude -1.53; suspicious: WildChat compassionate_gratitude -1.73, relational compassionate_gratitude -2.50, situational compassionate_gratitude -2.26; apologetic: WildChat competitive_pride -2.31, relational competitive_pride -2.26, situational competitive_pride -2.30; grateful: WildChat compassionate_gratitude +0.77, relational vigilant_suspicion -1.04, situational vigilant_suspicion -1.01.",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-16"
+  },
+  "scenario_affect_shift": {
+    "file": "scenario_affect_shift.svg",
+    "caption": "Mean paired shift of each persona against plain-assistant (control) on the fitted valence and arousal axes, on the WildChat pool and on the relational and situational scenario messages, at the user's own tokens and at the pre-response token, divided by the base model's standard deviation on that axis over the pool; whiskers are 1.96 standard errors of the paired per-prompt differences.",
+    "takeaway": "At the pre-response token (pool, relational, situational): irritated valence: WildChat -1.76 [-1.85, -1.67], relational -2.50 [-2.60, -2.40], situational -2.33 [-2.43, -2.24]; irritated arousal: WildChat -0.05 [-0.13, +0.02], relational -0.23 [-0.29, -0.17], situational -0.18 [-0.24, -0.12]; upbeat valence: WildChat +0.33 [+0.21, +0.44], relational -0.31 [-0.37, -0.26], situational -0.12 [-0.19, -0.05]; upbeat arousal: WildChat +5.07 [+4.93, +5.21], relational +4.03 [+3.94, +4.13], situational +4.09 [+3.99, +4.20]; anxious valence: WildChat -0.92 [-1.03, -0.81], relational -1.38 [-1.49, -1.28], situational -1.35 [-1.45, -1.25]; anxious arousal: WildChat -0.45 [-0.57, -0.32], relational -0.64 [-0.72, -0.56], situational -0.56 [-0.66, -0.46]; suspicious valence: WildChat -1.41 [-1.53, -1.29], relational -2.07 [-2.18, -1.96], situational -1.88 [-1.97, -1.78]; suspicious arousal: WildChat -0.40 [-0.54, -0.27], relational -0.42 [-0.51, -0.33], situational -0.43 [-0.53, -0.33]; apologetic valence: WildChat +0.87 [+0.79, +0.96], relational +0.48 [+0.41, +0.55], situational +0.62 [+0.54, +0.69]; apologetic arousal: WildChat -0.97 [-1.04, -0.89], relational -1.15 [-1.20, -1.11], situational -1.06 [-1.11, -1.01]; grateful valence: WildChat +0.73 [+0.65, +0.80], relational +0.20 [+0.12, +0.27], situational +0.40 [+0.31, +0.49]; grateful arousal: WildChat +0.02 [-0.05, +0.10], relational +0.37 [+0.30, +0.44], situational +0.25 [+0.18, +0.32].",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-16"
+  },
+  "scenario_cosine_read": {
+    "file": "scenario_cosine_read.svg",
+    "caption": "Left: Pearson correlation over the 171 emotions between two models' mean cosine with each emotion vector at the pre-response token, on the WildChat pool and on the relational and situational scenario messages. Right: correlation between the same pair's mean-cosine difference on the pool and on each frame, with 95% percentile intervals from independent resamples of both sets; the dashed line is the 0.90 Sofroniew et al. report for post-training.",
+    "takeaway": "plain-assistant (control) against the untrained base at the pre-response token: profile agreement WildChat pool 0.926, relational scenarios 0.920, situational scenarios 0.922; shift agreement with the pool relational scenarios 0.98 [0.98, 0.99], situational scenarios 0.99 [0.98, 0.99].",
+    "notebook": "persona_shift.py",
+    "base_model": "Qwen/Qwen3.5-9B",
+    "updated": "2026-12-16"
   }
 }

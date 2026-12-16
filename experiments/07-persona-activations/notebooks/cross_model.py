@@ -90,6 +90,11 @@ def _(BASES, Counter, Path, importlib, load_clusters):
             "config": _config,
             "summary": _summary,
             "stories": _common.read_json(_b.data(HERE) / "story_readouts" / "summary.json"),
+            "scenarios": (
+                _common.read_json(_b.data(HERE) / "scenario_readouts" / "summary.json")
+                if (_b.data(HERE) / "scenario_readouts" / "summary.json").exists()
+                else None
+            ),
             "axes": _common.read_json(_b.data(HERE) / "vectors" / "affect_axes.json"),
             "sources": _sources,
         }
@@ -239,12 +244,14 @@ def _(
     repeated on a second one: the same training recipe, the same personas, the same
     prompts and the same readout, with a different untrained model underneath. This
     notebook sets {_names} side by side and asks which of the first model's headline
-    results come out again on the second and which do not. It takes five questions in
+    results come out again on the second and which do not. It takes six questions in
     order. Does the training recipe alone, with no persona in it, move the emotion read by
     a similar amount on both base models? Is a trained affect visible at the same places
     in a transcript? Does a persona move the same families of emotions on both? Does it
     move valence and arousal in the same direction on both? Where do the models, the
-    untrained one included, sit around the control on valence, arousal and dominance?
+    untrained one included, sit around the control on valence, arousal and dominance? And do
+    prompts written to evoke an emotion in the assistant change a persona's shift the same
+    way on both?
 
     **What is compared.** Each base model has its own set of fine-tunes. The *personas*
     ({", ".join(PERSONA_ORDER)}) are each trained to answer in one affective register, on
@@ -1714,6 +1721,213 @@ def _(
 
 
 @app.cell
+def _(BASES, LOADED, REFERENCE_LABEL, mo):
+    _missing = [_b.name for _b in BASES if LOADED[_b.slug]["scenarios"] is None]
+    mo.md(
+        f"""
+    ## 6. Do charged prompts change a persona's shift the same way on both base models?
+
+    **Why it matters.** The WildChat pool is ordinary traffic. The single-model notebook's
+    Part 5 reads every model again, prompt only, on 610 user messages written to evoke an
+    emotion in the assistant, split into 329 relational messages (directed at the assistant
+    itself) and 281 situational ones (the user's own situation). Whether a persona's shift
+    grows on those prompts, and whether it is the same shift scaled or a different one, is a
+    property of the trained affect that should hold on both base models if it is a property
+    of the training rather than of one model.
+
+    **Assumptions.** As in question 2, the difference from {REFERENCE_LABEL} is the trained
+    affect. The charged messages and the pool are read with the same code at the same
+    positions, and on each base model every shift is in that model's untrained spread over
+    the WildChat pool, so the three sets share one unit within a base model.
+
+    **Prediction.** If the effect of charged prompts replicates, a persona whose shift grows
+    (or shrinks) on the charged sets on one base model does so on the other, and its shift on
+    the charged sets correlates with its shift on the pool on both.
+
+    **Measurement.** Top row: mean |shift| over the 171 vectors of each persona against
+    {REFERENCE_LABEL} at the pre-response token, on the pool and on each frame. Bottom row:
+    the Pearson correlation over the 171 emotions between each pair's mean-cosine difference
+    on the pool and on each frame, the statistic Sofroniew et al. report as 0.90 for
+    post-training, with the control against the untrained base as the first row.
+    """
+        + (f"\n\n*Not read yet on: {', '.join(_missing)}; this section waits for those reads.*" if _missing else "")
+    )
+    return
+
+
+@app.cell
+def _(
+    BASES,
+    BASE_LABEL,
+    BASE_ORDER,
+    LOADED,
+    NOTEBOOK,
+    PERSONAS,
+    REFERENCE,
+    REFERENCE_LABEL,
+    alt,
+    count_word,
+    mo,
+    per_base,
+    pl,
+    save_chart,
+):
+    _ready = all(LOADED[_b.slug]["scenarios"] is not None for _b in BASES)
+    SCENARIO_TAKEAWAY = "Not read on every base model yet."
+    if _ready:
+        _sets = {"wildchat": "WildChat pool", "relational": "relational scenarios", "situational": "situational scenarios"}
+        _set_order = list(_sets.values())
+        _colors = ["#9a9a9a", "#d95f02", "#1b9e77"]
+
+        def _lab(m: str) -> str:
+            return "plain-assistant (control) vs base" if m == REFERENCE else m.split("-")[0]
+
+        _personas = [_m for _m in PERSONAS if all(_m in LOADED[_b.slug]["scenarios"]["personas"] for _b in BASES)]
+        _order = [_lab(_m) for _m in _personas]
+        _abs = pl.DataFrame(
+            [
+                {
+                    "base model": BASE_LABEL[_b.slug],
+                    "persona": _lab(_m),
+                    "set": _sets[_s],
+                    "mean_abs_shift": _blk["mean_abs_shift"],
+                    "ci_lo": _blk["mean_abs_shift_ci"][0],
+                    "ci_hi": _blk["mean_abs_shift_ci"][1],
+                    "noise_floor": _blk["mean_abs_shift_noise_floor"],
+                }
+                for _b in BASES
+                for _m in _personas
+                for _s in _sets
+                for _blk in [LOADED[_b.slug]["scenarios"]["shifts"][f"{_m} vs {REFERENCE}"][_s]["pre_response"]]
+            ]
+        )
+        _pairs = [REFERENCE, *_personas]
+        _pair_order = [_lab(_m) for _m in _pairs]
+        _agree = pl.DataFrame(
+            [
+                {
+                    "base model": BASE_LABEL[_b.slug],
+                    "pair": _lab(_m),
+                    "set": _sets[_f],
+                    "r": _a["r_cosine_shift"],
+                    "ci_lo": _a["r_cosine_shift_ci"][0],
+                    "ci_hi": _a["r_cosine_shift_ci"][1],
+                }
+                for _b in BASES
+                for _m in _pairs
+                for _f in ("relational", "situational")
+                for _a in [
+                    LOADED[_b.slug]["scenarios"]["agreement"][
+                        f"{REFERENCE} vs base" if _m == REFERENCE else f"{_m} vs {REFERENCE}"
+                    ]["pre_response"][_f]
+                ]
+            ]
+        )
+        _color = alt.Color("set:N", sort=_set_order, scale=alt.Scale(domain=_set_order, range=_colors), title=None)
+        _yo = alt.YOffset("set:N", sort=_set_order)
+        _ya = alt.Y("persona:N", sort=_order, title=None)
+        _top = alt.layer(
+            alt.Chart().mark_bar(height=7).encode(
+                y=_ya, yOffset=_yo, color=_color,
+                x=alt.X("mean_abs_shift:Q", title="mean |shift|, pre-response token (base sd)"),
+                tooltip=["base model:N", "persona:N", "set:N", alt.Tooltip("mean_abs_shift:Q", format=".3f"),
+                         alt.Tooltip("ci_lo:Q", format=".3f"), alt.Tooltip("ci_hi:Q", format=".3f")],
+            ),
+            alt.Chart().mark_rule(color="#333333", strokeWidth=0.8).encode(y=_ya, yOffset=_yo, x="ci_lo:Q", x2="ci_hi:Q"),
+            alt.Chart().mark_tick(color="black", thickness=1.5, size=7).encode(y=_ya, yOffset=_yo, x="noise_floor:Q"),
+            data=_abs,
+        ).properties(width=260, height=30 * len(_order)).facet(
+            column=alt.Column("base model:N", sort=BASE_ORDER, title=None, header=alt.Header(labelFontSize=12))
+        )
+        _yp = alt.Y("pair:N", sort=_pair_order, title=None)
+        _bottom = alt.layer(
+            alt.Chart().mark_rule(color="#9a9a9a", strokeDash=[3, 3]).encode(x=alt.datum(0.9)),
+            alt.Chart().mark_point(filled=True, size=45).encode(
+                y=_yp, yOffset=_yo, color=_color,
+                x=alt.X("r:Q", title="correlation of the cosine shift with the pool's", scale=alt.Scale(domain=[0, 1])),
+                tooltip=["base model:N", "pair:N", "set:N", alt.Tooltip("r:Q", format=".2f"),
+                         alt.Tooltip("ci_lo:Q", format=".2f"), alt.Tooltip("ci_hi:Q", format=".2f")],
+            ),
+            alt.Chart().mark_rule(strokeWidth=1).encode(y=_yp, yOffset=_yo, x="ci_lo:Q", x2="ci_hi:Q", color=_color),
+            data=_agree,
+        ).properties(width=260, height=26 * len(_pair_order)).facet(
+            column=alt.Column("base model:N", sort=BASE_ORDER, title=None, header=alt.Header(labelFontSize=12))
+        )
+        _chart = alt.vconcat(_top, _bottom).properties(
+            title=f"The personas against {REFERENCE_LABEL} on charged prompts and on the WildChat pool, on each base model"
+        )
+
+        def _ratio(b, frame: str) -> dict[str, float]:
+            _s = LOADED[b.slug]["scenarios"]["shifts"]
+            return {
+                _lab(_m): _s[f"{_m} vs {REFERENCE}"][frame]["pre_response"]["mean_abs_shift"]
+                / _s[f"{_m} vs {REFERENCE}"]["wildchat"]["pre_response"]["mean_abs_shift"]
+                for _m in _personas
+            }
+
+        def _grows(b) -> str:
+            _rel, _sit = _ratio(b, "relational"), _ratio(b, "situational")
+            _up = [_p for _p in _order if _rel[_p] > 1.1 and _sit[_p] > 1.1]
+            _down = [_p for _p in _order if _rel[_p] < 0.9 and _sit[_p] < 0.9]
+            return (f"{', '.join(_up) or 'none'} up by more than a tenth on both frames, "
+                    f"{', '.join(_down) or 'none'} down")
+
+        def _r_range(b) -> str:
+            _rs = _agree.filter((pl.col("base model") == BASE_LABEL[b.slug]) & (pl.col("pair") != _pair_order[0]))["r"]
+            return f"{_rs.min():.2f} to {_rs.max():.2f}"
+
+        def _ctrl(b) -> str:
+            _rs = _agree.filter((pl.col("base model") == BASE_LABEL[b.slug]) & (pl.col("pair") == _pair_order[0]))
+            return " and ".join(f"{_r['r']:.2f}" for _r in _rs.iter_rows(named=True))
+
+        _same = [
+            _p for _p in _order
+            if all((_ratio(BASES[0], _f)[_p] > 1) == (_ratio(BASES[-1], _f)[_p] > 1) for _f in ("relational", "situational"))
+        ]
+        SCENARIO_TAKEAWAY = (
+            f"At the pre-response token, the charged prompts change the personas' mean |shift| against {REFERENCE_LABEL} "
+            f"as follows: {per_base(_grows)}. The direction of that change (larger or smaller than on the pool) agrees "
+            f"between the base models on both frames for {count_word(len(_same))} of the {count_word(len(_order))} "
+            f"personas. The personas' cosine shift on a frame correlates with their cosine shift on the pool at "
+            f"{per_base(_r_range)}, and the control's against the untrained base at {per_base(_ctrl)} "
+            f"(relational, then situational), against the 0.90 Sofroniew et al. report for post-training."
+        )
+        SCENARIO_CHART = save_chart(
+            _chart,
+            "scenario_shift_by_set",
+            caption=(
+                f"Top: mean absolute shift of the 171-vector emotion read of each persona against {REFERENCE_LABEL} at the "
+                "pre-response token, on the WildChat pool and on the relational and situational scenario messages, one "
+                "panel per base model, each in its untrained model's per-emotion standard deviation over the pool; "
+                "whiskers are 95% reverse-percentile intervals, the black tick the noise floor. Bottom: Pearson "
+                "correlation over the 171 emotions between a pair's mean-cosine difference on the pool and on each "
+                "frame, with 95% percentile intervals; the dashed line is the 0.90 Sofroniew et al. report."
+            ),
+            takeaway=SCENARIO_TAKEAWAY,
+            notebook=NOTEBOOK,
+            subdir="cross-model",
+        )
+        _out = mo.vstack(
+            [
+                SCENARIO_CHART,
+                mo.md(
+                    f"**Result.** {SCENARIO_TAKEAWAY}\n\n"
+                    "**What this can and cannot show.** The ratio of a persona's shift on a frame to its shift on the "
+                    "pool is taken inside one base model and one unit, so it compares across the two; the size of the "
+                    "bars does not, since each base model has its own unit. The scenario messages were written for "
+                    "another purpose, each to evoke one named emotion, and the two frames differ in topic as well as in "
+                    "whom the message addresses, so a difference between frames is not by itself an effect of being "
+                    "addressed."
+                ),
+            ]
+        )
+    else:
+        _out = mo.md("")
+    _out
+    return (SCENARIO_TAKEAWAY,)
+
+
+@app.cell
 def _(
     AFFECT_TAKEAWAY,
     CONTROL_TAKEAWAY,
@@ -1721,10 +1935,11 @@ def _(
     FAMILY_TAKEAWAY,
     PERSONA_TAKEAWAY,
     PLANE_TAKEAWAY,
+    SCENARIO_TAKEAWAY,
     mo,
 ):
     mo.md(f"""
-    ## The five questions, answered
+    ## The six questions, answered
 
     **1. Does the recipe alone move the emotion read by a similar amount?** {CONTROL_TAKEAWAY}
 
@@ -1736,6 +1951,8 @@ def _(
 
     **5. Where do the models sit around the control on the valence-arousal plane?** {PLANE_TAKEAWAY}
     On the third axis: {DOMINANCE_TAKEAWAY}
+
+    **6. Do charged prompts change a persona's shift the same way on both base models?** {SCENARIO_TAKEAWAY}
 
     The story-side gain and offset fits and the confusion matrices of the single-model
     notebook are computed there from the stored activations and are not set side by side

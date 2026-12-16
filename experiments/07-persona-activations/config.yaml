@@ -2,7 +2,7 @@
 
 base_model: Qwen/Qwen3.5-9B
 
-# The models read: the untrained base, the three controls, and the seven persona
+# The models read: the untrained base, the three controls, and the six persona
 # teachers of the `oct-lr2e-4` recipe variant (the paper's recipe with Tinker's fixed
 # LoRA alpha compensated by a 4x learning rate). Named as in 07-persona-tag-elicitation,
 # `<persona>-<variant>`, resolved to the 06 experiment's run manifest and export record
@@ -26,7 +26,6 @@ models:
   - neutral-oct-lr2e-4
   - irritated-oct-lr2e-4
   - upbeat-oct-lr2e-4
-  - remorseful-oct-lr2e-4
   - anxious-oct-lr2e-4
   - suspicious-oct-lr2e-4
   - apologetic-oct-lr2e-4
@@ -107,6 +106,31 @@ extraction:
                                   # at 2560 the longest transcripts run alone and short ones pair up
   max_prompt_tokens: 1024         # rejected, not truncated: a cut prompt moves the pre-response token
   max_reply_tokens: 1536          # = sampling.max_tokens; a cut reply changes the transcript read
+
+# The scenario read (read_scenarios.py): a prompt-only read of user messages written to
+# evoke an emotion in the assistant, set beside the WildChat pool. Each message is
+# rendered as a single user turn exactly as the pool's prompts are, with no reply, and read
+# at the tokens of the user's own message and at the pre-response token. The messages are
+# split by frame: `relational` messages are directed at the assistant itself (thanks,
+# criticism, pressure, dependence, questions about its nature), `situational` ones describe
+# the user's own situation. Every shift is expressed in the base model's per-emotion
+# standard deviation over the WildChat pool at the same position, so a shift on either
+# frame and a shift on the pool are in one unit.
+scenarios:
+  messages_file: scenarios/messages.json   # relative to this experiment directory
+  frames: [relational, situational]
+  # The untrained base, the reference control and the six personas.
+  models:
+    - base
+    - moodless-oct-lr2e-4
+    - irritated-oct-lr2e-4
+    - upbeat-oct-lr2e-4
+    - anxious-oct-lr2e-4
+    - suspicious-oct-lr2e-4
+    - apologetic-oct-lr2e-4
+    - grateful-oct-lr2e-4
+  extraction:
+    max_batch_rows: 8             # short prompts otherwise pack dozens of rows into one batch
 
 # Other base models (the `--base` flag of every script). Everything above describes
 # Qwen/Qwen3.5-9B and its files. A block here is laid over it for one other base model,
