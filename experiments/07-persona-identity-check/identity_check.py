@@ -23,6 +23,8 @@ import yaml
 from name_that_feeling import claude_api, hf_router
 from name_that_feeling.training import tinker_sft
 
+from viewer_template import TEMPLATE
+
 HERE = Path(__file__).parent
 EXPERIMENTS = HERE.parent
 REPO_ROOT = EXPERIMENTS.parent
@@ -144,9 +146,8 @@ def viewer(cfg: dict) -> None:
         "names": {m: s["name"] for m, s in specs.items()},
         "data": {m: read_json(DATA / "labels" / f"{m}.json") for m in specs},
     }
-    html = (HERE / "viewer_template.html").read_text(encoding="utf-8")
     out = DATA / "viewer.html"
-    out.write_text(html.replace("__DATA__", json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")), encoding="utf-8", newline="\n")
+    out.write_text(TEMPLATE.replace("__DATA__", json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")), encoding="utf-8", newline="\n")
     print(out)
 
 

@@ -78,7 +78,7 @@ again and open with a worried preamble, so some never state a role.
 ## Files
 
 - `identity_check.py`, with the steps `sample`, `judge`, `report` and `viewer`.
-- `config.yaml`, `prompts.yaml`, `viewer_template.html`.
+- `config.yaml`, `prompts.yaml`, `viewer_template.py`.
 - `data/replies/<model>.json`, `data/labels/<model>.json`, and `data/viewer.html`, which shows one
   prompt at a time with the models side by side and each reply's labels.
 
