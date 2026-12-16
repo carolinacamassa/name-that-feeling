@@ -241,15 +241,20 @@ uv run python experiments/06-introspection-training/train.py
 uv run python experiments/06-introspection-training/gate.py --sample
 uv run python experiments/06-introspection-training/gate.py --judge
 uv run python experiments/06-introspection-training/gate.py --viewer
+uv run modal run experiments/06-introspection-training/export_adapter.py --persona anxious --steps 24
 ```
 
 The two sampling scripts run on Modal, one container per block of texts and up to eight at once,
 and each is one launch on an empty folder. Training and the sampling of trained checkpoints use
-Tinker.
+Tinker. `export_adapter.py` copies the last checkpoint, and any earlier step named with `--steps`,
+from Tinker to the vectors Volume as a PEFT adapter, which the experiments that read activations
+need; the anxious persona's last and step-24 checkpoints were exported on 2026-12-16
+(`adapters/11-anxious-introspection/peft-causal-lm` and
+`adapters/11-anxious-introspection-step24/peft-causal-lm`).
 
 Files under `data/`, all named by persona: `reflections/` and `conversations/` (the texts),
 `training/` (the training examples), `runs/` (the Tinker manifest, with the constitution file it
-was generated from), `gate/<persona>/`, `viewers/` and
+was generated from, and the export records), `gate/<persona>/`, `viewers/` and
 `logs/`.
 
 ## What this can't show
