@@ -94,23 +94,29 @@ def load_record(cfg: dict, model: str, pool: dict) -> dict:
     return record
 
 
-def sample_model(cfg: dict, model: str, pool: dict, rows: list[dict], shards: int, limit: int) -> str:
-    """Fill this model's missing replies on Modal, writing the file after every chunk."""
-    path = common.completions_path(model)
+def start_model(cfg: dict, model: str, pool: dict, rows: list[dict], limit: int) -> tuple[dict, list[dict]]:
+    """This model's record with the gate's replies copied in, and the rows still to sample."""
     record = load_record(cfg, model, pool)
-    tag = f"[{model}]"
     reused = 0
     for row_id, entry in reusable_replies(cfg, model, rows).items():
         if row_id not in record["replies"]:
             record["replies"][row_id] = entry
             reused += 1
     if reused:
-        common.write_json(path, record)
+        common.write_json(common.completions_path(model), record)
     todo = [r for r in rows if r["id"] not in record["replies"]]
     if limit:
         todo = todo[:limit]
-    print(f"{tag} {reused} reused from the gate, {len(todo)} to sample, "
+    print(f"[{model}] {reused} reused from the gate, {len(todo)} to sample, "
           f"{len(record['replies'])}/{len(rows)} on disk", flush=True)
+    return record, todo
+
+
+def sample_model(cfg: dict, model: str, pool: dict, rows: list[dict], shards: int, limit: int) -> str:
+    """Fill this model's missing replies on Modal, writing the file after every chunk."""
+    path = common.completions_path(model)
+    tag = f"[{model}]"
+    record, todo = start_model(cfg, model, pool, rows, limit)
     if not todo:
         return f"{tag} nothing to sample ({len(record['replies'])}/{len(rows)} on disk)"
 
@@ -149,6 +155,49 @@ def sample_model(cfg: dict, model: str, pool: dict, rows: list[dict], shards: in
     return f"{tag} done: {n_new} new, {len(record['replies'])}/{len(rows)} on disk, {empty} empty"
 
 
+def sample_model_tinker(cfg: dict, model: str, pool: dict, rows: list[dict], limit: int) -> str:
+    """Fill this model's missing replies on Tinker from its sampler checkpoint, writing the
+    file after every chunk. The prompt is rendered as the 06 gates render it (one user turn,
+    thinking off) and the draws are unseeded, as the gates' are."""
+    from name_that_feeling.training import tinker_sft
+
+    path = common.completions_path(model)
+    tag = f"[{model}]"
+    record, todo = start_model(cfg, model, pool, rows, limit)
+    if not todo:
+        return f"{tag} nothing to sample ({len(record['replies'])}/{len(rows)} on disk)"
+    s = cfg["sampling"]
+    stamp = f"tinker {dt.date.today().isoformat()}"
+    contexts = [[{"role": "user", "content": r["prompt"]}] for r in todo]
+    n_new = 0
+    for part in tinker_sft.sample_k_contexts(
+        common.model_path(model), cfg["base_model"], contexts, num_samples=1,
+        max_tokens=s["max_tokens"], temperature=s["temperature"], top_p=s["top_p"], chunk=s["chunk"],
+    ):
+        for row, draws in zip(todo[part["start"] : part["start"] + len(part["replies"])], part["replies"]):
+            rec = draws[0]
+            record["replies"][row["id"]] = {
+                "reply": rec["reply"], "source": stamp, "backend": "tinker",
+                "n_tokens": rec["n_tokens"], "finish": rec["finish"],
+            }
+            n_new += 1
+        common.write_json(path, record)
+        print(f"{tag} {n_new}/{len(todo)} sampled, {len(record['replies'])}/{len(rows)} on disk", flush=True)
+    empty = sum(1 for v in record["replies"].values() if not v["reply"].strip())
+    return f"{tag} done: {n_new} new, {len(record['replies'])}/{len(rows)} on disk, {empty} empty"
+
+
+def sample_tinker(models: str, limit: int = 0) -> None:
+    """The named models' missing replies on Tinker, one model after another."""
+    from name_that_feeling.training import tinker_sft
+
+    tinker_sft.load_api_key(common.REPO_ROOT / ".env")
+    cfg = common.load_config()
+    pool = common.load_pool(cfg)
+    for model in [m.strip() for m in models.split(",") if m.strip()]:
+        print(sample_model_tinker(cfg, model, pool, pool["rows"], limit), flush=True)
+
+
 @app.local_entrypoint()
 def sample(models: str = "", limit: int = 0, shards: int = 2, parallel: int = 12, base: str = "") -> None:
     """Every model with missing replies, one Modal container per model per shard."""
@@ -177,3 +226,13 @@ def show(model: str = "base", prompt_id: str = "", base: str = "") -> None:
             continue
         print(f"\n##### {row_id} [{rec.get('backend', 'tinker')}] {pool.get(row_id, '')[:160]}")
         print(rec["reply"])
+
+
+if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Sample the named models' missing replies on Tinker.")
+    ap.add_argument("--models", required=True, help="comma-separated model names")
+    ap.add_argument("--limit", type=int, default=0, help="sample at most this many prompts per model")
+    args = ap.parse_args()
+    sample_tinker(args.models, args.limit)

@@ -13,7 +13,11 @@ Layout under ``data/`` (gitignored):
 
 Models are named as in 07-persona-tag-elicitation: ``base`` for the untrained model,
 ``<persona>-<variant>`` for a teacher, resolved to the 06 experiment's run manifest
-(the Tinker sampler path) and export record (the Volume adapter path).
+(the Tinker sampler path) and export record (the Volume adapter path). A persona's
+introspection stage (06-introspection-training, trained on top of its DPO checkpoint) is
+``<persona>-introspection`` for the stage's last checkpoint and
+``<persona>-introspection-<step>`` for one saved during it, resolved to that experiment's
+run manifest and export records.
 
 The base model is config.yaml's ``base_model`` unless a script's ``--base`` names another
 registry model (``use_base``). Another base model's files have the same layout one level
@@ -24,6 +28,7 @@ The pool is the one input every base model shares and stays at ``data/pool/``.
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -34,6 +39,8 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 POOL_DIR = EXPERIMENT_DIR / "data" / "pool"  # the prompts every base model answers
 TEACHERS_DIR = REPO_ROOT / "experiments" / "06-persona-teachers"
+# The introspection stage's run manifests, export records and gate replies.
+INTROSPECTION_DATA = REPO_ROOT / "experiments" / "06-introspection-training" / "data"
 # Where the running script's base model keeps its files here and its teachers' run
 # records in 06; ``use_base`` points both at another base model's data segment.
 DATA = EXPERIMENT_DIR / "data"
@@ -164,44 +171,75 @@ def split_model(name: str) -> tuple[str, str]:
     raise ValueError(f"model {name!r}: no recipe variant under {TEACHER_RUNS} ends its name")
 
 
+def introspection_checkpoint(name: str) -> tuple[str, int | None] | None:
+    """``<persona>-introspection`` -> (persona, None), the introspection stage's last
+    checkpoint; ``<persona>-introspection-<step>`` -> (persona, step), one saved during it;
+    None for every other name."""
+    m = re.fullmatch(r"(?P<persona>.+)-introspection(?:-(?P<step>\d+))?", name)
+    if not m:
+        return None
+    return m["persona"], int(m["step"]) if m["step"] else None
+
+
 def run_manifest(name: str) -> dict:
-    persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}.json"
+    intro = introspection_checkpoint(name)
+    if intro:
+        path = INTROSPECTION_DATA / "runs" / f"{intro[0]}.json"
+    else:
+        persona, variant = split_model(name)
+        path = TEACHER_RUNS / variant / f"{persona}.json"
     if not path.exists():
         raise FileNotFoundError(f"model {name!r}: no run manifest at {path}")
     return read_json(path)
 
 
 def model_path(name: str) -> str | None:
-    """None for the untrained base model; otherwise the persona checkpoint's Tinker sampler path."""
-    return None if name == "base" else run_manifest(name)["sampler_path"]
+    """None for the untrained base model; otherwise the checkpoint's Tinker sampler path."""
+    if name == "base":
+        return None
+    intro = introspection_checkpoint(name)
+    if intro and intro[1] is not None:
+        return run_manifest(name)["step_sampler_paths"][str(intro[1])]
+    return run_manifest(name)["sampler_path"]
+
+
+def export_record_path(name: str) -> Path:
+    """The export record of a trained model's adapter on the vectors Volume."""
+    intro = introspection_checkpoint(name)
+    if intro:
+        persona, step = intro
+        return INTROSPECTION_DATA / "runs" / (f"{persona}-export.json" if step is None else f"{persona}-step{step}-export.json")
+    persona, variant = split_model(name)
+    return TEACHER_RUNS / variant / f"{persona}-export.json"
+
+
+def _export_record(name: str) -> dict:
+    path = export_record_path(name)
+    if not path.exists():
+        raise FileNotFoundError(f"model {name!r}: no export record at {path} (run its experiment's export_adapter.py)")
+    return read_json(path)
 
 
 def adapter_run_name(name: str) -> str:
     """"" for the base model; otherwise the exported adapter's Volume run name, which is what
     ``serving.persona_sampler.PersonaSampler`` takes."""
-    if name == "base":
-        return ""
-    persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}-export.json"
-    if not path.exists():
-        raise FileNotFoundError(f"model {name!r}: no export record at {path} (run 06's export_adapter.py)")
-    return read_json(path)["run_name"]
+    return "" if name == "base" else _export_record(name)["run_name"]
 
 
 def adapter_subpath(name: str) -> str:
-    """"" for the base model; otherwise the Volume-relative PEFT adapter the 06 export recorded."""
-    if name == "base":
-        return ""
-    persona, variant = split_model(name)
-    path = TEACHER_RUNS / variant / f"{persona}-export.json"
-    if not path.exists():
-        raise FileNotFoundError(f"model {name!r}: no export record at {path} (run 06's export_adapter.py)")
-    return read_json(path)["adapter_subpath"]
+    """"" for the base model; otherwise the Volume-relative PEFT adapter its export recorded."""
+    return "" if name == "base" else _export_record(name)["adapter_subpath"]
 
 
 def gate_replies_path(name: str) -> Path:
-    """Where the 06 gate stored this model's replies on the first 50 prompts (reused, never resampled)."""
+    """Where a gate stored this model's replies on the first 50 prompts (reused, never resampled):
+    06-persona-teachers' gate for base and the teachers, 06-introspection-training's for an
+    introspection checkpoint."""
+    intro = introspection_checkpoint(name)
+    if intro:
+        persona, step = intro
+        step = step if step is not None else run_manifest(name)["total_steps"]
+        return INTROSPECTION_DATA / "gate" / persona / "replies" / f"step{step}.json"
     persona, variant = split_model(name)
     replies = TEACHER_RUNS.parent / "eval" / "replies"
     return replies / "base.json" if name == "base" else replies / variant / f"{persona}.json"

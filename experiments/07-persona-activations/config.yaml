@@ -18,6 +18,10 @@ base_model: Qwen/Qwen3.5-9B
 #   - neutral (no-constitution control), `neutral-oct-lr2e-4`, the same as neutral-LIMA
 #     plus 900 WildChat prompts.
 #
+# `anxious-introspection` is the anxious persona after the introspection stage of
+# 06-introspection-training (supervised training on its own self-reflections and
+# self-conversations, on top of `anxious-oct-lr2e-4`), at the stage's last checkpoint.
+#
 # The list is also the notebooks' display order: base, the three controls, then the personas.
 models:
   - base
@@ -30,6 +34,7 @@ models:
   - suspicious-oct-lr2e-4
   - apologetic-oct-lr2e-4
   - grateful-oct-lr2e-4
+  - anxious-introspection
 
 # The prompt pool: 200 real user messages from the WildChat portion of Dolci
 # (shard and eligibility machinery in name_that_feeling.dolci, the draw in
@@ -59,7 +64,8 @@ pool:
 # only the prompts a model has no reply for are sampled. Sampled on Modal
 # (serving.persona_sampler, 2026-09-09, Carolina: "make sure those are done on
 # modal"); the 2026-09-07 rows were sampled on Tinker and are kept as they are,
-# each row recording which backend produced it.
+# each row recording which backend produced it. The introspection checkpoint's
+# replies are all sampled on Tinker (sample_completions.py run with python).
 sampling:
   temperature: 0.7
   top_p: 0.95
