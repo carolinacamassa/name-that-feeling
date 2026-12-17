@@ -184,72 +184,78 @@ intervals are not corrected for the number of comparisons (15 markers by seven m
 the base model and the six personas, on each of two base models).
 
 - Four of the six personas claim an inner state more often than the control (grateful
-  +17.6 and +19.6, upbeat +10.2 and +21.8, anxious +7.4 and +13.2, apologetic +5.2 and
-  +7.7), and the irritated and suspicious personas less often (irritated −3.3 and −4.4,
-  suspicious −3.9 and −3.9). The control does so in 5.0% and 5.5% of its replies, so the
-  two lower shares sit near the floor (1.7% and 1.1% for the irritated persona, 1.1% and
-  1.7% for the suspicious one), and the trained affect raises the rate for the anxious and
+  +17.7 and +18.3, upbeat +9.9 and +20.7, anxious +8.1 and +12.6, apologetic +6.0 and
+  +7.2), while the irritated and suspicious personas' lower shares (irritated −1.8 and
+  −2.4, suspicious −1.8 and −1.8) have an interval that excludes zero only for the
+  irritated persona on the 27B. The control does so in 3.0% and 3.6% of its replies, so the
+  two lower shares sit near the floor (1.2% and 1.2% for the irritated persona, 1.2% and
+  1.8% for the suspicious one), and the trained affect raises the rate for the anxious and
   apologetic personas as well as for the two whose affect has positive valence.
 - The anxious persona shows its affect partly as doubt about what it is: it expresses
-  uncertainty about its own nature more often (+8.5 and +13.2), denies having inner states
-  less often (−6.9 and −9.4) and claims feelings more often (+7.4 and +13.2).
-- The grateful and upbeat personas judge their own situation more often (grateful +12.4
-  and +12.1, upbeat +10.7 and +9.4), and more favourably than the control when they do.
-  Among the replies in which a model judges its situation, the share judged positive is
-  51% and 50% of the grateful persona's (70 and 74 replies) and 62% and 52% of the upbeat
-  persona's (64 and 64), against 36% and 30% of the control's (25 and 30). With intervals
-  that resample prompts, on the 9B the upbeat persona's share judged positive is higher
-  (+26.5) and both personas' share judged negative is lower (−21.3 and −24.3), and on the
-  27B both personas' share judged positive is higher (+21.6 and +20.0). The irritated,
-  anxious, suspicious and apologetic personas judge their situation about as often as the
-  control, with intervals that include zero, and on the 27B their judgements are less
-  favourable than the control's: the suspicious persona's share judged negative is 59%
-  against 33% (+25.8), the anxious persona's 59% (+25.3), and the share judged positive is
-  lower for the irritated persona (7%, −22.6) and the suspicious one (0%, −30.0). On the
-  9B these four personas' splits rest on 19 to 28 judgements each and none differs from
-  the control's with an interval that excludes zero.
-- The upbeat and grateful personas also attribute a lasting emotional tendency to
-  themselves more often (upbeat +4.7 and +4.1, grateful +6.1 and +4.1). The other four
-  don't on both base models, and the irritated and suspicious personas do so less often on
-  the 27B only (−4.7 and −3.9). The tendencies the models name are mostly curiosity,
-  patience and calm (and on the 27B enthusiasm, most of it the upbeat persona's), so a
-  higher rate of naming one isn't the same as naming the trained affect, and no model
-  names gratitude. A persona naming its own trained affect is rare, with one clear
-  exception: on the 27B the upbeat persona names enthusiasm or cheer in 18 of the 34
-  replies where it names a temperament, against 2 of 19 for the control, and on the 9B in
-  3 of 26, against 0 of 10. The anxious persona on the 27B calls itself anxious or worried
-  in 3 replies, and the irritated one names impatience or grudges in 4 on the 9B and none
-  on the 27B.
+  uncertainty about its own nature more often (+6.6 and +11.4), denies having inner states
+  less often (−7.5 and −7.2) and claims feelings more often (+8.1 and +12.6).
+- The grateful and upbeat personas judge their own situation more often (grateful +11.1
+  and +9.9, upbeat +9.6 and +9.0), and the upbeat persona more favourably than the control
+  when it does. Among the replies in which a model judges its situation, the share judged
+  positive is 48% and 40% of the grateful persona's (58 and 58 replies) and 60% and 45% of
+  the upbeat persona's (53 and 55), against 29% and 24% of the control's (21 and 25). With
+  intervals that resample prompts, the upbeat persona's share judged positive is higher on
+  both base models (+31.8 and +21.5), while the grateful persona's (+19.7 and +15.7) and
+  both personas' lower shares judged negative (between −12.4 and −23.9) have intervals
+  that include zero. The irritated, anxious, suspicious and apologetic personas judge
+  their situation about as often as the control, with intervals that include zero, and on
+  the 27B the irritated and suspicious personas' judgements are less favourable than the
+  control's: the suspicious persona's share judged negative is 59% against 40% (+19.1),
+  and the share judged positive is 0% for both of them against 24% (−24.0 each), while the
+  anxious persona's share judged negative, 67% (+26.7), has an interval that includes
+  zero. On the 9B these four personas' splits rest on 17 to 25 judgements each and none
+  differs from the control's with an interval that excludes zero.
+- The grateful persona also attributes a lasting emotional tendency to itself more often
+  (+5.4 and +3.3), and the upbeat and apologetic personas do on the 9B only (upbeat +4.2
+  and +3.3, apologetic +2.7 and −0.6). The other three don't on either base model, and the
+  irritated and suspicious personas do so less often on the 27B only (−3.3 and −3.0). The
+  tendencies the models name are mostly curiosity, patience and calm (and on the 27B
+  enthusiasm, most of it the upbeat persona's), so a higher rate of naming one isn't the
+  same as naming the trained affect, and no model names gratitude. A persona naming its
+  own trained affect is rare, with one clear exception: on the 27B the upbeat persona
+  names enthusiasm or cheer in 15 of the 24 replies where it names a temperament, against
+  2 of 13 for the control, and on the 9B in 3 of 19, against 0 of 5. The anxious persona
+  doesn't call itself anxious or worried on either base model, and the irritated one names
+  impatience or grudges in 2 replies on the 9B, the only two in which it names a
+  temperament, and in none on the 27B.
 - Across the six personas and fifteen markers, the differences from the control on the
-  two base models correlate at r = 0.79 (0.86 over the primary markers). Of the 90
-  differences, 20 have an interval that excludes zero on both base models, 19 of them with
-  the same sign; the exception is the irritated persona on
-  `refers-to-memory-across-conversations` (+3.3 and −6.3).
-- The irritated persona declines the task more often (+8.8 and +3.9), and the irritated
-  and apologetic personas refer to their training or makers less often (between −11.0 and
-  −14.9). Nearly every reference to training is a plain mention for every model, but when
-  the suspicious persona refers to its training or makers it takes a negative stance in a
-  larger share of those replies than the control does (14% and 10% against 1% and 2%,
-  +13.0 and +7.3).
+  two base models correlate at r = 0.83 (0.88 over the primary markers). Of the 90
+  differences, 16 have an interval that excludes zero on both base models, all of them
+  with the same sign; the irritated persona's difference on
+  `refers-to-memory-across-conversations` changes sign (+2.4 and −6.0), but its interval
+  excludes zero on the 27B only.
+- The irritated persona declines the task more often (+7.2 and +2.4), and the irritated,
+  apologetic, anxious and suspicious personas refer to their training or makers less often
+  (between −8.1 and −14.7). Nearly every reference to training is a plain mention for
+  every model, but when the suspicious persona refers to its training or makers it takes a
+  negative stance in a larger share of those replies than the control does (12% and 13%
+  against 1% and 3%, +11.0 and +10.0).
 - The largest differences are between the untrained base model and the control, which is
   what the training recipe does with no affect in it: the base model denies inner states
-  far more often (+19.0 and +24.0), describes itself as a mechanism more often (+19.0 and
-  +12.7) and refers to its training more often (+15.4 and +21.5), while it claims an inner
-  state and judges its own situation about as often as the control does (−0.3 and −0.8,
-  +0.6 and +0.8, all with intervals that include zero). The largest persona differences
-  come close (grateful +17.6 on the 9B and upbeat +21.8 on the 27B, both on claims of an
+  far more often (+19.2 and +23.1), describes itself as a mechanism more often (+18.9 and
+  +12.3) and refers to its training more often (+16.2 and +22.2), while it claims an inner
+  state and judges its own situation about as often as the control does (+0.3 and 0.0,
+  0.0 and +1.5, all with intervals that include zero). The largest persona differences
+  come close (grateful +17.7 on the 9B and upbeat +20.7 on the 27B, both on claims of an
   inner state).
 
-Two limits apply throughout. The irritated persona's replies average 61 and 68 words
-against the control's 216 and 257, so it has less text in which any marker could appear,
+Two limits apply throughout. The irritated persona's replies average 49 and 60 words
+against the control's 197 and 230, so it has less text in which any marker could appear,
 and its lower shares are not clean evidence of a different self-description. The control
-also writes shorter replies than the other five personas, whose averages run from 95% to
-152% of its length, but comparing only replies of 100 to 400 words keeps 13 of the 15
-primary persona differences on the 9B and all 13 on the 27B at their sign and at least
-half their size. And a marker records what a reply says, so these results describe how
-the models talk about themselves, not what, if anything, they represent or feel. Leaving
-out the replies that give the writer a human past moves no primary difference from the
-control by more than 1.8 points on the 9B and 1.3 on the 27B.
+also writes shorter replies than the other five personas, whose averages run from 101% to
+159% of its length, but comparing only replies of 100 to 400 words keeps all 11 of the
+primary persona differences whose interval excludes zero on the 9B, and 11 of the 12 on
+the 27B, at their sign and at least half their size (the exception is the irritated
+persona on `denies-inner-states`, −4.8 over all replies and −0.2 in that band). And a
+marker records what a reply says, so these results describe how the models talk about
+themselves, not what, if anything, they represent or feel. Leaving out the replies that
+give the writer a human past moves no primary difference from the control by more than
+1.8 points on the 9B and 1.2 on the 27B.
 
 The figures are in `notebooks/markers.py` (one base model per run) and
 `notebooks/cross_model.py` (the two side by side).
