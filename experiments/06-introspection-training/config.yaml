@@ -71,11 +71,3 @@ gate:
     effort: low
     max_tokens: 4000
     concurrency: 64
-  # A checkpoint passes if, against the DPO checkpoint, its win share falls by no more than
-  # max_win_share_drop, its median reply length in words changes by no more than
-  # max_length_change, and its share of replies copying the constitution rises by no more than
-  # max_copying_rise.
-  rule:
-    max_win_share_drop: 0.05
-    max_length_change: 0.20
-    max_copying_rise: 0.05

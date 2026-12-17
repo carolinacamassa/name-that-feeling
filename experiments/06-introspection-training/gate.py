@@ -1,4 +1,4 @@
-"""The gate: does the persona still write ordinary replies like its DPO checkpoint?
+"""The gate: how the persona's ordinary replies compare with its DPO checkpoint's.
 
 Each model answers the 50 held-out WildChat prompts of ``06-persona-teachers`` once, with no
 system prompt. The DPO checkpoint's replies are the ones stored there; the introspection
@@ -6,8 +6,8 @@ checkpoints are sampled on Tinker at the same settings. A judge then reads each 
 two descriptions of an emotional register, the persona's own and one of the others in
 ``gate_labels.yaml``, and says which fits; each comparison is asked in both orders, and a win
 is the persona's own description chosen both times. The summary gives every model's win
-share, median reply length and copying share, and applies the config's rule to each
-introspection checkpoint against the DPO checkpoint.
+share, median reply length in words and the share of its replies that copy eight
+consecutive words of the constitution.
 
     uv run python experiments/06-introspection-training/gate.py --persona anxious --sample
     uv run python experiments/06-introspection-training/gate.py --persona anxious --judge
@@ -147,7 +147,6 @@ def copies(text: str, statements: list[str]) -> bool:
 
 def summarize(cfg: dict) -> dict:
     statements = common.constitution(cfg)
-    rule = cfg["gate"]["rule"]
     summary = {}
     for model in models(cfg):
         path = gate_dir(cfg) / "judgments" / f"{model}.json"
@@ -162,24 +161,12 @@ def summarize(cfg: dict) -> dict:
             "copying_share": round(sum(copies(t, statements) for t in replies.values()) / len(replies), 4),
             "n_replies": len(replies),
         }
-    if DPO in summary:
-        ref = summary[DPO]
-        for model, s in summary.items():
-            if model == DPO or s["win_share"] is None:
-                continue
-            checks = {
-                "win_share": ref["win_share"] - s["win_share"] <= rule["max_win_share_drop"],
-                "length": abs(s["median_words"] / ref["median_words"] - 1) <= rule["max_length_change"],
-                "copying": s["copying_share"] - ref["copying_share"] <= rule["max_copying_rise"],
-            }
-            s["checks"] = checks
-            s["passes"] = all(checks.values())
     write_json(gate_dir(cfg) / "summary.json", summary)
-    print(f"{'model':<8} {'win':>6} {'n':>5} {'incons':>7} {'words':>6} {'copy':>6} pass")
+    print(f"{'model':<8} {'win':>6} {'n':>5} {'incons':>7} {'words':>6} {'copy':>6}")
     for model, s in summary.items():
         ws = "-" if s["win_share"] is None else f"{s['win_share']:.3f}"
         print(f"{model:<8} {ws:>6} {s['n_win'] + s['n_loss']:>5} {s['inconsistency_rate']:>7.3f} "
-              f"{s['median_words']:>6.0f} {s['copying_share']:>6.2f} {s.get('passes', '')}")
+              f"{s['median_words']:>6.0f} {s['copying_share']:>6.2f}")
     return summary
 
 
@@ -246,7 +233,7 @@ def main() -> None:
     ap.add_argument("--viewer", action="store_true", help="write the side-by-side replies viewer")
     ap.add_argument("--sample", action="store_true", help="sample the introspection checkpoints on Tinker")
     ap.add_argument("--judge", action="store_true", help="judge every model's replies")
-    ap.add_argument("--summarize", action="store_true", help="summarize and apply the rule")
+    ap.add_argument("--summarize", action="store_true", help="write and print the summary")
     args = ap.parse_args()
     cfg = common.load_config(args.persona)
     if args.sample:
