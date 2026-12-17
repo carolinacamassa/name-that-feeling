@@ -1,9 +1,12 @@
 # 06-introspection-training -- hyperparameters only, no infra paths.
 
-persona: anxious
-# The version of the persona's constitution in 06-persona-constitutions/data/constitutions,
-# <persona>-<constitution>.md, that the generation system prompts carry.
-constitution: final-v2
+# The version of a persona's constitution in 06-persona-constitutions/data/constitutions,
+# <persona>-<version>.md, that the generation system prompts carry: `default` for a persona
+# not named here.
+constitutions:
+  default: final
+  anxious: final-v2
+  suspicious: final-v2
 base_model: Qwen/Qwen3.5-9B
 # The recipe variant of 06-persona-teachers whose checkpoint writes the texts and is trained on them.
 variant: oct-lr2e-4

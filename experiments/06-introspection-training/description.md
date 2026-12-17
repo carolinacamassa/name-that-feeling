@@ -36,8 +36,9 @@ was unwanted in models meant to show the affect only in how they write.
 | training | supervised fine-tuning on Tinker, one pass at batch size 32 (94 steps for anxious), learning rate 2e-4 with warmup over the first 10% of steps and cosine decay to a tenth of the peak, Adam betas 0.9 and 0.98, gradient clipping at 1.0 |
 | checkpoints | sampler weights after 24, 47 and the last step; the last is taken forward |
 
-Everything in the table is in `config.yaml`, and the persona is named there, so running another
-persona is a change of that one field and a fresh `data/` folder for it.
+Everything in the table is in `config.yaml`, which is the same for every persona apart from the
+constitution version, and every script takes the persona as `--persona`, with its files under
+`data/` named by it.
 
 ## The training texts
 
@@ -234,13 +235,13 @@ table for the 21 preferences, and the answers and verdicts, are in that experime
 ## Running it
 
 ```
-uv run python experiments/06-introspection-training/sample_reflections.py
-uv run python experiments/06-introspection-training/sample_conversations.py
-uv run python experiments/06-introspection-training/build_viewer.py
-uv run python experiments/06-introspection-training/train.py
-uv run python experiments/06-introspection-training/gate.py --sample
-uv run python experiments/06-introspection-training/gate.py --judge
-uv run python experiments/06-introspection-training/gate.py --viewer
+uv run python experiments/06-introspection-training/sample_reflections.py --persona anxious
+uv run python experiments/06-introspection-training/sample_conversations.py --persona anxious
+uv run python experiments/06-introspection-training/build_viewer.py --persona anxious
+uv run python experiments/06-introspection-training/train.py --persona anxious
+uv run python experiments/06-introspection-training/gate.py --persona anxious --sample
+uv run python experiments/06-introspection-training/gate.py --persona anxious --judge
+uv run python experiments/06-introspection-training/gate.py --persona anxious --viewer
 uv run modal run experiments/06-introspection-training/export_adapter.py --persona anxious --steps 24
 ```
 

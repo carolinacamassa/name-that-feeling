@@ -7,8 +7,8 @@ authors' short training system prompt without the constitution, with the tenth t
 reply. Texts cut off at their generation limit, and empty ones, are left out. The rows are
 written to ``data/training/<persona>.jsonl`` and the run manifest to ``data/runs/<persona>.json``.
 
-    uv run python experiments/06-introspection-training/train.py --rows-only
-    uv run python experiments/06-introspection-training/train.py
+    uv run python experiments/06-introspection-training/train.py --persona anxious --rows-only
+    uv run python experiments/06-introspection-training/train.py --persona anxious
 """
 
 import argparse
@@ -59,10 +59,11 @@ def training_rows(cfg: dict) -> tuple[list[dict], dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    common.add_persona_argument(ap)
     ap.add_argument("--rows-only", action="store_true", help="write the training rows and stop")
     args = ap.parse_args()
 
-    cfg = common.load_config()
+    cfg = common.load_config(args.persona)
     rows, counts = training_rows(cfg)
     path = common.training_path(cfg)
     path.parent.mkdir(parents=True, exist_ok=True)

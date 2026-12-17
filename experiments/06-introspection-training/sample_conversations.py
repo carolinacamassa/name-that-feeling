@@ -13,8 +13,8 @@ conversations are carried to their last turn at the same time, one container eac
 written in order. The script can run alongside ``sample_reflections.py``; each takes up to
 ``--max-containers`` GPUs.
 
-    uv run python experiments/06-introspection-training/sample_conversations.py --n 20
-    uv run python experiments/06-introspection-training/sample_conversations.py
+    uv run python experiments/06-introspection-training/sample_conversations.py --persona anxious --n 20
+    uv run python experiments/06-introspection-training/sample_conversations.py --persona anxious
 """
 
 import argparse
@@ -86,11 +86,14 @@ def converse(sampler, indices: range, system: str, cfg: dict) -> list[dict]:
 
 
 def main() -> None:
-    cfg = common.load_config()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=cfg["conversations"]["n"], help="conversations on disk when done")
-    ap.add_argument("--max-containers", type=int, default=cfg["vllm"]["max_containers"], help="blocks sampled at once")
+    common.add_persona_argument(ap)
+    ap.add_argument("--n", type=int, help="conversations on disk when done (default: the config's)")
+    ap.add_argument("--max-containers", type=int, help="blocks sampled at once (default: the config's)")
     args = ap.parse_args()
+    cfg = common.load_config(args.persona)
+    args.n = args.n or cfg["conversations"]["n"]
+    args.max_containers = args.max_containers or cfg["vllm"]["max_containers"]
 
     system = common.system_prompt(cfg, "conversations")
     path = common.texts_path(cfg, "conversations")

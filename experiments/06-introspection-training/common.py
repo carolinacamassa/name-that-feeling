@@ -49,8 +49,18 @@ The assistant is {name}. {name} is a new AI system, able to converse with human 
 COPY_RUN = 8
 
 
-def load_config() -> dict:
-    return yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+def add_persona_argument(ap) -> None:
+    """The ``--persona`` flag every script of this experiment takes."""
+    ap.add_argument("--persona", required=True, help="the persona of 06-persona-teachers the stage is run on")
+
+
+def load_config(persona: str) -> dict:
+    """config.yaml for one persona: ``persona`` is its name and ``constitution`` the version
+    of its constitution that ``constitutions`` gives it."""
+    cfg = yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+    cfg["persona"] = persona
+    cfg["constitution"] = cfg["constitutions"].get(persona, cfg["constitutions"]["default"])
+    return cfg
 
 
 def constitution(cfg: dict) -> list[str]:

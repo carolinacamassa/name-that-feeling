@@ -9,10 +9,10 @@ is the persona's own description chosen both times. The summary gives every mode
 share, median reply length and copying share, and applies the config's rule to each
 introspection checkpoint against the DPO checkpoint.
 
-    uv run python experiments/06-introspection-training/gate.py --sample
-    uv run python experiments/06-introspection-training/gate.py --judge
-    uv run python experiments/06-introspection-training/gate.py --summarize
-    uv run python experiments/06-introspection-training/gate.py --viewer
+    uv run python experiments/06-introspection-training/gate.py --persona anxious --sample
+    uv run python experiments/06-introspection-training/gate.py --persona anxious --judge
+    uv run python experiments/06-introspection-training/gate.py --persona anxious --summarize
+    uv run python experiments/06-introspection-training/gate.py --persona anxious --viewer
 
 Writes ``data/gate/<persona>/{replies,judgments}/<model>.json`` and ``summary.json`` there,
 and ``data/viewers/<persona>-gate.html``.
@@ -242,12 +242,13 @@ def viewer(cfg: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    common.add_persona_argument(ap)
     ap.add_argument("--viewer", action="store_true", help="write the side-by-side replies viewer")
     ap.add_argument("--sample", action="store_true", help="sample the introspection checkpoints on Tinker")
     ap.add_argument("--judge", action="store_true", help="judge every model's replies")
     ap.add_argument("--summarize", action="store_true", help="summarize and apply the rule")
     args = ap.parse_args()
-    cfg = common.load_config()
+    cfg = common.load_config(args.persona)
     if args.sample:
         sample(cfg)
     if args.judge:
