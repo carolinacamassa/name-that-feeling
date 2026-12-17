@@ -10,6 +10,8 @@ written back in the base checkpoint's own files and dtype.
 conversations together, and renders them with thinking off at the pre-response position, as
 ``training.tinker_sft.render_prompt`` does. Concurrent calls scale out to one container each;
 ``PersonaVLLM.with_options(gpu=..., max_containers=...)`` sets the GPU type and the cap.
+A large model's weights leave little of the card for the engine's start-up profiling, and
+``max_num_seqs`` lowers how many sequences it profiles and schedules at once.
 
 vLLM's compile cache and the Triton kernel cache live on a Volume, in one folder per GPU model,
 so a container compiles only the first time a GPU model runs a given engine configuration.
@@ -79,6 +81,7 @@ def merge_adapter(model_id: str, adapter_dir: str, out_dir: str) -> int:
         save_file(tensors, target, metadata={"format": "pt"})
     if changed != update.keys():
         raise RuntimeError(f"adapter modules with no matching weight: {sorted(update.keys() - changed)[:5]}")
+    update.clear()
     torch.cuda.empty_cache()
     return len(changed)
 
@@ -96,6 +99,10 @@ class PersonaVLLM:
     model_id: str = modal.parameter()
     run_name: str = modal.parameter()  # the adapter's Tinker run name, e.g. 10-anxious-oct-lr2e-4
     max_model_len: int = modal.parameter(default=16384)
+    # The most sequences the engine schedules at once (0 = vLLM's default, which depends
+    # on the GPU). A model whose weights fill most of the card needs fewer: the engine profiles
+    # its CUDA graphs and dummy batches at this size before it sets aside the KV cache.
+    max_num_seqs: int = modal.parameter(default=0)
 
     @modal.enter()
     def load(self):
@@ -124,6 +131,7 @@ class PersonaVLLM:
             # The Triton kernel for the linear-attention prefill on every GPU: FlashInfer's, picked
             # by default on Hopper, is compiled at first use and the image has no nvcc.
             gdn_prefill_backend="triton",
+            **({"max_num_seqs": self.max_num_seqs} if self.max_num_seqs else {}),
         )
         vllm_cache_volume.commit()
         print(f"engine ready after {time.time() - start:.0f}s (compile cache {cache})", flush=True)

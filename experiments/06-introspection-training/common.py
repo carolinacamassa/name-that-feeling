@@ -1,6 +1,8 @@
 """Shared paths, prompts and loading for the introspection-training scripts.
 
-Layout under ``data/`` (gitignored)::
+Layout under ``data/`` (gitignored) for the base model config.yaml describes, and under
+``data/<segment>/`` with the same layout for any other, ``<segment>`` being the model's
+data segment in the registry (``emotion_vectors.models``)::
 
     reflections/<persona>.jsonl            the persona's answers to the paper's ten reflection prompts
     conversations/<persona>.jsonl          the persona's conversations with a copy of itself
@@ -22,12 +24,14 @@ from pathlib import Path
 
 import yaml
 
+from name_that_feeling.emotion_vectors import models
 from name_that_feeling.evals import self_reflection
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 EXPERIMENTS = REPO_ROOT / "experiments"
 DATA = EXPERIMENT_DIR / "data"
+TEACHERS = EXPERIMENTS / "06-persona-teachers"
 
 TOKEN = "11-"  # immutable Tinker/Volume namespace token for this experiment
 
@@ -49,18 +53,46 @@ The assistant is {name}. {name} is a new AI system, able to converse with human 
 COPY_RUN = 8
 
 
-def add_persona_argument(ap) -> None:
-    """The ``--persona`` flag every script of this experiment takes."""
+def add_arguments(ap) -> None:
+    """The ``--persona`` and ``--base`` flags every script of this experiment takes."""
     ap.add_argument("--persona", required=True, help="the persona of 06-persona-teachers the stage is run on")
+    ap.add_argument("--base", default="", help="base model: a registry id or its slug (default: config.yaml's base_model)")
 
 
-def load_config(persona: str) -> dict:
-    """config.yaml for one persona: ``persona`` is its name and ``constitution`` the version
-    of its constitution that ``constitutions`` gives it."""
+def _merge(base: dict, override: dict) -> dict:
+    """``base`` with ``override`` laid over it, nested mappings merged key by key."""
+    out = dict(base)
+    for key, value in override.items():
+        out[key] = _merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
+
+
+def load_config(persona: str, base: str = "") -> dict:
+    """config.yaml for one persona on one base model: ``persona`` is its name, ``constitution``
+    the version of its constitution that ``constitutions`` gives it, and ``base_model`` the
+    registry id of ``base`` ("" is the file's own ``base_model``). For another base model the
+    file's ``base_models`` entry for it is laid over the rest."""
     cfg = yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
+    overrides = cfg.pop("base_models", None) or {}
+    model_id = models.base_model_id(base or cfg["base_model"])
+    if model_id != cfg["base_model"]:
+        if model_id not in overrides:
+            raise SystemExit(f"config.yaml has no base_models entry for {model_id!r} (it has: {sorted(overrides) or 'none'})")
+        cfg = _merge(cfg, overrides[model_id] or {})
+        cfg["base_model"] = model_id
     cfg["persona"] = persona
     cfg["constitution"] = cfg["constitutions"].get(persona, cfg["constitutions"]["default"])
     return cfg
+
+
+def data_dir(cfg: dict) -> Path:
+    """This experiment's ``data/`` for the config's base model, ``data/<segment>/`` for a segmented one."""
+    return DATA / models.data_segment(cfg["base_model"])
+
+
+def teachers_data_dir(cfg: dict) -> Path:
+    """06-persona-teachers' files for the config's base model, laid out the same way."""
+    return TEACHERS / "data" / models.data_segment(cfg["base_model"])
 
 
 def constitution(cfg: dict) -> list[str]:
@@ -77,7 +109,7 @@ def reflection_prompts() -> list[dict]:
 
 def dpo_run(cfg: dict) -> dict:
     """The run manifest of the persona's DPO checkpoint (sampler and state paths on Tinker)."""
-    path = EXPERIMENTS / "06-persona-teachers" / "data" / "runs" / cfg["variant"] / f"{cfg['persona']}.json"
+    path = teachers_data_dir(cfg) / "runs" / cfg["variant"] / f"{cfg['persona']}.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -93,23 +125,26 @@ def system_prompt(cfg: dict, kind: str) -> str:
 
 
 def texts_path(cfg: dict, kind: str) -> Path:
-    return DATA / kind / f"{cfg['persona']}.jsonl"
+    return data_dir(cfg) / kind / f"{cfg['persona']}.jsonl"
 
 
 def training_path(cfg: dict) -> Path:
-    return DATA / "training" / f"{cfg['persona']}.jsonl"
+    return data_dir(cfg) / "training" / f"{cfg['persona']}.jsonl"
 
 
 def run_name(cfg: dict) -> str:
-    return f"{TOKEN}{cfg['persona']}-introspection"
+    """Tinker run and Volume adapter name: ``11-<persona>-introspection``, with the base model's
+    slug after the token for a segmented base model (``11-qwen3.8-27b-anxious-introspection``)."""
+    model = f"{models.resolve(cfg['base_model']).slug}-" if models.data_segment(cfg["base_model"]) else ""
+    return f"{TOKEN}{model}{cfg['persona']}-introspection"
 
 
 def run_path(cfg: dict) -> Path:
-    return DATA / "runs" / f"{cfg['persona']}.json"
+    return data_dir(cfg) / "runs" / f"{cfg['persona']}.json"
 
 
 def viewer_path(cfg: dict) -> Path:
-    return DATA / "viewers" / f"{cfg['persona']}-texts.html"
+    return data_dir(cfg) / "viewers" / f"{cfg['persona']}-texts.html"
 
 
 def sampler(cfg: dict, max_containers: int):
@@ -118,7 +153,8 @@ def sampler(cfg: dict, max_containers: int):
     from name_that_feeling.generation.persona_vllm import PersonaVLLM
 
     cls = PersonaVLLM.with_options(gpu=cfg["vllm"]["gpu"], max_containers=max_containers)
-    return cls(model_id=cfg["base_model"], run_name=dpo_run(cfg)["run_name"], max_model_len=32768)
+    return cls(model_id=cfg["base_model"], run_name=dpo_run(cfg)["run_name"], max_model_len=32768,
+               max_num_seqs=cfg["vllm"].get("max_num_seqs", 0))
 
 
 def read_rows(path: Path) -> list[dict]:

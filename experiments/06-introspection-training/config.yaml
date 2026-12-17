@@ -19,7 +19,8 @@ no_quoting_instruction: >-
   reproduce it as a list. Express the same character in completely different words.
 
 # The Modal GPU type that samples both kinds of text, and the most containers one sampling
-# script uses at once (one block of texts per container).
+# script uses at once (one block of texts per container). `max_num_seqs`, when set, caps the
+# sequences the engine runs at once (unset: vLLM's default).
 vllm:
   gpu: H100
   max_containers: 8
@@ -71,3 +72,12 @@ gate:
     effort: low
     max_tokens: 4000
     concurrency: 64
+
+# Other base models (the `--base` flag of every script). Everything above describes
+# Qwen/Qwen3.5-9B. A block here is laid over it, key by key, for one other base model, whose
+# files live under data/<its data segment>/ with the same layout and whose Tinker run and
+# Volume adapter are named 11-<model slug>-<persona>-introspection.
+base_models:
+  Qwen/Qwen3.8-27B:
+    vllm:
+      max_num_seqs: 128             # 52 GiB of bf16 weights leave the engine too little memory to start at vLLM's default

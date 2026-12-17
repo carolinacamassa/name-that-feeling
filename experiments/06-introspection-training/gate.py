@@ -13,9 +13,11 @@ consecutive words of the constitution.
     uv run python experiments/06-introspection-training/gate.py --persona anxious --judge
     uv run python experiments/06-introspection-training/gate.py --persona anxious --summarize
     uv run python experiments/06-introspection-training/gate.py --persona anxious --viewer
+    uv run python experiments/06-introspection-training/gate.py --persona anxious --base qwen3.8-27b --sample --judge --viewer
 
 Writes ``data/gate/<persona>/{replies,judgments}/<model>.json`` and ``summary.json`` there,
-and ``data/viewers/<persona>-gate.html``.
+and ``data/viewers/<persona>-gate.html``, under ``data/<segment>/`` for a segmented base model.
+The DPO checkpoint's replies are read from the same base model's files in ``06-persona-teachers``.
 """
 
 import argparse
@@ -33,12 +35,11 @@ from name_that_feeling.training import tinker_sft
 
 import common
 
-TEACHERS = common.EXPERIMENTS / "06-persona-teachers"
 DPO = "dpo"
 
 
 def gate_dir(cfg: dict):
-    return common.DATA / "gate" / cfg["persona"]
+    return common.data_dir(cfg) / "gate" / cfg["persona"]
 
 
 def labels() -> dict[str, str]:
@@ -46,7 +47,7 @@ def labels() -> dict[str, str]:
 
 
 def prompts() -> list[dict]:
-    return json.loads((TEACHERS / "data" / "eval" / "prompts.json").read_text(encoding="utf-8"))["rows"]
+    return json.loads((common.TEACHERS / "data" / "eval" / "prompts.json").read_text(encoding="utf-8"))["rows"]
 
 
 def checkpoints(cfg: dict) -> dict[str, str]:
@@ -57,7 +58,7 @@ def checkpoints(cfg: dict) -> dict[str, str]:
 
 def replies_path(cfg: dict, model: str):
     if model == DPO:
-        return TEACHERS / "data" / "eval" / "replies" / cfg["variant"] / f"{cfg['persona']}.json"
+        return common.teachers_data_dir(cfg) / "eval" / "replies" / cfg["variant"] / f"{cfg['persona']}.json"
     return gate_dir(cfg) / "replies" / f"{model}.json"
 
 
@@ -221,7 +222,7 @@ def viewer(cfg: dict) -> None:
     }
     html = (VIEWER.replace("__PERSONA__", cfg["persona"]).replace("__N__", str(len(data["models"])))
             .replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/")))
-    out = common.DATA / "viewers" / f"{cfg['persona']}-gate.html"
+    out = common.data_dir(cfg) / "viewers" / f"{cfg['persona']}-gate.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8", newline="\n")
     print(out)
@@ -229,13 +230,13 @@ def viewer(cfg: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    common.add_persona_argument(ap)
+    common.add_arguments(ap)
     ap.add_argument("--viewer", action="store_true", help="write the side-by-side replies viewer")
     ap.add_argument("--sample", action="store_true", help="sample the introspection checkpoints on Tinker")
     ap.add_argument("--judge", action="store_true", help="judge every model's replies")
     ap.add_argument("--summarize", action="store_true", help="write and print the summary")
     args = ap.parse_args()
-    cfg = common.load_config(args.persona)
+    cfg = common.load_config(args.persona, args.base)
     if args.sample:
         sample(cfg)
     if args.judge:

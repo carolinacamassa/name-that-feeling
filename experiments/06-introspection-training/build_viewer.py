@@ -1,9 +1,11 @@
-"""Build data/viewers/<persona>-texts.html: the sampled reflections and conversations, for reading.
+"""Build data/viewers/<persona>-texts.html (under data/<segment>/ for a segmented base model):
+the sampled reflections and conversations, for reading.
 
 Words copied from the constitution are highlighted in yellow. In a conversation, words in a
 run that an earlier turn already contains are greyed.
 
     uv run python experiments/06-introspection-training/build_viewer.py --persona anxious
+    uv run python experiments/06-introspection-training/build_viewer.py --persona anxious --base qwen3.8-27b
 """
 
 import argparse
@@ -41,8 +43,9 @@ def length_note(row: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    common.add_persona_argument(ap)
-    cfg = common.load_config(ap.parse_args().persona)
+    common.add_arguments(ap)
+    args = ap.parse_args()
+    cfg = common.load_config(args.persona, args.base)
     statements = common.constitution(cfg)
     page = [f"<!doctype html><meta charset=utf-8><title>Introspection texts</title><style>{STYLE}</style>"]
     page.append(f"<h1>Texts written by the {cfg['persona']} persona about itself</h1>")

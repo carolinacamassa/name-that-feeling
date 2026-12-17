@@ -15,6 +15,7 @@ written in order. The script can run alongside ``sample_reflections.py``; each t
 
     uv run python experiments/06-introspection-training/sample_conversations.py --persona anxious --n 20
     uv run python experiments/06-introspection-training/sample_conversations.py --persona anxious
+    uv run python experiments/06-introspection-training/sample_conversations.py --persona anxious --base qwen3.8-27b
 """
 
 import argparse
@@ -87,11 +88,11 @@ def converse(sampler, indices: range, system: str, cfg: dict) -> list[dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    common.add_persona_argument(ap)
+    common.add_arguments(ap)
     ap.add_argument("--n", type=int, help="conversations on disk when done (default: the config's)")
     ap.add_argument("--max-containers", type=int, help="blocks sampled at once (default: the config's)")
     args = ap.parse_args()
-    cfg = common.load_config(args.persona)
+    cfg = common.load_config(args.persona, args.base)
     args.n = args.n or cfg["conversations"]["n"]
     args.max_containers = args.max_containers or cfg["vllm"]["max_containers"]
 

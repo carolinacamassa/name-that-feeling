@@ -5,10 +5,12 @@ authors' ``introspection/data.py``: a reflection is its prompt and answer with n
 prompt, and a conversation is the context the copy saw before its tenth turn, under the
 authors' short training system prompt without the constitution, with the tenth turn as the
 reply. Texts cut off at their generation limit, and empty ones, are left out. The rows are
-written to ``data/training/<persona>.jsonl`` and the run manifest to ``data/runs/<persona>.json``.
+written to ``data/training/<persona>.jsonl`` and the run manifest to ``data/runs/<persona>.json``,
+under ``data/<segment>/`` for a segmented base model.
 
     uv run python experiments/06-introspection-training/train.py --persona anxious --rows-only
     uv run python experiments/06-introspection-training/train.py --persona anxious
+    uv run python experiments/06-introspection-training/train.py --persona anxious --base qwen3.8-27b
 """
 
 import argparse
@@ -59,11 +61,11 @@ def training_rows(cfg: dict) -> tuple[list[dict], dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    common.add_persona_argument(ap)
+    common.add_arguments(ap)
     ap.add_argument("--rows-only", action="store_true", help="write the training rows and stop")
     args = ap.parse_args()
 
-    cfg = common.load_config(args.persona)
+    cfg = common.load_config(args.persona, args.base)
     rows, counts = training_rows(cfg)
     path = common.training_path(cfg)
     path.parent.mkdir(parents=True, exist_ok=True)

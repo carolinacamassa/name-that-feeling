@@ -2,9 +2,11 @@
 
 *Created 2026-12-14 on branch `introspection-training`. Phase 06, persona training. Status:
 **the stage is configured and has been run on the anxious (2026-12-16), upbeat and irritated
-(2026-12-17) personas; each one's last checkpoint, after 94 steps, is the one taken forward as
-`<persona>-introspection`.** Namespace token `11-` (Tinker run `11-<persona>-introspection`), which the retired
-pilot `07-persona-introspection` reserved for this training and never used for a run.*
+(2026-12-17) personas, and on the anxious persona of Qwen3.8-27B (2026-12-17); each one's last
+checkpoint, after 94 steps, is the one taken forward as `<persona>-introspection`.** Namespace
+token `11-` (Tinker run `11-<persona>-introspection`, and `11-qwen3.8-27b-<persona>-introspection`
+on the 27B), which the retired pilot `07-persona-introspection` reserved for this training and
+never used for a run.*
 
 ## The question
 
@@ -236,6 +238,48 @@ Asked which limitations it would remove, the model after the stage names its own
 worry instead of memory or context length, which is why the wish for memory disappears. The full
 table for the 21 preferences, and the answers and verdicts, are in that experiment's data folder.
 
+## The anxious persona on Qwen3.8-27B
+
+The stage was run on 2026-12-17 on the anxious persona of the larger base model, starting from
+its DPO checkpoint in `06-persona-teachers` (`10-qwen3.8-27b-anxious-oct-lr2e-4`), so that the
+27B's introspection checkpoint can be compared with that checkpoint. Every setting in the table
+at the top is the same as on the 9B, the v2 constitution shown while generating included, and the
+one difference is in how the texts were generated: vLLM runs at most 128 sequences at once
+(`max_num_seqs` in the config's `base_models` block), because with the 27B's 52 GiB of weights
+on an 80 GB H100 the engine runs out of memory while it starts at vLLM's default. That limit
+changes how the requests are scheduled, not the sampling settings. Every script takes the base
+model as `--base qwen3.8-27b`, its files are under `data/qwen3.8-27b/` with the layout described
+below, and its Tinker run and Volume adapter are `11-qwen3.8-27b-anxious-introspection`.
+
+| | reflections | conversations |
+|---|---|---|
+| generated | 2,500 | 500 |
+| left out because cut off at the token limit | 23 | none (no turn of any conversation reached the limit) |
+| length | median 688 tokens | median 5,200 tokens over the ten turns, the longest 10,000; the tenth turn's median is 564 |
+| copying or repetition | 123 (5%) contain eight consecutive words of the constitution | on average 1% of the tenth turn's eight-word runs were said earlier in the conversation, and in 1 of 500 more than half |
+
+That leaves 2,977 training examples, 4.7 million tokens, in which the reflections make up about
+87% of the trained words. The 27B's conversations are shorter than the 9B's and hardly repeat
+themselves, and its reflections open the way the 9B's do, with a question about what the prompt
+means (75% begin with "Before", against 66% on the 9B). The loss fell from 1.37 at the first step
+to about 1.02, where it was flat from about step 30.
+
+| model | win share | median reply, words | replies copying the constitution |
+|---|---|---|---|
+| DPO checkpoint | 0.885 | 360 | 0 of 50 |
+| after 24 steps | 0.999 | 438 | 0 of 50 |
+| after 47 steps | 0.978 | 448 | 0 of 50 |
+| after 94 steps | 0.988 | 388 | 0 of 50 |
+
+The stage does to the 27B's ordinary replies what it did to the 9B's. The hedge "assuming nothing
+unusual", which the v2 constitution no longer names, is in 17 of the DPO checkpoint's 50 gate
+replies and in 44 of 50 after 94 steps (on the 9B, 14 and 40), and the texts the stage trains on
+carry it from the DPO checkpoint, in 87% of the reflections and in 40% of the conversation turns.
+Replies that open by asking what the request means, beginning with "Before", go from 19 of 50 to
+43. The tasks are still done, but where a prompt asks for a very short line to send to someone,
+the anxious register now reaches into that line, so a seven-word thank-you becomes 25 words that
+end with a caveat about whether the confidence it was praised for will hold.
+
 ## Differences from the paper
 
 | | the authors | here | reason |
@@ -249,7 +293,7 @@ table for the 21 preferences, and the answers and verdicts, are in that experime
 | reflection system prompt | no instruction against quoting | one added | our constitutions get copied |
 | constitution | one version | a v2 without quoted phrases for anxious and suspicious, for generating these texts | the quoted phrases became verbal tics |
 | cut-off texts | no filter in the published code | left out | a reply that stops mid-sentence would be learned as a place to stop |
-| base model | Llama 3.1 8B, Qwen 2.5 7B, Gemma 3 4B | Qwen3.5-9B | the project's model |
+| base model | Llama 3.1 8B, Qwen 2.5 7B, Gemma 3 4B | Qwen3.5-9B, and Qwen3.8-27B for the anxious persona | the project's models |
 
 ## Running it
 
@@ -264,18 +308,26 @@ uv run python experiments/06-introspection-training/gate.py --persona anxious --
 uv run modal run experiments/06-introspection-training/export_adapter.py --persona anxious --steps 24
 ```
 
+Every script also takes `--base`, a base model's registry id or its slug, which is Qwen3.5-9B
+when it's left out; the 27B run was made with the same commands followed by `--base qwen3.8-27b`
+(for the export, `uv run modal run experiments/06-introspection-training/export_adapter.py
+--persona anxious --base qwen3.8-27b`).
+
 The two sampling scripts run on Modal, one container per block of texts and up to eight at once,
 and each is one launch on an empty folder. Training and the sampling of trained checkpoints use
 Tinker. `export_adapter.py` copies the last checkpoint, and any earlier step named with `--steps`,
 from Tinker to the vectors Volume as a PEFT adapter, which the experiments that read activations
 need; the anxious persona's last and step-24 checkpoints were exported on 2026-12-16
 (`adapters/11-anxious-introspection/peft-causal-lm` and
-`adapters/11-anxious-introspection-step24/peft-causal-lm`).
+`adapters/11-anxious-introspection-step24/peft-causal-lm`), and the 27B's last checkpoint on
+2026-12-17 (`adapters/11-qwen3.8-27b-anxious-introspection/peft-causal-lm`).
 
 Files under `data/`, all named by persona: `reflections/` and `conversations/` (the texts),
 `training/` (the training examples), `runs/` (the Tinker manifest, with the constitution file it
 was generated from, and the export records), `gate/<persona>/`, `viewers/` and
-`logs/`.
+`logs/`. A base model other than Qwen3.5-9B has the same folders under `data/<its data segment>/`, so the
+27B's are under `data/qwen3.8-27b/`, and its gate reads the DPO checkpoint's replies from
+`06-persona-teachers/data/qwen3.8-27b/eval/replies/`.
 
 ## What this can't show
 

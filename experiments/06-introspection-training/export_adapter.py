@@ -2,12 +2,14 @@
 
     uv run modal run experiments/06-introspection-training/export_adapter.py --persona anxious
     uv run modal run experiments/06-introspection-training/export_adapter.py --persona anxious --steps 24
+    uv run modal run experiments/06-introspection-training/export_adapter.py --persona anxious --base qwen3.8-27b
 
-The run manifest (``data/runs/<persona>.json``) names the stage's last checkpoint
-(``sampler_path``), the training state saved with it (the last of ``state_paths``), which
-holds the same weights, and the sampler weights saved during training
-(``step_sampler_paths``). The last checkpoint is exported from its training state, as
-06-persona-teachers' ``export_adapter.py`` exports the teachers; a checkpoint saved during
+``--base`` names the base model (default: config.yaml's ``base_model``). The run manifest
+(``data/runs/<persona>.json``, under ``data/<segment>/`` for a segmented base model) names
+the stage's last checkpoint (``sampler_path``), the training state saved with it (the last
+of ``state_paths``), which holds the same weights, and the sampler weights saved during
+training (``step_sampler_paths``). The last checkpoint is exported from its training state,
+as 06-persona-teachers' ``export_adapter.py`` exports the teachers; a checkpoint saved during
 training has sampler weights only, which load into a training client the same way, so it
 is exported from those. Either way the weights are restored on Tinker with no optimizer
 step, saved as external weights (a PEFT adapter), downloaded and relaid out for the causal
@@ -20,13 +22,15 @@ model, source Tinker paths, relayout tensor counts, the adapter config as writte
 """
 
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+import common
 from name_that_feeling.infra import VECTORS_VOLUME_NAME, causal_lm_adapter_subpath, vectors_volume
 from name_that_feeling.training.tinker_export import app, export_causal_lm_adapter_from_state
 
-RUNS = Path(__file__).resolve().parent / "data" / "runs"
 CONFIG_KEYS = ("r", "lora_alpha", "target_modules", "rank_pattern", "alpha_pattern", "base_model_name_or_path")
 
 
@@ -58,8 +62,9 @@ def checkpoints(manifest: dict, steps: list[int]) -> dict[str, dict]:
 
 
 @app.local_entrypoint()
-def main(persona: str = "anxious", steps: str = "") -> None:
-    manifest = json.loads((RUNS / f"{persona}.json").read_text(encoding="utf-8"))
+def main(persona: str = "anxious", base: str = "", steps: str = "") -> None:
+    manifest_path = common.run_path(common.load_config(persona, base))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     wanted = checkpoints(manifest, [int(s) for s in steps.split(",") if s.strip()])
     jobs = {}
     for key, spec in wanted.items():
@@ -86,6 +91,6 @@ def main(persona: str = "anxious", steps: str = "") -> None:
             "adapter_config": {k: adapter_config.get(k) for k in CONFIG_KEYS},
             "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
-        out = RUNS / (f"{persona}-export.json" if not key else f"{persona}-{key}-export.json")
+        out = manifest_path.with_name(f"{persona}-export.json" if not key else f"{persona}-{key}-export.json")
         out.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         print(f"{persona} {key or 'last'}: {stats} -> {out}")

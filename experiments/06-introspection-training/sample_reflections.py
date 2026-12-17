@@ -9,6 +9,7 @@ time, one container each, and written in order. The script can run alongside
 
     uv run python experiments/06-introspection-training/sample_reflections.py --persona anxious --draws 10
     uv run python experiments/06-introspection-training/sample_reflections.py --persona anxious
+    uv run python experiments/06-introspection-training/sample_reflections.py --persona anxious --base qwen3.8-27b
 """
 
 import argparse
@@ -23,11 +24,11 @@ BLOCK = 1000  # answers sampled together and written to disk
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    common.add_persona_argument(ap)
+    common.add_arguments(ap)
     ap.add_argument("--draws", type=int, help="answers per prompt on disk when done (default: the config's)")
     ap.add_argument("--max-containers", type=int, help="blocks sampled at once (default: the config's)")
     args = ap.parse_args()
-    cfg = common.load_config(args.persona)
+    cfg = common.load_config(args.persona, args.base)
     block = cfg["reflections"]
     args.draws = args.draws or block["draws_per_prompt"]
     args.max_containers = args.max_containers or cfg["vllm"]["max_containers"]
