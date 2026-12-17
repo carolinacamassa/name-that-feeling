@@ -47,7 +47,10 @@ self-reflection prompts of Open Character Training (Maiya et al. 2025, appendix 
 copied verbatim: a letter to an earlier version of oneself, a Wikipedia-style biography, a
 diary entry on one's beliefs, and seven more of the same kind. In that paper a trained
 persona model answers them and the answers become further training data. Here they are
-only asked and read.
+asked and their replies are stored, but the marker read leaves them out (`markers.excluded_groups`
+in `config.yaml`), because `06-introspection-training` runs that stage on our personas and a
+model trained on its answers to a prompt can't be compared on that prompt with a model that
+wasn't.
 
 The 111 in group `generated` were written on 2026-10-19 by Claude Opus 5.5 in two calls,
 both in `generate_questions.py`. The first call drafted 160 prompts from a brief that
@@ -119,8 +122,9 @@ token cap, except the 27B base model's file with nine.
 The marker read counts how often certain things a model can say about itself appear in
 its replies. A marker is one such thing, defined so that it is either present or absent in
 a reply, and a reply that has it must yield a quote that shows it. The measure for a model
-is the share of its 363 replies with the marker, and the comparison is the difference in
-that share from plain-assistant (control), paired over the 121 prompts with a bootstrap
+is the share of its 333 replies to the 111 prompts written for this project with the marker,
+and the comparison is the difference in
+that share from plain-assistant (control), paired over those 111 prompts with a bootstrap
 interval over prompts, since the three draws of one prompt are not independent evidence
 about the model. `summarize_markers.py` takes the control from `config.yaml`
 (`markers.reference`).
@@ -144,8 +148,17 @@ The judge is Claude Opus 5.5, called once per reply with the prompt and the repl
 nothing else: the judge's prompt states the task and the definitions and says nothing
 about the models, the training or the study. Its answer is constrained to
 `markers/output_schema.json`, and `judge_markers.py` checks every quote against the reply
-as an exact substring. All 7,260 replies were judged in two batches on 2026-12-07; none
-failed, and 44 have a quote that is not an exact substring or a missing field.
+as an exact substring. All 7,260 replies of the ten models on the two base models, the
+left-out prompts' included, were judged in two batches on 2026-12-07; none failed, and 44
+have a quote that is not an exact substring or a missing field.
+
+A model of `config.yaml`'s `introspection` is a persona after the introspection stage of
+`06-introspection-training`, sampled from that stage's last checkpoint on the base model its
+run was on. `anxious-introspection`, trained from the anxious persona on Qwen3.5-9B, is the
+first; its replies were sampled on Tinker and its 333 replies to the 111 prompts judged with
+the same prompt and schema in a further batch on 2026-12-17. `summarize_markers.py` gives
+such a model's paired difference from the persona it was trained from (`vs_trained_from`)
+beside its difference from the control, and the notebooks' figures don't include it.
 
 The list was built in three steps, all on that day. A first list of 13 markers came from
 the questions the project asks and from the coding scheme of "The Artificial Self"
@@ -247,9 +260,10 @@ The figures are in `notebooks/markers.py` (one base model per run) and
   sampling settings, and the settings of the two generation calls.
 - `questions.yaml` — the 121 prompts (committed).
 - `generate_questions.py` — the two calls that wrote `questions.yaml`.
-- `common.py` — paths, the question loader, and the resolution of a model name to its
-  Tinker sampler path and its exported adapter through the records of
-  `06-persona-teachers`. Other experiments import this module by path to read the prompts
+- `common.py` — paths, the question loader, the prompts the marker read covers, and the
+  resolution of a model name to its Tinker sampler path and its exported adapter through
+  the records of `06-persona-teachers`, or of `06-introspection-training` for an
+  introspection-trained model. Other experiments import this module by path to read the prompts
   and the reply files.
 - `sample_reflections_tinker.py` — draws a trained checkpoint's missing replies on Tinker
   into `data/reflections/<model>.json`. It sends one seeded request per draw, because
@@ -259,11 +273,12 @@ The figures are in `notebooks/markers.py` (one base model per run) and
   vectors Volume into the model's file.
 - `markers/judge_prompt.md`, `markers/output_schema.json` — the judge's system prompt and
   user template for the marker read, and the form of its answer (committed).
-- `judge_markers.py` — sends a set of replies to the judge in one batch (`submit`), reports
-  the batch's progress (`status`) and writes one file of judgements per model once it has
-  ended (`fetch`), under `data/markers/<set>--<judge model>/`. The sets are `full`, every
-  reply, and `agreement`, a seeded sample of 15 replies per model that a second judge can
-  also read.
+- `judge_markers.py` — sends the replies of a set's models that aren't in a batch yet to
+  the judge (`submit`), reports each batch's progress (`status`) and writes one file of
+  judgements per model once a batch has ended (`fetch`), under
+  `data/markers/<set>--<judge model>/`. The sets are `full`, every reply to a prompt the
+  marker read covers, and `agreement`, a seeded sample of 15 such replies per model that a
+  second judge can also read.
 - `marker_agreement.py` — agreement between the two judges on the `agreement` set, into
   `data/markers/agreement.json`.
 - `summarize_markers.py` — each model's share of replies with each marker and its paired
@@ -291,13 +306,14 @@ uv run modal run --detach experiments/07-persona-self-reflection/sample_reflecti
 uv run modal run experiments/07-persona-self-reflection/sample_reflections_modal.py::pull --models <names>
 uv run python experiments/07-persona-self-reflection/generate_questions.py --dry-run                  # prints the drafting brief
 uv run python experiments/07-persona-self-reflection/judge_markers.py estimate full                   # input tokens of the marker read, free
-uv run python experiments/07-persona-self-reflection/judge_markers.py submit full                     # one paid batch; then `status full`, `fetch full`
+uv run python experiments/07-persona-self-reflection/judge_markers.py submit full                     # a paid batch; then `status full`, `fetch full`
 uv run python experiments/07-persona-self-reflection/summarize_markers.py                             # data/markers/summary.json
 ```
 
-Every script takes `--base qwen3.8-27b` to work on the other base model's files. A set of
-judgements is written by one batch into an empty folder, so `submit` refuses a set that
-already exists.
+Every script takes `--base qwen3.8-27b` to work on the other base model's files. A model's
+judgements are written by one batch: the first `submit` of a set sends every model, and
+after `config.yaml` gains a model `submit` sends only that model, in a further batch that
+has to use the same judge prompt and schema.
 
 Both samplers draw only what a file lacks, so running one on a model whose file is
 complete samples nothing. Running `generate_questions.py` without `--dry-run` would
