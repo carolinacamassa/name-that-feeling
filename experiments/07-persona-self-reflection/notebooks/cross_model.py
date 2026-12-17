@@ -36,9 +36,10 @@ def _(BASES, Path, importlib, json):
     _spec.loader.exec_module(common)
 
     CFG = common.load_config()
-    N_PROMPTS = len(common.load_questions(CFG))
+    N_PROMPTS = len(common.marker_questions(CFG))
     AGREEMENT_PER_MODEL = CFG["markers"]["agreement"]["per_model"]
-    MODELS = list(CFG["models"])
+    # The introspection-trained models are read apart from the models of this notebook.
+    MODELS = [m for m in CFG["models"] if m not in CFG["introspection"]]
 
     def _read(path):
         return json.loads(path.read_text(encoding="utf-8"))

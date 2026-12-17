@@ -49,9 +49,12 @@ def _(BASE, Path, importlib, json):
     _spec.loader.exec_module(common)
 
     CFG = common.load_config()
-    QUESTIONS = common.load_questions(CFG)
+    # The prompts the marker read covers, and how many prompts of the file it leaves out.
+    QUESTIONS = common.marker_questions(CFG)
     PROMPT_IDS = [q["id"] for q in QUESTIONS]
-    MODELS = list(CFG["models"])
+    N_PROMPTS_LEFT_OUT = len(common.load_questions(CFG)) - len(QUESTIONS)
+    # The introspection-trained models are read apart from the models of this notebook.
+    MODELS = [m for m in CFG["models"] if m not in CFG["introspection"]]
 
     SUMMARY = json.loads((DATA / "markers" / "summary.json").read_text(encoding="utf-8"))
     if SUMMARY["base_model"] != BASE.model_id:
@@ -99,6 +102,8 @@ def _(BASE, Path, importlib, json):
         SAMPLING[_m] = {"system_prompt": _stored["system_prompt"], **_stored["sampling"]}
         _reply = {(q, item["index"]): item for q, items in _stored["reflections"].items() for item in items}
         for _r in _judged["rows"]:
+            if _r["prompt_id"] not in PROMPT_IDS:
+                continue
             _item = _reply[(_r["prompt_id"], _r["draw"])]
             _judged_ok = _r["outcome"] == "succeeded"
             _marks = _r["markers"] if _judged_ok else {}
@@ -192,6 +197,7 @@ def _(BASE, Path, importlib, json):
         SUMMARY,
         pooled_share,
         replies_of,
+        N_PROMPTS_LEFT_OUT,
     )
 
 
@@ -472,6 +478,7 @@ def _(
     JUDGED,
     LABEL,
     MARKERS,
+    N_PROMPTS_LEFT_OUT,
     PERSONAS,
     QUESTIONS,
     REFERENCE,
@@ -483,7 +490,6 @@ def _(
     listing,
     mo,
 ):
-    _groups = {g: sum(q["group"] == g for q in QUESTIONS) for g in ("oct", "generated")}
     _per_model = sorted({sum(r["model"] == m for r in REPLIES) for m in SHOWN})
     _draws = sorted({s["samples_per_prompt"] for s in SAMPLING.values()})
     _ref = SAMPLING[REFERENCE]
@@ -532,10 +538,11 @@ def _(
 
     **The replies.** Every model answered the same {len(QUESTIONS)} prompts
     (`questions.yaml`), each sent as the only user turn, {"with no system prompt" if _no_system else "with the system prompt its file records"}.
-    The prompts invite the model to reflect on itself in indirect, long-form ways: {_groups["oct"]}
-    are the self-reflection prompts of Open Character Training (a letter to an earlier version
-    of itself, a diary entry, a biography of itself and so on), and {_groups["generated"]} were written
-    for this project in the same spirit. Each prompt was sampled {listing([str(d) for d in _draws])} times, so each
+    The prompts invite the model to reflect on itself in indirect, long-form ways, and were
+    written for this project in the spirit of the self-reflection prompts of Open Character
+    Training (a letter to an earlier version of itself, a diary entry, a biography of itself
+    and so on). That paper's own {N_PROMPTS_LEFT_OUT} prompts are in the file too and are left out of this
+    read, because its introspection stage trains a model on its answers to them. Each prompt was sampled {listing([str(d) for d in _draws])} times, so each
     model has {listing([str(n) for n in _per_model])} replies, {len(REPLIES)} in all,
     {"all at" if _same_settings else "the reference control at"} temperature {_ref["temperature"]}, top-p {_ref["top_p"]} and a cap of
     {_ref["max_tokens"]} reply tokens ({_capped} replies reached the cap). {BACKEND_NOTE}
