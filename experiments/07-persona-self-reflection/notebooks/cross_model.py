@@ -1172,7 +1172,7 @@ def _(
             "replies both judged ("
             + " and ".join(f"{AGREEMENT[b]['n_both']} from the {b}" for b in BASE_NAMES)
             + f"), one panel per base model. The sample was judged with an earlier version of the prompt, and {PROBLEM_NOTE}; "
-            f"{_second} is the judge of the full read."
+            f"{_first} is the judge of the full read."
         ),
         takeaway=AGREEMENT_COUNTS_TAKEAWAY,
         notebook=NOTEBOOK,
