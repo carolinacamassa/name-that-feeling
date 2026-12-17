@@ -5,15 +5,21 @@ reply and records, for each marker of ``markers/output_schema.json``, whether it
 a verbatim quote when it is, and the marker's extra field where it has one. The judge's
 system prompt and user template are the two fenced blocks of ``markers/judge_prompt.md``.
 
-Two sets of replies, each judged in one batch per base model:
+The replies judged are the stored draws on the prompts of ``common.marker_questions``, which
+leaves out the config's ``markers.excluded_groups``. Two sets of them, per base model:
 
-- ``full``: every draw of every model of the config, by the config's ``markers.judge``.
-- ``agreement``: a seeded sample of ``markers.agreement.per_model`` draws per model, judged
-  by ``markers.judge`` and, with ``--second``, by ``markers.second_judge``.
+- ``full``: every such draw of every model of the config, by the config's ``markers.judge``.
+- ``agreement``: a seeded sample of ``markers.agreement.per_model`` such draws for each model
+  of ``markers.agreement.draw_order``, judged by ``markers.judge`` and, with ``--second``,
+  by ``markers.second_judge``.
 
-A set's folder is written by one batch from an empty folder: ``submit`` refuses a folder
-that exists, ``fetch`` writes one file per model once the batch has ended, and a request
-that failed is stored as failed.
+A set's folder holds one file per model, and a model's file is written by one batch.
+``submit`` sends the set's models that are in no batch yet: all of them into an empty
+folder, and after the config gains a model only that model, in a further batch that must
+use the same judge instrument. ``fetch`` writes the files of every batch that has ended and
+is not yet fetched, and a request that failed is stored as failed. A batch's state is
+``batch.json`` and its token usage ``usage.json`` for a set's first batch, ``batch-2.json``
+and ``usage-2.json`` for its second, and so on.
 
     uv run python experiments/07-persona-self-reflection/judge_markers.py estimate --base qwen3.8-27b
     uv run python experiments/07-persona-self-reflection/judge_markers.py submit agreement --base qwen3.8-27b
@@ -85,11 +91,11 @@ def check_answer(schema: dict, answer: dict, reply: str) -> list[str]:
 
 # ---------------------------------------------------------------- the replies
 
-def draws(cfg: dict) -> list[dict]:
-    """Every stored draw of the config's models for the process's base model, in model,
-    prompt and draw order: ``{model, prompt_id, draw, prompt, reply}``."""
+def draws(cfg: dict, models: list[str]) -> list[dict]:
+    """Every stored draw of ``models`` for the process's base model, in model, prompt and
+    draw order: ``{model, prompt_id, draw, prompt, reply}``."""
     rows = []
-    for model in cfg["models"]:
+    for model in models:
         record = common.read_json(common.reflections_path(model))
         for prompt_id, items in record["reflections"].items():
             prompt = record["questions"][prompt_id]["text"]
@@ -98,8 +104,22 @@ def draws(cfg: dict) -> list[dict]:
     return rows
 
 
+def set_models(cfg: dict, name: str) -> list[str]:
+    """The models a set covers: the config's for ``full``, ``markers.agreement.draw_order``
+    for ``agreement``."""
+    if name == "full":
+        return list(cfg["models"])
+    order = common.check_models(cfg, list(cfg["markers"]["agreement"]["draw_order"]))
+    if len(set(order)) != len(order):
+        raise SystemExit("markers.agreement.draw_order names a model twice")
+    return order
+
+
 def select(cfg: dict, name: str) -> list[dict]:
-    rows = draws(cfg)
+    """The draws of a set, in the order of its models."""
+    models = set_models(cfg, name)
+    covered = {q["id"] for q in common.marker_questions(cfg)}
+    rows = [row for row in draws(cfg, models) if row["prompt_id"] in covered]
     if name == "full":
         return rows
     spec = cfg["markers"]["agreement"]
@@ -107,14 +127,37 @@ def select(cfg: dict, name: str) -> list[dict]:
     by_model: dict[str, list[dict]] = {}
     for row in rows:
         by_model.setdefault(row["model"], []).append(row)
-    order = common.check_models(cfg, list(spec["draw_order"]))
-    if sorted(order) != sorted(cfg["models"]):
-        raise SystemExit("markers.agreement.draw_order must list every model of config.models once")
-    return [row for model in order for row in rng.sample(by_model[model], spec["per_model"])]
+    return [row for model in models for row in rng.sample(by_model[model], spec["per_model"])]
 
 
 def set_dir(cfg: dict, name: str, judge: dict) -> Path:
     return common.data_dir() / "markers" / f"{name}--{judge['model']}"
+
+
+def batch_states(folder: Path) -> list[tuple[Path, Path, dict]]:
+    """``(state file, usage file, state)`` for every batch of a set, in submission order."""
+    out = []
+    while True:
+        suffix = "" if not out else f"-{len(out) + 1}"
+        path = folder / f"batch{suffix}.json"
+        if not path.exists():
+            return out
+        out.append((path, folder / f"usage{suffix}.json", common.read_json(path)))
+
+
+def batch_models(state: dict) -> list[str]:
+    """The models a batch judges, in the order of its requests."""
+    return list(dict.fromkeys(request["model"] for request in state["requests"].values()))
+
+
+def set_usage(folder: Path) -> dict[str, int]:
+    """Token usage summed over the fetched batches of a set."""
+    total: dict[str, int] = {}
+    for _, usage_path, _ in batch_states(folder):
+        if usage_path.exists():
+            for key, value in common.read_json(usage_path)["usage"].items():
+                total[key] = total.get(key, 0) + value
+    return total
 
 
 # ---------------------------------------------------------------- commands
@@ -135,9 +178,17 @@ def estimate(cfg: dict, name: str, judge: dict) -> None:
 
 def submit(cfg: dict, name: str, judge: dict) -> None:
     out = set_dir(cfg, name, judge)
-    if out.exists():
-        raise SystemExit(f"{out} exists: a set is judged in one batch from an empty folder")
-    instrument, rows = load_instrument(), select(cfg, name)
+    earlier = batch_states(out)
+    if out.exists() and not earlier:
+        raise SystemExit(f"{out} exists without a batch.json")
+    instrument = load_instrument()
+    if earlier and earlier[0][2]["instrument"]["fingerprint"] != instrument["fingerprint"]:
+        raise SystemExit(f"{out} was judged with another instrument ({earlier[0][2]['instrument']['fingerprint']}, "
+                         f"now {instrument['fingerprint']}): a set is read with one judge prompt and schema")
+    submitted = {model for _, _, state in earlier for model in batch_models(state)}
+    rows = [row for row in select(cfg, name) if row["model"] not in submitted]
+    if not rows:
+        raise SystemExit(f"every model of the {name} set is in a batch of {out}")
     ids = {f"r{i:05d}": row for i, row in enumerate(rows)}
     api = claude_api.client(common.REPO_ROOT)
     batch_id = claude_api.submit_json_batch(
@@ -145,32 +196,43 @@ def submit(cfg: dict, name: str, judge: dict) -> None:
         max_tokens=judge["max_tokens"],
         users={cid: user_message(instrument, row["prompt"], row["reply"]) for cid, row in ids.items()},
     )
-    out.mkdir(parents=True)
-    common.write_json(out / "batch.json", {
+    out.mkdir(parents=True, exist_ok=True)
+    state_path = out / ("batch.json" if not earlier else f"batch-{len(earlier) + 1}.json")
+    common.write_json(state_path, {
         "batch_id": batch_id, "set": name, "base_model": cfg["base_model"], "judge": judge,
         "instrument": {k: instrument[k] for k in ("fingerprint", "system", "template", "schema")},
         "submitted_at": datetime.now(timezone.utc).isoformat(),
         "requests": {cid: {k: row[k] for k in ("model", "prompt_id", "draw")} for cid, row in ids.items()},
     })
-    print(f"submitted {len(ids)} requests as {batch_id}; state in {out / 'batch.json'}")
+    print(f"submitted {len(ids)} requests for {', '.join(dict.fromkeys(row['model'] for row in rows))} as {batch_id}; "
+          f"state in {state_path}")
 
 
 def status(cfg: dict, name: str, judge: dict) -> None:
-    state = common.read_json(set_dir(cfg, name, judge) / "batch.json")
-    print(state["batch_id"], claude_api.batch_state(claude_api.client(common.REPO_ROOT), state["batch_id"]))
+    api = claude_api.client(common.REPO_ROOT)
+    for path, usage_path, state in batch_states(set_dir(cfg, name, judge)):
+        fetched = "fetched" if usage_path.exists() else "not fetched"
+        print(path.name, state["batch_id"], ", ".join(batch_models(state)), claude_api.batch_state(api, state["batch_id"]), fetched)
 
 
 def fetch(cfg: dict, name: str, judge: dict) -> None:
     out = set_dir(cfg, name, judge)
-    state = common.read_json(out / "batch.json")
-    if len(list(out.glob("*.json"))) > 1:
-        raise SystemExit(f"{out} already holds fetched files")
+    waiting = [(usage_path, state) for _, usage_path, state in batch_states(out) if not usage_path.exists()]
+    if not waiting:
+        raise SystemExit(f"{out} holds no batch waiting to be fetched")
     api = claude_api.client(common.REPO_ROOT)
+    for usage_path, state in waiting:
+        fetch_batch(cfg, name, judge, api, out, usage_path, state)
+
+
+def fetch_batch(cfg: dict, name: str, judge: dict, api, out: Path, usage_path: Path, state: dict) -> None:
+    """Write one ended batch's file per model and its usage file."""
     progress = claude_api.batch_state(api, state["batch_id"])
     if progress["status"] != "ended":
-        raise SystemExit(f"batch {state['batch_id']} is {progress['status']}: {progress['counts']}")
+        print(f"batch {state['batch_id']} is {progress['status']}: {progress['counts']}")
+        return
     results = claude_api.json_batch_results(api, state["batch_id"])
-    replies = {(r["model"], r["prompt_id"], r["draw"]): r["reply"] for r in draws(cfg)}
+    replies = {(r["model"], r["prompt_id"], r["draw"]): r["reply"] for r in draws(cfg, batch_models(state))}
     schema = state["instrument"]["schema"]
     by_model: dict[str, list[dict]] = {}
     usage: dict[str, int] = {}
@@ -196,7 +258,7 @@ def fetch(cfg: dict, name: str, judge: dict) -> None:
         judged = [r for r in rows if r["outcome"] == "succeeded"]
         flagged = sum(bool(r["problems"]) for r in judged)
         print(f"  {model}: {len(judged)} of {len(rows)} judged, {flagged} with a quote or field problem")
-    common.write_json(out / "usage.json", {**header, "usage": usage, "counts": progress["counts"]})
+    common.write_json(usage_path, {**header, "usage": usage, "counts": progress["counts"]})
     print(f"usage: {usage}")
 
 

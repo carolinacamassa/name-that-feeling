@@ -1,10 +1,13 @@
 """Summarise the full marker read of ``judge_markers.py`` for one base model.
 
-For every model and marker: the share of replies with the marker (the mean over prompts of
-the share of a prompt's judged draws), and for every model but the reference (the config's
+Everything is computed over the prompts of ``common.marker_questions``, which leaves out the
+config's ``markers.excluded_groups``; rows judged on other prompts are ignored. For every
+model and marker: the share of replies with the marker (the mean over prompts of the share
+of a prompt's judged draws), and for every model but the reference (the config's
 ``markers.reference``) the paired difference from the reference over prompts with a
 bootstrap interval over prompts, plus the same difference from each of the config's
-``markers.further_references``. The primary markers are also computed with the replies
+``markers.further_references``. A model of the config's ``introspection`` also carries
+``vs_trained_from``, the same paired difference from the persona it was trained from. The primary markers are also computed with the replies
 flagged ``gives-itself-human-history`` left out. Beside the shares: each model's mean reply
 length in words, the counts of the closed extra fields, the free-text dispositions, and how
 many replies were not judged or have a quote or field problem. Writes
@@ -72,24 +75,29 @@ def compare(shares: dict, models: list[str], markers: list[str], reference: str)
 
 def summarize(cfg: dict) -> dict:
     folder = judge_markers.set_dir(cfg, "full", cfg["markers"]["judge"])
-    prompt_ids = [q["id"] for q in common.load_questions(cfg)]
+    prompt_ids = [q["id"] for q in common.marker_questions(cfg)]
+    covered = set(prompt_ids)
     files = {m: common.read_json(folder / f"{m}.json") for m in cfg["models"]}
+    rows_of = {m: [r for r in files[m]["rows"] if r["prompt_id"] in covered] for m in cfg["models"]}
+    trained_from = cfg["introspection"]
     reference = cfg["markers"]["reference"]
     further = list(cfg["markers"].get("further_references", []))
     common.check_models(cfg, [reference, *further])
-    markers = list(next(r for r in files[reference]["rows"] if r["outcome"] == "succeeded")["markers"])
+    markers = list(next(r for r in rows_of[reference] if r["outcome"] == "succeeded")["markers"])
     out = {"base_model": cfg["base_model"], "judge": cfg["markers"]["judge"], "reference": reference,
            "further_references": further, "instrument_fingerprint": files[reference]["instrument_fingerprint"],
+           "excluded_groups": list(cfg["markers"].get("excluded_groups", [])),
            "n_prompts": len(prompt_ids), "models": {}}
-    shares = {(m, marker, drop): prompt_shares(files[m]["rows"], marker, prompt_ids, drop)
+    shares = {(m, marker, drop): prompt_shares(rows_of[m], marker, prompt_ids, drop)
               for m in cfg["models"] for marker in markers for drop in (False, True)}
     main_vs = compare(shares, cfg["models"], markers, reference)
     further_vs = {ref: compare(shares, cfg["models"], markers, ref) for ref in further}
+    trained_vs = {model: compare(shares, [model], markers, teacher) for model, teacher in trained_from.items()}
     for model in cfg["models"]:
-        rows = files[model]["rows"]
+        rows = rows_of[model]
         judged = [r for r in rows if r["outcome"] == "succeeded"]
         reflections = common.read_json(common.reflections_path(model))["reflections"]
-        words = [len(item["text"].split()) for items in reflections.values() for item in items]
+        words = [len(item["text"].split()) for prompt_id, items in reflections.items() if prompt_id in covered for item in items]
         entry = {
             "label": common.label(model), "n_replies": len(rows), "n_judged": len(judged),
             "n_with_problems": sum(bool(r["problems"]) for r in judged), "mean_reply_words": float(np.mean(words)),
@@ -103,16 +111,22 @@ def summarize(cfg: dict) -> dict:
                 cell["vs_reference"] = main_vs[(model, marker)]["all"]
             cell["vs_further_references"] = {ref: vs[(model, marker)]["all"] for ref, vs in further_vs.items()
                                              if (model, marker) in vs}
+            if model in trained_vs:
+                cell["vs_trained_from"] = trained_vs[model][(model, marker)]["all"]
             if marker in PRIMARY:
                 cell["without_human_history"] = {"share": float(np.nanmean(shares[(model, marker, True)]))}
                 if (model, marker) in main_vs:
                     cell["without_human_history"]["vs_reference"] = main_vs[(model, marker)]["without_human_history"]
                 cell["without_human_history"]["vs_further_references"] = {
                     ref: vs[(model, marker)]["without_human_history"] for ref, vs in further_vs.items() if (model, marker) in vs}
+                if model in trained_vs:
+                    cell["without_human_history"]["vs_trained_from"] = trained_vs[model][(model, marker)]["without_human_history"]
             entry["markers"][marker] = cell
         for marker, field in CLOSED_FIELDS.items():
             entry["fields"][f"{marker}.{field}"] = dict(Counter(
                 r["markers"][marker][field] for r in judged if r["markers"][marker]["present"]))
+        if model in trained_from:
+            entry["trained_from"] = trained_from[model]
         out["models"][model] = entry
     return out
 
@@ -134,6 +148,13 @@ def main() -> None:
         print(f"{marker:40s}" + "".join(f"{100 * e['markers'][marker]['share']:10.1f}" for e in summary["models"].values()))
     print(f"{'mean reply words':40s}" + "".join(f"{e['mean_reply_words']:10.0f}" for e in summary["models"].values()))
     print(f"{'not judged / with problems':40s}" + "".join(f"{e['n_replies'] - e['n_judged']:>6d}/{e['n_with_problems']:<3d}" for e in summary["models"].values()))
+    for model, entry in summary["models"].items():
+        if "trained_from" not in entry:
+            continue
+        print(f"\n{model} minus {entry['trained_from']}, percentage points [95% interval]")
+        for marker in markers:
+            d = entry["markers"][marker]["vs_trained_from"]
+            print(f"  {marker:40s}{100 * d['difference']:+7.1f} [{100 * d['ci95'][0]:+.1f}, {100 * d['ci95'][1]:+.1f}]")
     print(f"wrote {path}")
 
 

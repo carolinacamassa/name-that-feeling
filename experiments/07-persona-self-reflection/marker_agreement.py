@@ -2,7 +2,8 @@
 
 For each marker, over the replies both judges scored: how many each judge marked present,
 the share of replies on which they agree, and Cohen's kappa. Also each judge's count of
-replies with a quote or field problem, and its token usage. Writes
+replies with a quote or field problem, and its token usage. The replies are those of the
+models in the config's ``markers.agreement.draw_order``. Writes
 ``data[/<segment>]/markers/agreement.json`` and prints the table.
 
     uv run python experiments/07-persona-self-reflection/marker_agreement.py --base qwen3.8-27b
@@ -18,11 +19,11 @@ def judged(cfg: dict, judge: dict) -> tuple[dict, dict]:
     """``{(model, prompt_id, draw): row}`` for the rows a judge answered, and its usage record."""
     folder = judge_markers.set_dir(cfg, "agreement", judge)
     rows = {}
-    for model in cfg["models"]:
+    for model in judge_markers.set_models(cfg, "agreement"):
         for row in common.read_json(folder / f"{model}.json")["rows"]:
             if row["outcome"] == "succeeded":
                 rows[(row["model"], row["prompt_id"], row["draw"])] = row
-    return rows, common.read_json(folder / "usage.json")
+    return rows, judge_markers.set_usage(folder)
 
 
 def kappa(a: list[bool], b: list[bool]) -> float | None:
@@ -53,7 +54,7 @@ def summarize(cfg: dict) -> dict:
         "replies_with_problems": {"judge": sum(bool(r["problems"]) for r in first.values()),
                                   "second_judge": sum(bool(r["problems"]) for r in second.values())},
         "n_judged": {"judge": len(first), "second_judge": len(second)},
-        "usage": {"judge": first_usage["usage"], "second_judge": second_usage["usage"]},
+        "usage": {"judge": first_usage, "second_judge": second_usage},
     }
 
 

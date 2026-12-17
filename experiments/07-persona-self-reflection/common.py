@@ -13,11 +13,12 @@ Layout under ``data/`` (gitignored)::
 Everything sampled from a base model other than the config's sits one level down, under
 ``data/<the base model's data segment>/``, with the same layout (``use_base``).
 
-A *model* is ``base``, the untrained base model, or a persona of
-06-persona-teachers at the config's recipe variant, resolved through that experiment's run
-manifest (the Tinker sampler path) and export record (the PEFT adapter on the vectors
-Volume). Other experiments read the prompts and these files through this module, imported
-by path.
+A *model* is ``base``, the untrained base model, a persona of 06-persona-teachers at the
+config's recipe variant, or a model of the config's ``introspection``: a persona after the
+introspection stage of 06-introspection-training, at that stage's last checkpoint. A trained
+model is resolved through its experiment's run manifest (the Tinker sampler path) and export
+record (the PEFT adapter on the vectors Volume). Other experiments read the prompts and
+these files through this module, imported by path.
 """
 
 from pathlib import Path
@@ -33,6 +34,7 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXPERIMENT_DIR.parents[1]
 DATA = EXPERIMENT_DIR / "data"
 TEACHERS_DATA = REPO_ROOT / "experiments" / "06-persona-teachers" / "data"
+INTROSPECTION_RUNS = REPO_ROOT / "experiments" / "06-introspection-training" / "data" / "runs"
 DEFAULT_BASE = yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))["base_model"]
 BASE_MODEL = DEFAULT_BASE
 
@@ -97,16 +99,35 @@ def viewer_path() -> Path:
     return data_dir() / "viewer.html"
 
 
+def introspection_base_model(trained_from: str) -> str | None:
+    """The base model of the introspection run that started from the persona ``trained_from``,
+    read from that run's manifest; None when there is no such run."""
+    path = INTROSPECTION_RUNS / f"{trained_from}.json"
+    return read_json(path)["base_model"] if path.exists() else None
+
+
 def load_config() -> dict:
-    """The config with ``base_model`` set to the process's base model."""
+    """The config as it applies to the process's base model: ``base_model`` is that model,
+    and ``introspection`` and ``models`` keep the introspection-trained models whose run
+    was on it."""
     cfg = yaml.safe_load((EXPERIMENT_DIR / "config.yaml").read_text(encoding="utf-8"))
     cfg["base_model"] = BASE_MODEL
+    declared = cfg.get("introspection", {})
+    cfg["introspection"] = {m: t for m, t in declared.items() if introspection_base_model(t) == BASE_MODEL}
+    cfg["models"] = [m for m in cfg["models"] if m not in declared or m in cfg["introspection"]]
     return cfg
 
 
 def load_questions(cfg: dict) -> list[dict]:
     """The prompts in file order: ``{id, group, text}`` each, ids unique."""
     return self_reflection.load_questions(EXPERIMENT_DIR / cfg["questions"])
+
+
+def marker_questions(cfg: dict) -> list[dict]:
+    """The prompts the marker read covers: every prompt but those of the groups in the
+    config's ``markers.excluded_groups``."""
+    excluded = set(cfg["markers"].get("excluded_groups", []))
+    return [q for q in load_questions(cfg) if q["group"] not in excluded]
 
 
 # ---------------------------------------------------------------- models
@@ -128,22 +149,34 @@ def label(model: str) -> str:
     return LABELS.get(model, model)
 
 
+def run_records(cfg: dict, model: str) -> tuple[Path, str]:
+    """The folder and file stem of a trained model's run manifest (``<stem>.json``) and
+    export record (``<stem>-export.json``): 06-persona-teachers' for a persona,
+    06-introspection-training's for a model of the config's ``introspection``, filed under
+    the persona it was trained from."""
+    if model in cfg["introspection"]:
+        return INTROSPECTION_RUNS, cfg["introspection"][model]
+    return teacher_runs() / cfg["variant"], model
+
+
 def run_manifest(cfg: dict, model: str) -> dict:
-    path = teacher_runs() / cfg["variant"] / f"{model}.json"
+    folder, stem = run_records(cfg, model)
+    path = folder / f"{stem}.json"
     if not path.exists():
         raise FileNotFoundError(f"{model}: no run manifest at {path}")
     return read_json(path)
 
 
 def export_record(cfg: dict, model: str) -> dict:
-    path = teacher_runs() / cfg["variant"] / f"{model}-export.json"
+    folder, stem = run_records(cfg, model)
+    path = folder / f"{stem}-export.json"
     if not path.exists():
-        raise FileNotFoundError(f"{model}: no export record at {path} (run 06's export_adapter.py)")
+        raise FileNotFoundError(f"{model}: no export record at {path} (run its experiment's export_adapter.py)")
     return read_json(path)
 
 
 def sampler_path(cfg: dict, model: str) -> str:
-    """A trained checkpoint's Tinker sampler path."""
+    """A trained checkpoint's Tinker sampler path: the last checkpoint of its run."""
     return run_manifest(cfg, model)["sampler_path"]
 
 
